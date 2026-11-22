@@ -86,6 +86,9 @@ public:
         const std::string& prefilledBody = "");
     void showCreateTorrentDialog();
     void showPreferencesDialog();
+    // The provider keys, moved out of Preferences: the shield button in the
+    // toolbar opens them, so the user reaches them in one click.
+    void showSecurityDialog();
     void showAboutDialog();
 
     // Torrent actions
@@ -119,6 +122,9 @@ private:
     Fl_Box* m_spacer1;
     Fl_Box* m_spacer2;
     Fl_Button* m_btnPrefs;
+    // Opens the Security window (provider keys). Icon only, like the other
+    // fixed-size buttons.
+    Fl_Button* m_btnSecurity;
     Fl_Button* m_btnTogglePause;
     Fl_Button* m_btnRemove;
     Fl_Button* m_darkModeBtn;
@@ -263,6 +269,7 @@ private:
     // theme, so they are loaded once and never reloaded.
     Fl_Image* m_findIcon;
     Fl_Image* m_limitIcon;
+    Fl_Image* m_securityIcon;
 
     // Latency measurement
     int m_latency = -1;
@@ -331,6 +338,7 @@ private:
     static void onTogglePause(Fl_Widget* w, void* data);
     static void onRemove(Fl_Widget* w, void* data);
     static void onPreferences(Fl_Widget* w, void* data);
+    static void onSecurity(Fl_Widget* w, void* data);
     static void onToggleTheme(Fl_Widget* w, void* data);
     static void onSearchToggle(Fl_Widget* w, void* data);
     static void onNetworkMonitor(Fl_Widget* w, void* data);

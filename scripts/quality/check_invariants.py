@@ -76,7 +76,9 @@ BADGE_ASSETS = {
 # The surfaces that carry the shield next to the torrent name.
 SHIELD_SURFACES = (
     ("src/SearchResultsWidget.cpp", "SecurityBadge::drawShield"),
-    ("src/AddTorrentDialog.cpp", "SecurityShieldBox"),
+    # The Add Torrent window's layout lives in its own file so neither file
+    # outgrows the size limit; the shield is still built for that window.
+    ("src/AddTorrentDialogLayout.cpp", "SecurityShieldBox"),
     ("src/TorrentListWidget.cpp", "SecurityBadge::drawShield"),
     ("src/TorrentDetailsDialog.cpp", "SecurityShieldBox"),
 )
@@ -357,8 +359,9 @@ def check_badge_assets(report, root):
 
 
 def check_badge_order(report, root):
-    header = read_text(
-        os.path.join(root, "src", "SearchResultsWidget.h"))
+    # The enum is shared by the search rows and the Add Torrent file rows, so
+    # it lives with the plain security types rather than inside one widget.
+    header = read_text(os.path.join(root, "src", "SecurityTypes.h"))
     declared = [n for n in enum_members(header, "enum class ContentBadge")
                 if n != "Count"]
 

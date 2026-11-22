@@ -21,7 +21,13 @@ class SecurityAnalyzer {
 public:
     // Analyzes every non-pad file. The report includes one Finding per file
     // plus torrent-level findings such as "many executables".
-    static SecurityReport analyze(const std::vector<SecurityFile>& files);
+    //
+    // 'title' is the torrent's own name, when the caller knows it. A title that
+    // names an activation or cracking tool is a warning about the release even
+    // when every file name looks ordinary, so it is analyzed too. It is
+    // optional: callers that only have a file list pass nothing.
+    static SecurityReport analyze(const std::vector<SecurityFile>& files,
+                                  const std::string& title = std::string());
 
     // Analyzes one file. Used by the per-file rows and by tests.
     static FileAssessment assessFile(const SecurityFile& file);

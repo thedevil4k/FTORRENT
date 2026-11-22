@@ -1,21 +1,90 @@
 #include "SecurityBadge.h"
+#include "AssetLoader.h"
 #include "SecurityAnalyzer.h"
 #include "Format.h" // so an entry reads like the size column
 
 #include <FL/Fl.H>
+#include <FL/Fl_RGB_Image.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <string>
 
 namespace {
 
-bool darkBackground() {
+bool backgroundIsDark() {
     uchar red = 255, green = 255, blue = 255;
     Fl::get_color(FL_BACKGROUND2_COLOR, red, green, blue);
     return red < 128;
+}
+
+// Every content badge and the shield share one 15x15 box. The asset is copied
+// into exactly this size, so a landscape film strip and a square disc read as
+// the same kind of mark.
+constexpr int kContentBadgeBox = 15;
+constexpr double kHintedAlpha = 0.55;
+
+// A picture made of white or grey strokes has no colour of its own: max(r,g,b)
+// and min(r,g,b) stay close on every visible pixel. A coloured icon such as a
+// green archive fill does not. The 5% allowance keeps antialiased edges from
+// classifying a coloured picture as ink.
+bool isInkArt(const Fl_RGB_Image* rgb) {
+    if (!rgb || !rgb->array || rgb->w() <= 0 || rgb->h() <= 0) return false;
+    const int d = rgb->d();
+    if (d != 3 && d != 4) return false;
+
+    long visible = 0;
+    long coloured = 0;
+    for (int y = 0; y < rgb->h(); ++y) {
+        for (int x = 0; x < rgb->w(); ++x) {
+            const size_t i = (static_cast<size_t>(y) * rgb->w() + x) * d;
+            if (d == 4 && rgb->array[i + 3] < 16) continue;
+            const int r = rgb->array[i];
+            const int g = rgb->array[i + 1];
+            const int b = rgb->array[i + 2];
+            const int high = std::max({r, g, b});
+            const int low = std::min({r, g, b});
+            if (high - low > 32) ++coloured;
+            ++visible;
+        }
+    }
+    return visible > 0 && coloured * 20 < visible;
+}
+
+// Applies the theme flip and/or the fade to a copy. Returns nullptr when the
+// source cannot be transformed; the caller then uses it as loaded.
+Fl_Image* variantCopy(Fl_Image* source, bool invert, double alphaScale) {
+    const Fl_RGB_Image* rgb = dynamic_cast<const Fl_RGB_Image*>(source);
+    if (!rgb || !rgb->array || rgb->w() <= 0 || rgb->h() <= 0) return nullptr;
+    const int d = rgb->d();
+    if (d != 3 && d != 4) return nullptr;
+    if (alphaScale < 1.0 && d != 4) return nullptr;
+
+    const int w = rgb->w();
+    const int h = rgb->h();
+    const size_t bytes = static_cast<size_t>(w) * static_cast<size_t>(h) *
+                         static_cast<size_t>(d);
+    unsigned char* pixels = new unsigned char[bytes];
+    for (size_t i = 0; i < bytes; i += static_cast<size_t>(d)) {
+        for (int channel = 0; channel < 3; ++channel) {
+            const unsigned char value =
+                static_cast<unsigned char>(rgb->array[i + channel]);
+            pixels[i + channel] =
+                invert ? static_cast<unsigned char>(255 - value) : value;
+        }
+        if (d == 4) {
+            const double alpha = static_cast<unsigned char>(rgb->array[i + 3]);
+            pixels[i + 3] =
+                static_cast<unsigned char>(alpha * alphaScale + 0.5);
+        }
+    }
+
+    Fl_RGB_Image* image = new Fl_RGB_Image(pixels, w, h, d);
+    image->alloc_array = 1; // the image frees the buffer it was given
+    return image;
 }
 
 bool bidiSequenceAt(const std::string& text, std::size_t pos,
@@ -50,8 +119,10 @@ bool bidiSequenceAt(const std::string& text, std::size_t pos,
 } // namespace
 
 Fl_Color SecurityBadge::riskColor(RiskLevel level) {
-    return riskColor(level, darkBackground());
+    return riskColor(level, backgroundIsDark());
 }
+
+bool SecurityBadge::darkBackground() { return backgroundIsDark(); }
 
 Fl_Color SecurityBadge::riskColor(RiskLevel level, bool darkMode) {
     switch (level) {
@@ -142,7 +213,7 @@ std::string SecurityBadge::archiveEntryLine(const SecurityFile& file) {
 void SecurityBadge::drawShield(int x, int y, int w, int h, RiskLevel level) {
     if (w < 4 || h < 4) return;
 
-    const bool dark = darkBackground();
+    const bool dark = backgroundIsDark();
     const Fl_Color fill = riskColor(level, dark);
     const Fl_Color outline = outlineColor(dark);
 
@@ -181,6 +252,63 @@ void SecurityBadge::drawShield(int x, int y, int w, int h, RiskLevel level) {
         const char* glyph = level == RiskLevel::Unknown ? "?" : "!";
         fl_draw(glyph, x, y, w, h, FL_ALIGN_CENTER);
     }
+}
+
+const char* SecurityBadge::contentBadgeAsset(ContentBadge badge) {
+    switch (badge) {
+        case ContentBadge::Archive:
+            return "compressed.png";
+        case ContentBadge::Encrypted:
+            return "encrypted.png";
+        case ContentBadge::DiscImage:
+            return "iso.png";
+        case ContentBadge::Video:
+            return "video.png";
+        case ContentBadge::NativeExecutable:
+            return "executable.png";
+        case ContentBadge::Count:
+        default:
+            return nullptr;
+    }
+}
+
+std::vector<ContentBadge>
+SecurityBadge::contentBadgesFor(const SecurityFile& file) {
+    std::vector<ContentBadge> badges;
+    if (SecurityAnalyzer::isArchivePath(file.path)) {
+        badges.push_back(ContentBadge::Archive);
+    }
+    // Only an archive index knows this; a torrent's file list does not.
+    if (file.encrypted) badges.push_back(ContentBadge::Encrypted);
+    if (SecurityAnalyzer::isDiscImagePath(file.path)) {
+        badges.push_back(ContentBadge::DiscImage);
+    }
+    if (SecurityAnalyzer::isVideoPath(file.path)) {
+        badges.push_back(ContentBadge::Video);
+    }
+    if (SecurityAnalyzer::isNativeExecutablePath(file.path)) {
+        badges.push_back(ContentBadge::NativeExecutable);
+    }
+    return badges;
+}
+
+Fl_Image* SecurityBadge::loadContentBadge(ContentBadge badge, bool darkMode,
+                                          bool hinted) {
+    const char* asset = contentBadgeAsset(badge);
+    if (!asset) return nullptr;
+
+    std::unique_ptr<Fl_Image> loaded(
+        AssetLoader::load(asset, kContentBadgeBox));
+    if (!loaded) return nullptr; // no asset: no badge, never a blank square
+
+    // Ink art needs its strokes flipped on a light row; a coloured icon is
+    // drawn as designed on both backgrounds.
+    const Fl_RGB_Image* rgb = dynamic_cast<const Fl_RGB_Image*>(loaded.get());
+    const bool invert = !darkMode && isInkArt(rgb);
+    Fl_Image* adapted = variantCopy(loaded.get(), invert,
+                                    hinted ? kHintedAlpha : 1.0);
+    if (!adapted) return loaded.release();
+    return adapted;
 }
 
 SecurityShieldBox::SecurityShieldBox(int x, int y, int w, int h,

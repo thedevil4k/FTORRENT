@@ -39,8 +39,21 @@ public:
         // are encrypted. Nothing can be listed then, but the user must be told
         // the archive is password-protected rather than broken.
         bool encryptedHeaders = false;
+        // At least one entry carried the encryption flag in its own header.
+        int encryptedEntries = 0;
+        // The headers were readable but the payload refused to be skipped
+        // without a password. Some libarchive builds do not flag the entry and
+        // only report this when the data is reached, so it is tracked apart
+        // from the per-entry flags rather than inferred from them.
+        bool encryptedData = false;
         std::string error;
         std::vector<Entry> entries;
+
+        // True when anything about this archive says a password is needed.
+        // The UI shows one lock for the archive, whichever signal fired.
+        bool passwordProtected() const {
+            return encryptedHeaders || encryptedData || encryptedEntries > 0;
+        }
     };
 
     static bool isAvailable();
@@ -93,7 +106,8 @@ private:
 
     static bool readEntries(const std::string& archivePath,
                             std::vector<Entry>& out, std::string& error,
-                            const std::atomic<bool>* cancelled);
+                            const std::atomic<bool>* cancelled,
+                            bool& encryptedData);
 };
 
 #endif // ARCHIVEINSPECTOR_H

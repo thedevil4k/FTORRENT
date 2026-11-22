@@ -10,7 +10,8 @@
 
 TorrentDetailsDialog::TorrentDetailsDialog(TorrentItem* torrent)
     : Fl_Window(600, 500, "Torrent Details")
-    , m_torrent(torrent) {
+    , m_torrent(torrent)
+    , m_tabs(nullptr) {
     if (!m_torrent) {
         return;
     }
@@ -31,6 +32,15 @@ TorrentDetailsDialog::TorrentDetailsDialog(TorrentItem* torrent)
     end();
     set_modal();
 
+    // A dialog has to be its own top-level window. If it was built while a
+    // group was current, FLTK attaches it as a borderless child of that group:
+    // no title bar, no corner X, and it looks like closing it closes the main
+    // window with it.
+    if (parent()) parent()->remove(this);
+    // The native close button is the window manager's, so it has to be routed
+    // to the dialog's own hide() rather than to the application's exit.
+    callback(onClose, this);
+
     // Initial update
     updateInfo();
 
@@ -45,6 +55,12 @@ TorrentDetailsDialog::~TorrentDetailsDialog() {
     if (m_hashCancel) m_hashCancel->store(true);
     if (m_archiveTask) m_archiveTask->cancel();
 
+    // The text displays hold raw pointers to these buffers and remove their
+    // callbacks from them in their own destructors. Delete the tab widgets
+    // first: deleting a buffer while its display is alive makes the window
+    // teardown touch freed memory, which is what made Close take the whole
+    // client down.
+    if (m_tabs) m_tabs->clear();
     delete m_trackersBuffer;
     delete m_peersBuffer;
     delete m_securityBuffer;

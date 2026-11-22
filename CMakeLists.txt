@@ -102,7 +102,10 @@ set(SOURCES
     src/MainWindowTray.cpp
     src/TorrentListWidget.cpp
     src/PreferencesDialog.cpp
+    src/SecurityDialog.cpp
+    src/SecurityFileBrowser.cpp
     src/AddTorrentDialog.cpp
+    src/AddTorrentDialogLayout.cpp
     src/CreateTorrentDialog.cpp
     src/TorrentDetailsDialog.cpp
     src/TorrentDetailsDialogSecurity.cpp
@@ -125,6 +128,7 @@ set(SOURCES
     src/TorrentFileList.cpp
     src/FileListService.cpp
     src/SecurityAnalyzer.cpp
+    src/SecurityAnalyzerText.cpp
     src/SecurityBadge.cpp
     src/SecurityKeys.cpp
     src/Reputation.cpp
@@ -136,9 +140,10 @@ set(SOURCES
     src/ArchiveCheckTask.cpp
     src/TorrentFileHashTask.cpp
     src/AddTorrentDialogReputation.cpp
-    src/AddTorrentDialogReputation.cpp
     src/AddTorrentDialogHash.cpp
     src/AddTorrentDialogArchive.cpp
+    src/Quarantine.cpp
+    src/QuarantineArchive.cpp
     src/SecurityEvents.cpp
     src/NetworkMonitorDialog.cpp
     src/SearchScope.cpp
@@ -161,6 +166,8 @@ set(HEADERS
     src/MainWindow.h
     src/TorrentListWidget.h
     src/PreferencesDialog.h
+    src/SecurityDialog.h
+    src/SecurityFileBrowser.h
     src/AddTorrentDialog.h
     src/CreateTorrentDialog.h
     src/TorrentDetailsDialog.h
@@ -191,9 +198,10 @@ set(HEADERS
     src/ArchiveCheckTask.h
     src/TorrentFileHashTask.h
     src/AddTorrentDialogReputation.h
-    src/AddTorrentDialogReputation.h
     src/AddTorrentDialogHash.h
     src/AddTorrentDialogArchive.h
+    src/Quarantine.h
+    src/QuarantineArchive.h
     src/SecurityEvents.h
     src/NetworkMonitorDialog.h
     src/SearchScope.h

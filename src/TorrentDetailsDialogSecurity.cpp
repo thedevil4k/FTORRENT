@@ -60,7 +60,8 @@ void TorrentDetailsDialog::updateSecurity() {
     // section below is rebuilt every time, because it changes on its own.
     if (!m_securityLoaded) {
         const std::vector<SecurityFile> files = m_torrent->getSecurityFiles();
-        m_securityReport = SecurityAnalyzer::analyze(files);
+        m_securityReport =
+            SecurityAnalyzer::analyze(files, m_torrent->getName());
         if (!files.empty()) m_securityLoaded = true;
 
         // A different set of hashes means the previous answer is stale.

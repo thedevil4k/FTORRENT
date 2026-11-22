@@ -63,7 +63,10 @@ own file:
 
 The `icons` test follows it too: `tests/icons.cpp` checks the pictures the
 buttons draw, `tests/icons_geometry.cpp` checks the geometry of the bar they
-sit in, and `tests/icons_support.h` holds the helpers both halves need.
+sit in, and `tests/icons_support.h` holds the helpers both halves need. The
+Security window is the sixth toolbar icon; its key handling is tested by
+`tests/security_dialog.cpp` and the quarantine folder by
+`tests/quarantine.cpp`.
 
 One file was not code at all: `src/LogoIcon.h` held the window logo as 3 300
 lines of hex bytes. The PNG is the source of truth now
@@ -173,6 +176,7 @@ headless:
 |---|---|
 | `toolbar_layout` | every window width from 400 to 1920: the pack spans the window, the two margins are equal and match `margin(slack) + kSpacing`, and the level on the buttons is the one `forWidth()` promised — plus the level thresholds at each boundary and one pixel below it |
 | `toolbar_clicks` | every toolbar button clicked at 720px, the narrowest width `size_range()` allows, and the bar still centred afterwards |
+| `torrent_details` | the details dialog closes on its own Close button and corner X, is a top-level window, and its teardown does not touch the text buffers after the displays that reference them are gone |
 | `icons` | the toolbar icons, the level/width/padding rules and the centring, in both the assets-present and assets-missing variants |
 | `flows` | the user journeys end to end: preferences, add, remove, the limit toggle, a live search and its cancel path, and a real torrent through pause and resume. Labelled `network` |
 | `security_analyzer` | metadata heuristics: file families, hostile names, symlinks, torrent-level counts and the non-verdict wording |
@@ -221,15 +225,16 @@ libtorrent and no FLTK types, so the same record can be filled by
 test. `TorrentFileEntry` is an alias of `SecurityFile`; the old name stays
 because it is the public type of the file-list fetcher.
 
-**`SecurityAnalyzer`** (`src/SecurityAnalyzer.{h,cpp}`) is pure and takes a
-`const std::vector<SecurityFile>&`. It classifies files by extension and by the
-metadata flags libtorrent already exposes, then produces per-file findings and
-a torrent-level report:
+**`SecurityAnalyzer`** (`src/SecurityAnalyzer.{h,cpp}`, with the wording in
+`src/SecurityAnalyzerText.cpp`) is pure and takes a
+`const std::vector<SecurityFile>&` plus the torrent title. It classifies files
+by extension and by the metadata flags libtorrent already exposes, then
+produces per-file findings and a torrent-level report:
 
 | severity | examples |
 |---|---|
 | Medium | native executables, installers, archives, disk images |
-| High | scripts, shortcuts, macro documents, reserved device names, `autorun.inf`, zero-byte executables, hidden files that can run |
+| High | scripts, shortcuts, macro documents, reserved device names, `autorun.inf`, zero-byte executables, hidden files that can run; an activation/cracking keyword on a runnable file, archive or disk image; a keyword in the torrent title |
 | Critical | double extensions, bidi overrides, path traversal, absolute/UNC paths, symlinks |
 
 `Unknown` is a real state: with no file list the analyzer returns it instead of
@@ -237,21 +242,42 @@ assuming a clean result. A report with no findings says **“No known indicators
 in file names or metadata”** and never “safe”; the module has no network code
 and never opens a file.
 
+The keyword table is matched on word boundaries, so `serial` does not fire on
+`serialize` and `kms` does not fire inside `kmspico`; the longer entry is the
+one that matches. A keyword on its own (a `keygen.txt`) is context, but on a
+file that can run, or inside an archive or disk image where something else
+will, it is High risk. The title is analyzed on its own and becomes a
+torrent-level `SuspiciousTitleKeyword` finding: a release can name the
+activation tool in the title while every file name looks ordinary.
+
 **`SecurityBadge`** (`src/SecurityBadge.{h,cpp}`) owns the presentation rules:
-the risk palette, the shield geometry, the `SecurityShieldBox` widget and the
+the risk palette, the shield geometry, the `SecurityShieldBox` widget, the
 `displayText()` sanitiser that replaces control and bidi characters before an
-attacker-controlled name reaches a row. There is deliberately no green “safe”
-state.
+attacker-controlled name reaches a row, and the content icons. The shared
+`ContentBadge` enum and `contentBadgesFor()` live here so a search row and an
+Add Torrent row cannot disagree about whether a file is a video, an archive or
+an executable. `loadContentBadge()` also owns the theme flip for neutral ink
+art and the fade used by a title-only hint. There is deliberately no green
+“safe” state.
 
 Where the report is consumed:
 
 - `SearchResultsWidget` fetches the file list on row expansion (through
   `FileListService`), analyzes it once, caches the report by infohash and draws
   the shield, the summary line and per-file tags under the expanded name.
-- `AddTorrentDialog` analyzes the files that are currently checked. Its
-  **Select only non-executables** button unchecks everything
+- `AddTorrentDialog` analyzes the files that are currently checked, with the
+  torrent's name. Its **Select only non-executables** button unchecks everything
   `SecurityAnalyzer::isRunnable()` considers code, while leaving archives and
   disk images checked. A High/Critical selection needs explicit confirmation.
+  Its layout lives in `src/AddTorrentDialogLayout.cpp` so the class stays one
+  file under the size limit; the window, its state and its actions stay in
+  `AddTorrentDialog.cpp`.
+- `SecurityFileBrowser` (`src/SecurityFileBrowser.*`) is the file list itself.
+  It subclasses `Fl_Check_Browser`, keeps the checkboxes, and draws each row
+  with its own risk colour and content icons: an executable is drawn at
+  maximum risk, a container or video keeps the normal text colour with its
+  badge. The row style is derived from the same `SecurityAnalyzer` and
+  `SecurityBadge` rules as every other surface, not from the row text.
 - `TorrentListWidget` caches the report by infohash and draws the shield next
   to the name.
 - `TorrentDetailsDialog` has a Security tab with the full report and tags each
@@ -265,6 +291,66 @@ zero. Getting this wrong shifts every later file by one.
 The analysis runs on the UI thread because it is pure string/flag work over a
 few thousand entries. Fetching the metadata itself still runs in the
 `FileListService` worker.
+
+### Quarantine and the optional upload
+
+`Quarantine` (`src/Quarantine.{h,cpp}`) owns the only place a downloaded file
+is written for inspection. `create()` makes a fresh directory under the
+system temp folder; `denyExecution()` stamps it so files cannot run (a
+`FILE_EXECUTE` deny ACE for `Everyone` with `OBJECT_INHERIT_ACE`,
+`CONTAINER_INHERIT_ACE` and `INHERIT_ONLY_ACE`, on Windows;
+0700 on the directory and 0600 on the files elsewhere); `remove()` deletes the
+whole folder. Nothing in the module executes a file, and the download folder is
+never used for this.
+
+The Windows ACE is `INHERIT_ONLY` so the quarantine folder itself stays
+traversable, and carries `CONTAINER_INHERIT_ACE` as well so a file in the
+subfolder libtorrent creates for a torrent's own layout still inherits the
+deny. After applying it, `denyExecution()` asks the operating system whether
+each regular file can still be opened with `GENERIC_EXECUTE` (on Linux,
+`access(X_OK)`); a file that can is a failure, not a claim. That verification,
+not the presence of the ACE, is what the tests pin.
+
+`QuarantineArchive` (`src/QuarantineArchive.{h,cpp}`) reads a RAR/ZIP that is
+already in quarantine: it lists the runnable entries, writes each one into
+`<quarantine>/extracted` under a sanitised base name (never a path taken from
+the archive), hashes the bytes as they are written, and seals the folder again
+before returning. Caps of 8 files, 64 MiB each and 256 MiB total keep a hostile
+archive from turning one click into an unbounded decompression. A password flag
+or an encrypted payload stops the walk and is reported; no password is asked
+for or guessed.
+
+`AddTorrentDialog`'s **Download to quarantine** downloads the highlighted
+file's pieces into that folder through `TorrentFileHashTask` with
+`keepFile=true`, then hashes those bytes. The task clears the `paused` and
+`auto_managed` flags a parsed magnet carries, applies the file priorities once
+the metadata arrives, and uses the same DHT fallback as the listing probe when
+it knows no peer. A kept archive is passed to `QuarantineArchive`, and its
+result gives the Add Torrent panel one row per extracted file. The digest is
+then asked about through `AddTorrentDialog::requestHashLookup`; the file is
+kept because the optional upload needs something to send, and the folder is
+deleted when the dialog
+is destroyed. The shield-click path uses the same folder with `keepFile=false`,
+so the bytes are deleted as soon as the digest exists.
+
+The upload is the one path that lets a file leave the machine, and it cannot
+start on its own:
+
+- the **Upload to VirusTotal** button asks for confirmation in words that say
+  the file itself will be sent;
+- the **Upload automatically after quarantine** checkbox is off by default and
+  confirms once when ticked;
+- both need a stored VirusTotal key, and the 32 MiB cap is a named constant in
+  `Reputation`;
+- `VirusTotalProvider::uploadFile()` builds the multipart body in
+  `Reputation.cpp` and sends it through the same `HttpClient`, with redirects
+  off, so the key is never replayed to another host.
+
+**`SecurityKeys`** stores those keys outside `settings.ini`: DPAPI
+(`CryptProtectData`) on Windows, and a 0600 file inside a 0700 directory on
+Linux, created with `open()` rather than written and then chmod'ed. They are
+written only by `SecurityDialog`, the window behind the toolbar shield button;
+`PreferencesDialog` no longer has a Security tab.
 
 ### How a row's file list is obtained
 
@@ -306,9 +392,6 @@ would replay the API key to a host the user never chose. Answers are parsed by
 a small JSON reader with a depth limit and no tolerance for malformed input, so
 a broken reply becomes an error rather than a fabricated verdict.
 
-**`SecurityKeys`** stores those keys outside `settings.ini`: DPAPI
-(`CryptProtectData`) on Windows, and a 0600 file inside a 0700 directory on
-Linux, created with `open()` rather than written and then chmod'ed.
 
 **`ReputationService`** is the only thing that touches the network, and it never
 starts on its own. A lookup exists because a shield was clicked. It caches per
@@ -324,7 +407,10 @@ level-2 path: it decides what has to be read and what the answer says.
 pieces: it computes which pieces hold a file's bytes from
 `file_offset()`/`file_size()` and fetches only those, into a temporary
 directory that never touches the download folder. For ZIP and RAR5 the two ends
-hold the index, so two pieces are enough. A RAR 1.5-4.x has no central index,
+hold the index, so two pieces are enough. Password protection is not only the
+per-entry flag: `ListingAll::passwordProtected()` also treats a failed entry
+data-skip and an encrypted data block as proof, which is what catches an
+archive whose flags look ordinary until its data is read. A RAR 1.5-4.x has no central index,
 so libarchive walks its headers through a lazy stream: the reader asks for a
 header, the session fetches the piece that holds it and skips the packed data,
 under a budget of a tenth of the archive's own pieces (64 at most) and the

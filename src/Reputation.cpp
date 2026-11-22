@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +20,13 @@ const std::string USER_AGENT = Version::httpUserAgent();
 const char* const VIRUSTOTAL_FILE_API =
     "https://www.virustotal.com/api/v3/files/";
 const char* const MALWAREBAZAAR_API = "https://mb-api.abuse.ch/api/v1/";
+const char* const VIRUSTOTAL_FILES_API =
+    "https://www.virustotal.com/api/v3/files";
+
+// A 32 MiB upload over a slow link needs more than a lookup's 15 seconds.
+// Named because it protects the transfer, not because it is a preference.
+const int UPLOAD_TIMEOUT_SECONDS = 180;
+
 
 // A tag or a signature is remote text. Control characters would let it break a
 // label in two, so they are dropped before the string is ever shown.
@@ -327,6 +338,31 @@ int countOf(const Json* object, const char* key) {
     return static_cast<int>(value);
 }
 
+// VirusTotal's analysis id, when the answer carries one.
+std::string analysisIdOf(const std::string& body) {
+    Json root;
+    JsonParser parser(body);
+    if (!parser.parse(root) || root.type != Json::Type::Object) return {};
+    const Json* data = root.member("data");
+    if (!data || data->type != Json::Type::Object) return {};
+    const Json* id = data->member("id");
+    return id && id->type == Json::Type::String ? id->text : std::string();
+}
+
+// A quote, a CR or an LF inside a file name would break out of the part's
+// header, so the name sent to the provider is reduced to safe characters. The
+// local file is not touched.
+std::string safeUploadName(const std::string& path) {
+    std::string name = path;
+    const std::size_t separator = name.find_last_of("/\\");
+    if (separator != std::string::npos) name = name.substr(separator + 1);
+    if (name.empty()) name = "upload.bin";
+    for (char& ch : name) {
+        if (ch == '\r' || ch == '\n' || ch == '"' || ch == '\\') ch = '_';
+    }
+    return name;
+}
+
 } // namespace
 
 bool isSha256Hex(const std::string& text) {
@@ -515,4 +551,111 @@ MalwareBazaarProvider::query(const std::string& sha256,
         return verdict;
     }
     return parseReport(res.body);
+}
+
+UploadResult VirusTotalProvider::uploadFile(const std::string& path,
+                                            const std::string& apiKey,
+                                            const std::atomic<bool>& cancel) {
+    UploadResult result;
+
+    // No key means no request. The key belongs to the user and a provider is
+    // never asked anonymously.
+    if (apiKey.empty()) {
+        result.message = "VirusTotal needs an API key (Security, API keys).";
+        return result;
+    }
+    if (path.empty()) {
+        result.message = "There is no quarantined file to upload.";
+        return result;
+    }
+
+    std::error_code ec;
+    const std::uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec) {
+        result.message = "The quarantined file is gone.";
+        return result;
+    }
+    if (size == 0) {
+        result.message = "The quarantined file is empty, so it was not sent.";
+        return result;
+    }
+    if (size > static_cast<std::uintmax_t>(kMaxUploadBytes)) {
+        result.message =
+            "VirusTotal's direct upload takes files up to 32 MiB and this one "
+            "is larger. Nothing was sent; the SHA-256 lookup still works.";
+        return result;
+    }
+    if (cancel.load()) {
+        result.message = "Cancelled.";
+        return result;
+    }
+
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        result.message = "The quarantined file could not be opened.";
+        return result;
+    }
+    std::string bytes((std::istreambuf_iterator<char>(input)),
+                      std::istreambuf_iterator<char>());
+    if (bytes.size() != static_cast<std::size_t>(size)) {
+        result.message = "The quarantined file could not be read completely.";
+        return result;
+    }
+    if (cancel.load()) {
+        result.message = "Cancelled.";
+        return result;
+    }
+
+    // A multipart body is built here rather than in HttpClient: the transport
+    // only has to send the bytes it is given, and the provider's own format
+    // stays next to the provider that understands it.
+    std::random_device device;
+    static const char digits[] = "0123456789abcdef";
+    std::string boundary = "ftorrent";
+    for (int i = 0; i < 24; ++i) boundary.push_back(digits[device() % 16]);
+
+    std::string body;
+    body.reserve(bytes.size() + 512);
+    body += "--" + boundary + "\r\n";
+    body += "Content-Disposition: form-data; name=\"file\"; filename=\"" +
+            safeUploadName(path) + "\"\r\n";
+    body += "Content-Type: application/octet-stream\r\n\r\n";
+    body += bytes;
+    body += "\r\n--" + boundary + "--\r\n";
+
+    const HttpClient::Response res = HttpClient::postForm(
+        VIRUSTOTAL_FILES_API, USER_AGENT, body, UPLOAD_TIMEOUT_SECONDS,
+        [&cancel]() { return cancel.load(); }, 15,
+        {{"x-apikey", apiKey},
+         {"Content-Type", "multipart/form-data; boundary=" + boundary}},
+        false);
+
+    if (res.httpStatus == 401 || res.httpStatus == 403) {
+        result.message = "VirusTotal rejected the API key.";
+        return result;
+    }
+    if (res.httpStatus == 413) {
+        result.message = "VirusTotal refused the file as too large.";
+        return result;
+    }
+    if (res.httpStatus == 429) {
+        result.message =
+            "VirusTotal's rate limit was reached. Try again later.";
+        return result;
+    }
+    if (!res.ok) {
+        result.message = "VirusTotal could not be reached: " + res.error;
+        return result;
+    }
+
+    result.ok = true;
+    result.message = "VirusTotal accepted the file for analysis.";
+    const std::string analysis = analysisIdOf(res.body);
+    if (!analysis.empty()) {
+        result.message += " Analysis id: " + oneLine(analysis, 80) + ".";
+    }
+    result.message +=
+        " The report appears under the file's SHA-256 once the analysis "
+        "finishes.";
+    return result;
 }

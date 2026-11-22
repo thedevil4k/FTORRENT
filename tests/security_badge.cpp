@@ -15,6 +15,7 @@
 
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -219,6 +220,45 @@ int main() {
         SecurityBadge::drawShield(0, 0, 0, 0, RiskLevel::High);
         SecurityBadge::drawShield(0, 0, 3, 3, RiskLevel::High);
         ok(true, "a tiny shield is refused instead of drawn badly");
+    }
+
+    section("content icons");
+    {
+        auto badgesFor = [](const char* path, bool encrypted = false) {
+            SecurityFile file;
+            file.path = path;
+            file.encrypted = encrypted;
+            return SecurityBadge::contentBadgesFor(file);
+        };
+
+        const auto exe = badgesFor("tools/setup.exe");
+        ok(exe.size() == 1 && exe[0] == ContentBadge::NativeExecutable,
+           "an executable earns only the executable icon");
+        const auto video = badgesFor("movie.mkv");
+        ok(video.size() == 1 && video[0] == ContentBadge::Video,
+           "a video earns only the video icon");
+        const auto disc = badgesFor("disc.iso");
+        ok(disc.size() == 1 && disc[0] == ContentBadge::DiscImage,
+           "a disc image earns only the disc-image icon");
+        const auto plain = badgesFor("notes.txt");
+        ok(plain.empty(), "a plain file earns no content icon");
+
+        const auto locked = badgesFor("pack.rar", true);
+        ok(locked.size() == 2 && locked[0] == ContentBadge::Archive &&
+               locked[1] == ContentBadge::Encrypted,
+           "the archive icon comes first and the lock second");
+
+        for (int i = 0; i < static_cast<int>(ContentBadge::Count); ++i) {
+            const auto badge = static_cast<ContentBadge>(i);
+            const char* asset = SecurityBadge::contentBadgeAsset(badge);
+            ok(asset != nullptr, "every content badge names an asset");
+            if (!asset) continue;
+            std::unique_ptr<Fl_Image> loaded(
+                SecurityBadge::loadContentBadge(badge, false, false));
+            ok(loaded != nullptr, "the content badge asset loads");
+        }
+        ok(SecurityBadge::contentBadgeAsset(ContentBadge::Count) == nullptr,
+           "Count is not an asset");
     }
 
     section("widget");

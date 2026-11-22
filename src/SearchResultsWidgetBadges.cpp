@@ -1,9 +1,6 @@
 #include "SearchResultsWidget.h"
 
-#include <FL/Fl_Image.H>
-#include <FL/Fl_RGB_Image.H>
-
-#include "AssetLoader.h"
+#include "SecurityBadge.h"
 #include "ReputationService.h"
 #include "SecurityAnalyzer.h"
 
@@ -11,74 +8,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-
-// A picture made of white or grey strokes has no colour of its own: max(r,g,b)
-// and min(r,g,b) stay close on every visible pixel. A coloured icon such as a
-// green archive fill does not. The 5% allowance keeps antialiased edges from
-// classifying a coloured picture as ink.
-bool isInkArt(const Fl_RGB_Image* rgb) {
-    if (!rgb || !rgb->array || rgb->w() <= 0 || rgb->h() <= 0) return false;
-    const int d = rgb->d();
-    if (d != 3 && d != 4) return false;
-
-    long visible = 0;
-    long coloured = 0;
-    for (int y = 0; y < rgb->h(); ++y) {
-        for (int x = 0; x < rgb->w(); ++x) {
-            const size_t i = (static_cast<size_t>(y) * rgb->w() + x) * d;
-            if (d == 4 && rgb->array[i + 3] < 16) continue;
-            const int r = rgb->array[i];
-            const int g = rgb->array[i + 1];
-            const int b = rgb->array[i + 2];
-            const int high = std::max({r, g, b});
-            const int low = std::min({r, g, b});
-            if (high - low > 32) ++coloured;
-            ++visible;
-        }
-    }
-    return visible > 0 && coloured * 20 < visible;
-}
-
-// The badge asset may be neutral ink (white-on-black line art) or a coloured
-// icon that carries its own fills. Ink art vanishes on a light row and has to
-// be flipped; a coloured icon must be left exactly as designed, because
-// inverting a green fill would turn it magenta. isInkArt() tells the two apart
-// and variantCopy() applies the flip and/or the fade.
-//
-// 'alphaScale' fades the whole picture, which is how a badge taken from the
-// title alone is drawn: present, but visibly not the confirmed one. Returns
-// nullptr when the source cannot be transformed, and the caller falls back to
-// the picture as loaded.
-Fl_Image* variantCopy(Fl_Image* source, bool invert, double alphaScale) {
-    const Fl_RGB_Image* rgb = dynamic_cast<const Fl_RGB_Image*>(source);
-    if (!rgb || !rgb->array || rgb->w() <= 0 || rgb->h() <= 0) return nullptr;
-    const int d = rgb->d();
-    if (d != 3 && d != 4) return nullptr;
-    if (alphaScale < 1.0 && d != 4) return nullptr; // no alpha to fade
-
-    const int w = rgb->w();
-    const int h = rgb->h();
-    const size_t bytes = static_cast<size_t>(w) * static_cast<size_t>(h) *
-                         static_cast<size_t>(d);
-    unsigned char* pixels = new unsigned char[bytes];
-    for (size_t i = 0; i < bytes; i += static_cast<size_t>(d)) {
-        for (int channel = 0; channel < 3; ++channel) {
-            const unsigned char value =
-                static_cast<unsigned char>(rgb->array[i + channel]);
-            pixels[i + channel] =
-                invert ? static_cast<unsigned char>(255 - value) : value;
-        }
-        if (d == 4) {
-            const double alpha = static_cast<unsigned char>(rgb->array[i + 3]);
-            pixels[i + 3] =
-                static_cast<unsigned char>(alpha * alphaScale + 0.5);
-        }
-    }
-
-    Fl_RGB_Image* image = new Fl_RGB_Image(pixels, w, h, d);
-    image->alloc_array = 1; // the image frees the buffer it was given
-    return image;
-}
 
 void SearchResultsWidget::clearBadgeIcons() {
     for (BadgeArt& art : m_badgeArt) {
@@ -97,42 +26,10 @@ Fl_Image* SearchResultsWidget::badgeIcon(ContentBadge badge, bool hinted) {
     BadgeArt& art = m_badgeArt[index];
     Fl_Image*& cached = hinted ? art.hint : art.confirmed;
     if (cached) return cached;
-
-    const char* asset = nullptr;
-    switch (badge) {
-        case ContentBadge::Archive:
-            asset = "compressed.png";
-            break;
-        case ContentBadge::Encrypted:
-            asset = "encrypted.png";
-            break;
-        case ContentBadge::DiscImage:
-            asset = "iso.png";
-            break;
-        case ContentBadge::Video:
-            asset = "video.png";
-            break;
-        case ContentBadge::NativeExecutable:
-            asset = "executable.png";
-            break;
-        case ContentBadge::Count:
-            break;
-    }
-    if (!asset) return nullptr;
-
-    // Squared on purpose: every content badge and the shield share one 15x15
-    // box, whatever the asset's aspect ratio. load() copies the PNG into
-    // exactly BADGE_BOX x BADGE_BOX, so a landscape film strip and a square
-    // disc end up the same size as the risk shield beside them.
-    std::unique_ptr<Fl_Image> loaded(AssetLoader::load(asset, BADGE_BOX));
-    if (!loaded) return nullptr; // no asset: no badge, never a blank square
-
-    // Ink art needs its strokes flipped on a light row; a coloured icon is
-    // drawn as designed on both. See isInkArt() and variantCopy().
-    const Fl_RGB_Image* rgb = dynamic_cast<const Fl_RGB_Image*>(loaded.get());
-    const bool invert = !m_darkMode && isInkArt(rgb);
-    cached = variantCopy(loaded.get(), invert, hinted ? HINT_ALPHA : 1.0);
-    if (!cached) cached = loaded.release();
+    // The badge's asset, theme flip and hint fade live in SecurityBadge: the
+    // Add Torrent file rows draw the same pictures and must not grow a second
+    // copy of those rules.
+    cached = SecurityBadge::loadContentBadge(badge, m_darkMode, hinted);
     return cached;
 }
 
@@ -153,7 +50,10 @@ const SecurityReport& SearchResultsWidget::reportForRow(int row) {
     const FileListService::Entry rf = filesForRow(row);
     if (rf.state != FileListState::Loaded) return unknown;
 
-    auto inserted = m_reports.emplace(key, SecurityAnalyzer::analyze(rf.files));
+    // The title is part of the analysis: a release can name an activation tool
+    // that no file name repeats.
+    auto inserted =
+        m_reports.emplace(key, SecurityAnalyzer::analyze(rf.files, r->name));
     return inserted.first->second;
 }
 

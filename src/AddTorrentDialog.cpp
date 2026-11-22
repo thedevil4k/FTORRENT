@@ -27,26 +27,8 @@
 #include <FL/fl_draw.H>
 #include <cstdlib>
 
-namespace {
-
-// The green dot that sits at the right end of the magnet field. Drawn rather
-// than imaged, so it needs no asset and no theme lookup.
-class OriginDot : public Fl_Box {
-public:
-    OriginDot(int X, int Y, int W, int H)
-        : Fl_Box(X, Y, W, H) {
-        box(FL_NO_BOX);
-    }
-    void draw() override {
-        fl_color(fl_rgb_color(64, 184, 80));
-        fl_pie(x() + 1, y() + 1, w() - 2, h() - 2, 0.0, 6.28318530718);
-    }
-};
-
-} // namespace
-
 AddTorrentDialog::AddTorrentDialog()
-    : Fl_Window(500, 760, "Add Torrent")
+    : Fl_Window(520, 866, "Add Torrent")
     , m_okClicked(false) {
     m_startImmediatelyResult = true;
     m_priority = Priority::Normal;
@@ -71,156 +53,6 @@ AddTorrentDialog::~AddTorrentDialog() {
     // swarm nobody is waiting for.
     if (m_archiveTask) m_archiveTask->cancel();
     if (m_fileHashTask) m_fileHashTask->cancel();
-}
-
-void AddTorrentDialog::createUI() {
-    int y = 20;
-
-    // --- Torrent File Section ---
-    Fl_Box* fileLabel = new Fl_Box(20, y, 100, 25, "Torrent File:");
-    fileLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    y += 25;
-
-    m_filePathInput = new Fl_Input(20, y, 370, 30);
-    m_browseFile = new Fl_Button(400, y, 80, 30, "Browse...");
-    m_browseFile->callback(onBrowseFile, this);
-    y += 45;
-
-    // --- Magnet Link Section ---
-    Fl_Box* magnetLabel = new Fl_Box(20, y, 100, 25, "Magnet Link:");
-    magnetLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    y += 25;
-
-    m_magnetInput = new Fl_Input(20, y, 460, 30);
-    m_magnetInput->tooltip("Paste magnet link here (magnet:?xt=...)");
-    // Marks the magnet field while this import is the one going through it.
-    m_magnetOriginDot = new OriginDot(462, y + 9, 12, 12);
-    m_magnetOriginDot->hide();
-    // FL_WHEN_CHANGED so the dot follows what is actually in the field while
-    // the user types or pastes, instead of only on release.
-    m_magnetInput->when(FL_WHEN_CHANGED);
-    m_magnetInput->callback(onMagnetFieldChanged, this);
-    y += 55;
-
-    // --- Save Path Section ---
-    Fl_Box* saveLabel = new Fl_Box(20, y, 100, 25, "Save to:");
-    saveLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    y += 25;
-
-    m_savePathInput = new Fl_Input(20, y, 370, 30);
-    m_browseSavePath = new Fl_Button(400, y, 80, 30, "Browse...");
-    m_browseSavePath->callback(onBrowseSavePath, this);
-    y += 50;
-
-    // --- Options Section ---
-    m_startImmediately =
-        new Fl_Check_Button(20, y, 200, 25, "Start download immediately");
-    m_startImmediately->value(1);
-
-    Fl_Box* priorityLabel = new Fl_Box(250, y, 80, 25, "Priority:");
-    priorityLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-
-    m_priorityChoice = new Fl_Choice(330, y, 100, 25);
-    m_priorityChoice->add("Normal");
-    m_priorityChoice->add("High");
-    m_priorityChoice->add("Low");
-    m_priorityChoice->value(0); // Normal
-    y += 40;
-
-    // --- Files Preview Section ---
-    Fl_Box* filesLabel =
-        new Fl_Box(20, y, 400, 25, "Files to download (uncheck to skip):");
-    filesLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    y += 25;
-
-    m_fileBrowser = new Fl_Check_Browser(20, y, 460, 150);
-    m_fileBrowser->textsize(12);
-    m_fileBrowser->when(FL_WHEN_CHANGED);
-    m_fileBrowser->callback(onFileSelectionChanged, this);
-    y += 160;
-
-    // --- Security panel ---
-    m_securityPanel = new Fl_Box(20, y, 460, 150);
-    m_securityPanel->box(FL_THIN_DOWN_BOX);
-    m_securityPanel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-
-    m_securityShield = new SecurityShieldBox(30, y + 10, 20, 20);
-    m_securityShield->setRisk(RiskLevel::Unknown,
-                              "No file list is available yet.");
-    // The shield is the only thing that starts a reputation lookup.
-    m_securityShield->onClick([this]() { checkReputation(); });
-
-    m_securitySummary = new Fl_Box(56, y + 7, 412, 20);
-    m_securitySummary->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    m_securitySummary->labelfont(FL_HELVETICA_BOLD);
-
-    m_securityDetail = new Fl_Box(56, y + 27, 412, 32);
-    m_securityDetail->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
-    m_securityDetail->labelsize(11);
-
-    m_securityHint = new Fl_Box(30, y + 60, 440, 16,
-                                "Metadata only. No file contents were read.");
-    m_securityHint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    m_securityHint->labelsize(10);
-    m_securityHint->labelcolor(fl_rgb_color(140, 140, 140));
-
-    m_selectNonExecutables =
-        new Fl_Button(30, y + 78, 220, 26, "Select only non-executables");
-    m_selectNonExecutables->callback(onSelectNonExecutables, this);
-    m_selectNonExecutables->tooltip("Uncheck files that run code: executables, "
-                                    "scripts, shortcuts and macros");
-
-    // Reputation lives below the metadata analysis: it is a second, explicit
-    // step, and it says why it cannot run when there is no whole-file hash.
-    m_reputationLabel = new Fl_Box(30, y + 108, 440, 34);
-    m_reputationLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
-    m_reputationLabel->labelsize(11);
-    m_reputationLabel->copy_label(reputationLine(ReputationResult{}).c_str());
-
-    // Second explicit check: read a RAR/ZIP's index without downloading the
-    // archive. Disabled until there is an archive in the selection.
-    m_checkArchive = new Fl_Button(260, y + 78, 200, 26, "Check archive");
-    m_checkArchive->callback(onCheckArchive, this);
-    m_checkArchive->tooltip(
-        "Reads only the archive index (first and last piece for ZIP/RAR5, a "
-        "bounded header walk for older RAR) to list what "
-        "is inside. The highlighted .zip/.rar is used; it does not need to be "
-        "checked for download. Saved to a temporary folder and deleted "
-        "afterwards.");
-    m_checkArchive->deactivate();
-
-    // Third explicit check: hash one selected file's pieces. Only one file at
-    // a time, only when the user clicks. The file's pieces are read into a
-    // throwaway dir (quarantine when the user asks), hashed, then deleted.
-    // Nothing is executed and nothing is uploaded.
-    m_calculateHashButton =
-        new Fl_Button(20, y + 78, 230, 26, "Calculate hash");
-    m_calculateHashButton->callback(onCalculateHash, this);
-    m_calculateHashButton->tooltip(
-        "Hashes only the pieces that cover the highlighted file. Not the whole "
-        "torrent: just that file. If the metadata already carries the whole-"
-        "file SHA-256 it is shown without downloading anything. Otherwise the "
-        "file's pieces are fetched to a throwaway folder and deleted after "
-        "hashing. Optional quarantine isolates the temp folder. Experimental.");
-    m_calculateHashButton->deactivate();
-
-    // What the last check listed, under the panel. Hidden until there is
-    // something to show: the dialog keeps its size while nothing is known.
-    m_archiveBrowser = new Fl_Hold_Browser(30, y + 152, 440, 76);
-    m_archiveBrowser->textsize(11);
-    m_archiveBrowser->hide();
-}
-
-void AddTorrentDialog::createButtons() {
-    int btn_y = 712;
-    int btn_w = 80;
-    int btn_h = 30;
-
-    m_okButton = new Fl_Button(300, btn_y, btn_w, btn_h, "OK");
-    m_okButton->callback(onOK, this);
-
-    m_cancelButton = new Fl_Button(390, btn_y, btn_w, btn_h, "Cancel");
-    m_cancelButton->callback(onCancel, this);
 }
 
 void AddTorrentDialog::loadDefaults() {
@@ -359,15 +191,32 @@ void AddTorrentDialog::onBrowseSavePath(Fl_Widget*, void* data) {
 void AddTorrentDialog::onOK(Fl_Widget*, void* data) {
     AddTorrentDialog* dlg = (AddTorrentDialog*)data;
 
+    // Deleting the file while VirusTotal is still reading it would turn a
+    // deliberate upload into a failed one with no explanation.
+    if (dlg->m_uploadRunning) {
+        fl_alert("VirusTotal is still receiving the quarantined file.\n\n"
+                 "Wait for the upload to finish before closing this window.");
+        return;
+    }
+
     if (dlg->validate()) {
         dlg->m_okClicked = true;
+        // The quarantine exists to inspect this one file; once the dialog has
+        // made its decision there is no reason to keep a copy on disk.
+        if (dlg->m_fileHashHelper) dlg->m_fileHashHelper->cleanupQuarantine();
         dlg->hide();
     }
 }
 
 void AddTorrentDialog::onCancel(Fl_Widget*, void* data) {
     AddTorrentDialog* dlg = (AddTorrentDialog*)data;
+    if (dlg->m_uploadRunning) {
+        fl_alert("VirusTotal is still receiving the quarantined file.\n\n"
+                 "Wait for the upload to finish before closing this window.");
+        return;
+    }
     dlg->m_okClicked = false;
+    if (dlg->m_fileHashHelper) dlg->m_fileHashHelper->cleanupQuarantine();
     dlg->hide();
 }
 
@@ -383,7 +232,12 @@ void AddTorrentDialog::setMagnetLink(const std::string& magnet) {
     if (m_magnetInput) {
         m_magnetInput->value(magnet.c_str());
         updateOriginDot();
+        updateTitleFromMagnet();
+        updateSecurityPanel();
     }
+    // A search-row prefill arrives here with its list in a moment; the
+    // delivery ignores the probe's result when a list is already there.
+    fetchMagnetFileList();
 }
 
 // Shows the dot only while the magnet is what validate() would actually use:
@@ -401,7 +255,52 @@ void AddTorrentDialog::updateOriginDot() {
 }
 
 void AddTorrentDialog::onMagnetFieldChanged(Fl_Widget*, void* data) {
-    ((AddTorrentDialog*)data)->updateOriginDot();
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    dlg->updateOriginDot();
+    dlg->updateTitleFromMagnet();
+    dlg->updateSecurityPanel();
+    dlg->fetchMagnetFileList();
+}
+
+void AddTorrentDialog::updateTitleFromMagnet() {
+    if (!m_magnetInput || !m_magnetInput->value()) return;
+    const std::string magnet = m_magnetInput->value();
+    const std::size_t at = magnet.find("dn=");
+    if (at == std::string::npos) {
+        m_title.clear();
+        return;
+    }
+
+    std::size_t end = magnet.find('&', at + 3);
+    if (end == std::string::npos) end = magnet.size();
+
+    // Percent escapes and '+' are how a magnet carries a display name. Only
+    // the two things the analyzer needs are decoded: enough to see a word.
+    std::string name;
+    for (std::size_t i = at + 3; i < end; ++i) {
+        const char ch = magnet[i];
+        if (ch == '+') {
+            name.push_back(' ');
+            continue;
+        }
+        if (ch == '%' && i + 2 < end) {
+            const auto hex = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+                if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                return -1;
+            };
+            const int high = hex(magnet[i + 1]);
+            const int low = hex(magnet[i + 2]);
+            if (high >= 0 && low >= 0) {
+                name.push_back(static_cast<char>((high << 4) | low));
+                i += 2;
+                continue;
+            }
+        }
+        name.push_back(ch);
+    }
+    m_title = name;
 }
 
 void AddTorrentDialog::setSavePath(const std::string& path) {
@@ -412,7 +311,7 @@ void AddTorrentDialog::setSavePath(const std::string& path) {
 
 void AddTorrentDialog::updateFileList(const std::string& torrentPath) {
     if (!m_fileBrowser) return;
-    m_fileBrowser->clear();
+    m_fileBrowser->clearRows();
     m_files.clear();
     m_totalFileCount = 0;
 
@@ -425,6 +324,9 @@ void AddTorrentDialog::updateFileList(const std::string& torrentPath) {
         // load_torrent_file() works on libtorrent 2.0 and 2.1
         // (the torrent_info filename constructor was removed in 2.1).
         lt::add_torrent_params atp = lt::load_torrent_file(torrentPath);
+        // The torrent's own name is part of the analysis: a title can name an
+        // activation tool that none of the file names repeat.
+        if (atp.ti) m_title = atp.ti->name();
 #if LIBTORRENT_VERSION_NUM >= 20100
         // torrent_info::files() was removed in 2.1, use layout() instead.
         auto const& fs = atp.ti->layout();
@@ -483,17 +385,24 @@ void AddTorrentDialog::showFiles(const std::vector<TorrentFileEntry>& files,
                                  int totalFileCount) {
     if (!m_fileBrowser) return;
 
-    m_fileBrowser->clear();
+    m_fileBrowser->clearRows();
     m_files.clear();
     // A new list means new hashes; any answer from the old one is stale.
     m_reputation = ReputationResult{};
     m_reputationSha.clear();
     m_checkLine.clear();
+    // A quarantined file from the previous list belongs to that list. It is
+    // deleted here rather than left for the upload button to point at a file
+    // the dialog no longer describes.
+    m_quarantineFilePath.clear();
+    m_quarantineFileSize = 0;
+    m_uploadRunning = false;
+    if (m_fileHashHelper) m_fileHashHelper->resetQuarantine();
     m_files.reserve(files.size());
     for (const TorrentFileEntry& file : files) {
         if (file.padFile) continue;
         m_files.push_back(file);
-        m_fileBrowser->add(fileRowLabel(file).c_str(), 1); // checked
+        m_fileBrowser->addFile(fileRowLabel(file), file, true); // checked
     }
     m_totalFileCount =
         std::max(totalFileCount, static_cast<int>(m_files.size()));
@@ -535,7 +444,7 @@ void AddTorrentDialog::updateSecurityPanel() {
     if (!m_securityShield) return;
 
     const std::vector<TorrentFileEntry> selected = selectedFiles();
-    m_selectedReport = SecurityAnalyzer::analyze(selected);
+    m_selectedReport = SecurityAnalyzer::analyze(selected, m_title);
 
     // A reputation answer belongs to one hash. When the selection changes the
     // hash, the old answer is forgotten rather than shown against another file.
@@ -568,8 +477,15 @@ void AddTorrentDialog::updateSecurityPanel() {
                               SecurityBadge::riskLabel(level) + ". " + summary);
 
     if (m_securitySummary) {
+        // The box is one fixed line. Its first sentence is what must be read;
+        // the rest of the summary lives in the tooltip and in the detail box,
+        // so a long sentence can never spill into the finding lines below.
+        std::string headline = summary;
+        const std::size_t stop = headline.find(". ");
+        if (stop != std::string::npos) headline = headline.substr(0, stop + 1);
         m_securitySummary->copy_label(
-            (SecurityBadge::riskLabel(level) + "  -  " + summary).c_str());
+            (SecurityBadge::riskLabel(level) + "  -  " + headline).c_str());
+        m_securitySummary->copy_tooltip(summary.c_str());
         m_securitySummary->labelcolor(SecurityBadge::riskColor(level));
     }
 
@@ -605,7 +521,8 @@ void AddTorrentDialog::updateSecurityPanel() {
                 "Nothing is selected, so there is nothing to download.");
         } else {
             m_securityHint->copy_label(
-                "Metadata only. No file contents were read.");
+                "Metadata only until you ask: no file contents are read on "
+                "their own.");
         }
     }
 
@@ -631,8 +548,8 @@ void AddTorrentDialog::updateSecurityPanel() {
     }
 
     m_reputationHelper->refreshReputationLabel();
+    m_reputationHelper->refreshUploadState();
 }
-
 void AddTorrentDialog::onCheckArchive(Fl_Widget*, void* data) {
     AddTorrentDialog* dlg = static_cast<AddTorrentDialog*>(data);
     if (dlg) dlg->checkArchive();
@@ -643,6 +560,7 @@ void AddTorrentDialog::checkArchive() {
 }
 
 void AddTorrentDialog::calculateHash() {
+    clearHashProgress();
     if (m_fileHashHelper) m_fileHashHelper->calculateHash();
 }
 
@@ -650,7 +568,6 @@ void AddTorrentDialog::onCalculateHash(Fl_Widget*, void* data) {
     AddTorrentDialog* dlg = static_cast<AddTorrentDialog*>(data);
     if (dlg) dlg->calculateHash();
 }
-
 void AddTorrentDialog::onFileSelectionChanged(Fl_Widget*, void* data) {
     AddTorrentDialog* dlg = static_cast<AddTorrentDialog*>(data);
     if (dlg) dlg->updateSecurityPanel();
@@ -670,25 +587,35 @@ void AddTorrentDialog::onSelectNonExecutables(Fl_Widget*, void* data) {
     dlg->m_fileBrowser->redraw();
     dlg->updateSecurityPanel();
 }
-
 void AddTorrentDialog::checkReputation() {
     const std::vector<TorrentFileEntry> selected = selectedFiles();
     const ReputationTarget target =
         m_reputationHelper->prepareReputation(selected);
 
     if (!target.found()) {
-        m_reputationSha.clear();
-        m_reputation = ReputationService::noHashResult();
+        // prepareReputation() may have just started the piece download that
+        // produces the digest. Its own line explains that, and overwriting the
+        // state here would put "no hash" under "reading the pieces".
+        if (!m_fileHashRunning) {
+            m_reputationSha.clear();
+            m_reputation = ReputationService::noHashResult();
+        }
         m_reputationHelper->refreshReputationLabel();
         return;
     }
 
-    m_reputationSha = target.sha256;
+    requestHashLookup(target.sha256);
+}
+
+void AddTorrentDialog::requestHashLookup(const std::string& sha256) {
+    if (sha256.empty()) return;
+
+    m_reputationSha = sha256;
     ReputationService& service = sharedReputationService();
     std::shared_ptr<bool> alive = m_alive;
     AddTorrentDialog* self = this;
     const ReputationService::Start start = service.request(
-        target.sha256, [self, alive](const ReputationResult& result) {
+        sha256, [self, alive](const ReputationResult& result) {
             if (!alive || !*alive) return;
             self->m_reputation = result;
             self->m_reputationHelper->refreshReputationLabel();
@@ -699,21 +626,55 @@ void AddTorrentDialog::checkReputation() {
         case ReputationService::Start::AlreadyRunning:
             m_reputation = ReputationResult{};
             m_reputation.state = ReputationState::Querying;
-            m_reputation.sha256 = target.sha256;
+            m_reputation.sha256 = sha256;
             break;
         case ReputationService::Start::Cached:
-            m_reputation = service.find(target.sha256);
+            m_reputation = service.find(sha256);
             break;
         case ReputationService::Start::Rejected:
             m_reputation = ReputationResult{};
             m_reputation.state = ReputationState::Error;
-            m_reputation.sha256 = target.sha256;
+            m_reputation.sha256 = sha256;
             m_reputation.message =
                 "Too many reputation checks are running. "
                 "Try again in a moment.";
             break;
     }
     m_reputationHelper->refreshReputationLabel();
+}
+
+void AddTorrentDialog::requestArchiveHash(std::size_t index,
+                                          const std::string& sha256,
+                                          ArchiveReputationDone done) {
+    if (sha256.empty()) return;
+
+    ReputationService& service = sharedReputationService();
+    std::shared_ptr<bool> alive = m_alive;
+    const ReputationService::Start start = service.request(
+        sha256,
+        [alive, done, index](const ReputationResult& result) {
+            if (!alive || !*alive) return;
+            done(index, result);
+        });
+
+    switch (start) {
+        case ReputationService::Start::Started:
+        case ReputationService::Start::AlreadyRunning:
+            break;
+        case ReputationService::Start::Cached:
+            done(index, service.find(sha256));
+            break;
+        case ReputationService::Start::Rejected: {
+            ReputationResult failure;
+            failure.state = ReputationState::Error;
+            failure.sha256 = sha256;
+            failure.message =
+                "Too many reputation checks are running. "
+                "Try again in a moment.";
+            done(index, failure);
+            break;
+        }
+    }
 }
 
 std::optional<lt::add_torrent_params>
@@ -762,4 +723,37 @@ AddTorrentDialog::buildAddTorrentParams() {
         TorrentFileList::addDefaultTrackers(atp.trackers);
     }
     return atp;
+}
+
+void AddTorrentDialog::setHashProgress(int percent,
+                                       const std::string& stage) {
+    if (!m_fileHashProgress) return;
+    m_fileHashProgress->value(static_cast<double>(percent));
+    // The phase travels with the bar: "0 %" alone does not say whether the
+    // download is waiting for a peer, hashing, or reading the archive.
+    const std::string text =
+        stage + (stage.empty() ? "" : "  ") + std::to_string(percent) + "%";
+    m_fileHashProgress->copy_label(text.c_str());
+    m_fileHashProgress->show();
+    m_fileHashProgress->redraw();
+}
+
+void AddTorrentDialog::setHashQuarantinePath(const std::string& path) {
+    if (!m_fileHashQuarantinePath) return;
+    // Says the property that matters: the folder is not somewhere a file can
+    // run from, so the user knows the download did not land in Downloads.
+    const std::string label = "Quarantine (files cannot run here): " + path;
+    m_fileHashQuarantinePath->copy_label(label.c_str());
+    m_fileHashQuarantinePath->show();
+    m_fileHashQuarantinePath->redraw();
+}
+
+void AddTorrentDialog::clearHashProgress() {
+    // Only the bar goes. The quarantine path stays while the kept file exists:
+    // it is the one thing the user needs to find (or upload) that file.
+    if (m_fileHashProgress) {
+        m_fileHashProgress->value(0);
+        m_fileHashProgress->copy_label("");
+        m_fileHashProgress->hide();
+    }
 }

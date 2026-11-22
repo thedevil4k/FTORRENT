@@ -314,7 +314,8 @@ TorrentListWidget::reportForTorrent(TorrentItem* torrent) {
     const std::vector<SecurityFile> files = torrent->getSecurityFiles();
     if (files.empty()) return unknown;
 
-    auto inserted = m_reports.emplace(key, SecurityAnalyzer::analyze(files));
+    auto inserted =
+        m_reports.emplace(key, SecurityAnalyzer::analyze(files, torrent->getName()));
     return inserted.first->second;
 }
 
@@ -651,7 +652,11 @@ int TorrentListWidget::handle(int event) {
 void TorrentListWidget::showDetailsDialog(TorrentItem* torrent) {
     TorrentDetailsDialog* dlg = new TorrentDetailsDialog(torrent);
     dlg->show_modal();
-    delete dlg;
+    // The dialog was opened from this widget's own event handler, so the
+    // outer FLTK dispatch may still hold pointers to its focused or pushed
+    // child. Let FLTK delete it after the event is fully unwound instead of
+    // deleting it here.
+    Fl::delete_widget(dlg);
 }
 
 bool TorrentListWidget::shieldHit(int row, int x, int y) {
@@ -672,7 +677,7 @@ void TorrentListWidget::openSecurityReport(TorrentItem* torrent) {
     TorrentDetailsDialog* dlg = new TorrentDetailsDialog(torrent);
     dlg->showSecurityAndCheck();
     dlg->show_modal();
-    delete dlg;
+    Fl::delete_widget(dlg);
 }
 
 void TorrentListWidget::drawDropOverlay() {

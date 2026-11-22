@@ -1,0 +1,73 @@
+#ifndef QUARANTINEARCHIVE_H
+#define QUARANTINEARCHIVE_H
+
+#include <atomic>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+/**
+ * @brief What a quarantined archive holds, once there is one on disk.
+ *
+ * The pre-download check answers "what names does this archive's index show"
+ * before anything is downloaded. This module answers the next question, and
+ * only once the user has asked for the file: the archive is already in the
+ * quarantine folder, so its runnable entries can be read out and hashed, and
+ * each digest can then be asked about.
+ *
+ * Nothing extracted here is ever run. Every file is written inside the
+ * quarantine folder, whose no-execute rule is inherited by new files (and is
+ * applied again, and verified, before this function returns). Entry names are
+ * never used as paths: a name like "../../evil.exe" becomes a file called
+ * "N-evil.exe" in the extraction folder, or is skipped entirely.
+ *
+ * The cap exists to keep a hostile archive from turning one click into an
+ * unbounded decompression: at most a handful of runnable files, each at most
+ * 64 MiB, 256 MiB in total. A report that stopped at a cap says so.
+ */
+struct QuarantineArchiveFile {
+    std::string path;     // Name inside the archive, as stored (display only)
+    std::string diskPath; // Where it was written, empty when nothing was
+    std::int64_t size = 0;
+    std::string sha256;   // Digest of the extracted bytes, empty when skipped
+    // Why this entry was not extracted. Empty when it was. A skipped entry is
+    // still listed, because its name is what the user needs to know about.
+    std::string skipped;
+};
+
+struct QuarantineArchiveReport {
+    // True when the file was a RAR/ZIP this build can read. False means the
+    // file is not an archive, or this build has no archive reader.
+    bool inspected = false;
+    bool passwordProtected = false;
+    // The entry cap or the size cap stopped the walk; the list is short.
+    bool partial = false;
+    // Ready to display. Never says the archive or its contents are harmless.
+    std::string message;
+    // Every runnable entry that was seen, extracted or not.
+    std::vector<QuarantineArchiveFile> files;
+};
+
+namespace QuarantineArchive {
+
+// True for the formats this build can open here. It is the same rule the
+// pre-download check uses, so the two surfaces cannot disagree about which
+// archives are understood.
+bool canInspect(const std::string& path);
+
+/**
+ * @brief Lists a RAR/ZIP on disk, extracts its runnable entries into
+ *        '<quarantineDir>/extracted' and hashes each one as it is written.
+ *
+ * The archive itself is never executed and no entry can escape the folder:
+ * the writer only ever uses a sanitised base name. A password-protected entry
+ * (or encrypted headers) stops the walk and sets passwordProtected; the user
+ * has to be told, and no password is guessed or asked for.
+ */
+QuarantineArchiveReport inspect(const std::string& archivePath,
+                                const std::string& quarantineDir,
+                                const std::atomic<bool>* cancelled = nullptr);
+
+} // namespace QuarantineArchive
+
+#endif // QUARANTINEARCHIVE_H

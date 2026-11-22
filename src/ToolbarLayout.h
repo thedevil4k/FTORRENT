@@ -68,7 +68,7 @@ struct ToolbarLayout {
     // is here, not in the table: it carries an icon only, so it is the same
     // icon-sized button at every level.
     static constexpr int kIconButton =
-        46; // pause, remove, search, limit, network
+        46; // pause, remove, security, search, limit, network
     static constexpr int kThemeButton = 34;
     // RAM mode button: icon plus mode text, always fully visible. Wide enough
     // for the longest label (" NORMAL") next to a toolbar icon.
@@ -104,7 +104,8 @@ struct ToolbarLayout {
     // count cannot drift from the arithmetic that depends on it:
     //
     //   3 labelled buttons      -- the three width fields of a Spec
-    //   5 fixed icon buttons    -- pause, remove, search, limit, network
+    //   6 fixed icon buttons    -- pause, remove, security, search, limit,
+    //                              network
     //   2 spacers between groups-- the two spacerWidth entries of a Spec
     //   2 other fixed widgets   -- kThemeButton and kRamButton, one each
     //   2 elastic spacers       -- the centring pair at the two ends
@@ -112,7 +113,7 @@ struct ToolbarLayout {
     // A new toolbar widget therefore has to be added to one of these groups,
     // and kChildCount -- and with it every gap count -- follows it.
     static constexpr int kLabelledButtons = 3;
-    static constexpr int kIconButtons = 5;
+    static constexpr int kIconButtons = 6;
     static constexpr int kGroupSpacers = 2;
     static constexpr int kOtherFixedWidgets = 2;
     static constexpr int kElasticSpacers = 2;

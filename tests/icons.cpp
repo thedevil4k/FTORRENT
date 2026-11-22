@@ -83,8 +83,11 @@ int main(int argc, char** argv) {
 
     Fl_Button* search = (Fl_Button*)byTooltip(top, "Search torrents");
     Fl_Button* limit = (Fl_Button*)byTooltip(top, "Limit network speed 50%");
+    Fl_Button* security =
+        (Fl_Button*)byTooltip(top, "Security: API keys and quarantine");
     ok(search != nullptr, "search button found by tooltip");
     ok(limit != nullptr, "limit button found by tooltip");
+    ok(security != nullptr, "security button found by tooltip");
     if (!search || !limit) {
         printf("  checks=%d failures=%d\n", testsupport::checks,
                testsupport::failures);
@@ -123,6 +126,19 @@ int main(int argc, char** argv) {
         ok(limit->image() != nullptr, "limit button carries an icon");
         ok(limit->image() && limit->image()->w() == ToolbarLayout::kIconSize,
            "limit button icon is at the toolbar icon size");
+        if (security) {
+            ok(security->image() != nullptr,
+               "security button carries the supplied shield icon");
+            ok(security->image() &&
+                   security->image()->w() == ToolbarLayout::kIconSize,
+               "security button icon is at the toolbar icon size");
+            std::unique_ptr<Fl_Image> fromDisk(
+                AssetLoader::load("security.png", ToolbarLayout::kIconSize));
+            ok(fromDisk != nullptr, "security.png is installed and decodes");
+            ok(fromDisk && security->image() &&
+                   testsupport::samePixels(security->image(), fromDisk.get()),
+               "security button draws security.png's pixels");
+        }
         ok(search->image() &&
                !testsupport::samePixels(search->image(), limit->image()),
            "the two buttons do not share one picture");
@@ -237,6 +253,8 @@ int main(int argc, char** argv) {
            "the fallback magnifier is resampled, not a stretched 1-bit pixmap");
         ok(limit->image() == nullptr,
            "limit button has NO image rather than a blank one");
+        ok(security && security->image() == nullptr,
+           "security button has NO image rather than a blank one");
     }
 
     checkToolbarGeometry(win, top, mode);

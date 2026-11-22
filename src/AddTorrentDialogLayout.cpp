@@ -1,0 +1,379 @@
+#include "AddTorrentDialog.h"
+#include "AddTorrentDialogHash.h"
+#include "AddTorrentDialogReputation.h"
+#include "SecurityBadge.h"
+#include "SecurityKeys.h"
+#include "SecurityReputation.h"
+#include "SettingsManager.h"
+
+#include <FL/Fl.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_File_Chooser.H>
+#include <FL/Fl_Hold_Browser.H>
+#include <FL/Fl_Progress.H>
+#include <FL/fl_ask.H>
+#include <FL/fl_draw.H>
+
+namespace {
+
+// The green dot that sits at the right end of the magnet field. Drawn rather
+// than imaged, so it needs no asset and no theme lookup.
+class OriginDot : public Fl_Box {
+public:
+    OriginDot(int X, int Y, int W, int H)
+        : Fl_Box(X, Y, W, H) {
+        box(FL_NO_BOX);
+    }
+    void draw() override {
+        fl_color(fl_rgb_color(64, 184, 80));
+        fl_pie(x() + 1, y() + 1, w() - 2, h() - 2, 0.0, 6.28318530718);
+    }
+};
+
+// A progress bar that says what it is doing. Fl_Progress draws an empty box
+// and a filled box and nothing else; at this size that reads as a stray
+// rectangle and never explains a bar that stays at zero while the swarm is
+// being found. This one draws the phase and the percentage over the fill.
+class QuarantineProgress : public Fl_Progress {
+public:
+    QuarantineProgress(int X, int Y, int W, int H)
+        : Fl_Progress(X, Y, W, H) {
+        box(FL_NO_BOX);
+        selection_color(fl_rgb_color(214, 150, 40));
+    }
+
+    void draw() override {
+        const bool dark = SecurityBadge::darkBackground();
+        fl_color(dark ? fl_rgb_color(56, 56, 56)
+                      : fl_rgb_color(226, 226, 226));
+        fl_rectf(x(), y(), w(), h());
+
+        const double span = maximum() - minimum();
+        double fraction = span > 0 ? (value() - minimum()) / span : 0.0;
+        if (fraction < 0) fraction = 0;
+        if (fraction > 1) fraction = 1;
+        const int filled = static_cast<int>(w() * fraction);
+        if (filled > 0) {
+            fl_color(selection_color());
+            fl_rectf(x(), y(), filled, h());
+        }
+
+        fl_color(dark ? fl_rgb_color(100, 100, 100)
+                      : fl_rgb_color(170, 170, 170));
+        fl_rect(x(), y(), w(), h());
+
+        // The text crosses two backgrounds, so it is drawn twice, each time
+        // clipped to the half it sits on. One colour for both would be
+        // unreadable on the amber fill or on the dark trough.
+        const char* text = label() ? label() : "";
+        fl_font(FL_HELVETICA, 10);
+        if (filled < w()) {
+            fl_push_clip(x() + filled, y(), w() - filled, h());
+            fl_color(dark ? FL_WHITE : fl_rgb_color(55, 55, 55));
+            fl_draw(text, x() + 4, y(), w() - 8, h(), FL_ALIGN_CENTER);
+            fl_pop_clip();
+        }
+        if (filled > 0) {
+            fl_push_clip(x(), y(), filled, h());
+            fl_color(fl_rgb_color(30, 30, 30));
+            fl_draw(text, x() + 4, y(), w() - 8, h(), FL_ALIGN_CENTER);
+            fl_pop_clip();
+        }
+    }
+};
+
+// The dialog's vertical plan. Every row is written down once and the next one
+// starts below the previous one's height, which is what keeps two labels from
+// being drawn on top of each other - the failure a hand-placed offset makes
+// silently. The security panel has its own block below.
+constexpr int kDialogWidth = 520;
+constexpr int kDialogHeight = 866;
+
+constexpr int kLeft = 20;
+constexpr int kFieldWidth = 370;
+constexpr int kBrowseX = 400;
+constexpr int kBrowseWidth = 100;
+constexpr int kContentWidth = 480; // dialog width minus both margins
+
+constexpr int kFileLabelY = 16;
+constexpr int kFileInputY = 38;
+constexpr int kMagnetLabelY = 76;
+constexpr int kMagnetInputY = 98;
+constexpr int kSaveLabelY = 136;
+constexpr int kSaveInputY = 158;
+constexpr int kOptionsY = 198;
+constexpr int kFilesLabelY = 228;
+constexpr int kBrowserY = 250;
+constexpr int kBrowserHeight = 150;
+
+constexpr int kPanelTop = 410;
+constexpr int kPanelHeight = 306;
+// Inside the panel, measured from its top edge.
+constexpr int kShieldOffset = 10;
+constexpr int kSummaryOffset = 8;
+constexpr int kDetailOffset = 36;
+constexpr int kDetailHeight = 48;
+constexpr int kHintOffset = 88;
+constexpr int kButtonsOffset = 106;
+constexpr int kUploadOffset = 138;
+constexpr int kAutoUploadOffset = 170;
+constexpr int kReputationOffset = 196;
+// The line plus the hash small print can wrap to five lines at this width.
+// The height is what stops the last of them from being drawn over the rows
+// below when FLTK wraps text past its box.
+constexpr int kReputationHeight = 60;
+constexpr int kQuarantineOffset = 258;
+constexpr int kProgressOffset = 288;
+
+constexpr int kArchiveTop = 720;
+constexpr int kArchiveHeight = 76;
+constexpr int kButtonsTop = 824;
+
+} // namespace
+
+void AddTorrentDialog::createUI() {
+    int y = kFileLabelY;
+
+    Fl_Box* fileLabel = new Fl_Box(kLeft, y, 100, 20, "Torrent File:");
+    fileLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    m_filePathInput = new Fl_Input(kLeft, kFileInputY, kFieldWidth, 28);
+    m_browseFile = new Fl_Button(kBrowseX, kFileInputY, kBrowseWidth, 28,
+                                 "Browse...");
+    m_browseFile->callback(onBrowseFile, this);
+
+    Fl_Box* magnetLabel =
+        new Fl_Box(kLeft, kMagnetLabelY, 100, 20, "Magnet Link:");
+    magnetLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    m_magnetInput = new Fl_Input(kLeft, kMagnetInputY, kContentWidth, 28);
+    m_magnetInput->tooltip("Paste magnet link here (magnet:?xt=...)");
+    // Marks the magnet field while this import is the one going through it.
+    m_magnetOriginDot = new OriginDot(kLeft + kContentWidth - 18,
+                                      kMagnetInputY + 8, 12, 12);
+    m_magnetOriginDot->hide();
+    // FL_WHEN_CHANGED so the dot follows what is actually in the field while
+    // the user types or pastes, instead of only on release.
+    m_magnetInput->when(FL_WHEN_CHANGED);
+    m_magnetInput->callback(onMagnetFieldChanged, this);
+
+    Fl_Box* saveLabel = new Fl_Box(kLeft, kSaveLabelY, 100, 20, "Save to:");
+    saveLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    m_savePathInput = new Fl_Input(kLeft, kSaveInputY, kFieldWidth, 28);
+    m_browseSavePath = new Fl_Button(kBrowseX, kSaveInputY, kBrowseWidth, 28,
+                                     "Browse...");
+    m_browseSavePath->callback(onBrowseSavePath, this);
+
+    m_startImmediately = new Fl_Check_Button(
+        kLeft, kOptionsY, 210, 24, "Start download immediately");
+    m_startImmediately->value(1);
+
+    Fl_Box* priorityLabel = new Fl_Box(240, kOptionsY, 70, 24, "Priority:");
+    priorityLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    m_priorityChoice = new Fl_Choice(312, kOptionsY, 100, 24);
+    m_priorityChoice->add("Normal");
+    m_priorityChoice->add("High");
+    m_priorityChoice->add("Low");
+    m_priorityChoice->value(0); // Normal
+
+    Fl_Box* filesLabel =
+        new Fl_Box(kLeft, kFilesLabelY, 460, 20,
+                   "Files to download (uncheck to skip):");
+    filesLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    m_fileBrowser = new SecurityFileBrowser(kLeft, kBrowserY, kContentWidth,
+                                            kBrowserHeight);
+    m_fileBrowser->textsize(12);
+    m_fileBrowser->when(FL_WHEN_CHANGED);
+    m_fileBrowser->callback(onFileSelectionChanged, this);
+
+    m_securityPanel =
+        new Fl_Box(kLeft, kPanelTop, kContentWidth, kPanelHeight);
+    m_securityPanel->box(FL_THIN_DOWN_BOX);
+    m_securityPanel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    m_securityShield = new SecurityShieldBox(
+        kLeft + 10, kPanelTop + kShieldOffset, 20, 20);
+    m_securityShield->setRisk(RiskLevel::Unknown,
+                              "No file list is available yet.");
+    // The shield is the only thing that starts a reputation lookup.
+    m_securityShield->onClick([this]() { checkReputation(); });
+
+    // One line, clipped on purpose: the full sentence belongs to the detail
+    // box below, which wraps. Giving both of them the same text was what made
+    // them overlap.
+    m_securitySummary =
+        new Fl_Box(kLeft + 36, kPanelTop + kSummaryOffset, 440, 24);
+    // CLIP, not just a shorter string: FLTK draws a box label past its own
+    // right edge when it does not fit, and a long summary would run into the
+    // panel border. The full sentence stays in the tooltip.
+    m_securitySummary->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+    m_securitySummary->labelfont(FL_HELVETICA_BOLD);
+    m_securitySummary->labelsize(12);
+
+    m_securityDetail = new Fl_Box(kLeft + 10,
+                                  kPanelTop + kDetailOffset, 460,
+                                  kDetailHeight);
+    m_securityDetail->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP |
+                            FL_ALIGN_CLIP);
+    m_securityDetail->labelsize(11);
+
+    m_securityHint =
+        new Fl_Box(kLeft + 10, kPanelTop + kHintOffset, 460, 15,
+                   "Metadata only. No file contents were read.");
+    m_securityHint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+    m_securityHint->labelsize(10);
+    m_securityHint->labelcolor(fl_rgb_color(140, 140, 140));
+
+    m_selectNonExecutables = new Fl_Button(
+        kLeft + 10, kPanelTop + kButtonsOffset, 215, 26,
+        "Select only non-executables");
+    m_selectNonExecutables->callback(onSelectNonExecutables, this);
+    m_selectNonExecutables->tooltip(
+        "Uncheck files that run code: executables, scripts, shortcuts and "
+        "macros");
+
+    // Second explicit check: read a RAR/ZIP's index without downloading the
+    // archive. Disabled until there is an archive in the selection.
+    m_checkArchive = new Fl_Button(kLeft + 245, kPanelTop + kButtonsOffset,
+                                   235, 26, "Check archive");
+    m_checkArchive->callback(onCheckArchive, this);
+    m_checkArchive->tooltip(
+        "Reads only the archive index (first and last piece for ZIP/RAR5, a "
+        "bounded header walk for older RAR) to list what is inside. The "
+        "highlighted .zip/.rar is used; it does not need to be checked for "
+        "download.");
+    m_checkArchive->deactivate();
+
+    // Third explicit check: download one file's pieces into a folder where it
+    // cannot run, then hash them. The file is kept there so the optional
+    // upload has something to send, and the whole folder is deleted when this
+    // dialog closes.
+    m_calculateHashButton = new Fl_Button(
+        kLeft + 10, kPanelTop + kUploadOffset, 215, 26,
+        "Download to quarantine");
+    m_calculateHashButton->callback(onCalculateHash, this);
+    m_calculateHashButton->tooltip(
+        "Downloads only the pieces that cover the highlighted file into a "
+        "temporary folder where it cannot execute, computes its SHA-256, and "
+        "for a RAR/ZIP extracts and hashes the executables inside. Each hash "
+        "is checked with VirusTotal and MalwareBazaar (hashes only). The file "
+        "is kept until this window closes. Nothing is run and no file is "
+        "uploaded unless you ask.");
+    m_calculateHashButton->deactivate();
+
+    m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset,
+                                   235, 26, "Upload to VirusTotal");
+    m_uploadButton->callback(onUpload, this);
+    m_uploadButton->tooltip(
+        "Sends the quarantined file itself to VirusTotal for analysis. Needs a "
+        "VirusTotal API key, and is always a click.");
+    m_uploadButton->deactivate();
+
+    m_autoUpload = new Fl_Check_Button(
+        kLeft + 10, kPanelTop + kAutoUploadOffset, 460, 22,
+        "Upload each quarantined file to VirusTotal automatically (optional)");
+    m_autoUpload->labelsize(11);
+    m_autoUpload->callback(onAutoUploadChanged, this);
+    m_autoUpload->tooltip(
+        "Off by default. Checking it asks once, then each successful "
+        "quarantine download is sent to VirusTotal without another click.");
+
+    // Reputation and the hash small print live below the buttons: it is a
+    // second, explicit step, and it says why it cannot run when there is no
+    // whole-file hash.
+    m_reputationLabel = new Fl_Box(kLeft + 10,
+                                   kPanelTop + kReputationOffset, 460,
+                                   kReputationHeight);
+    m_reputationLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP |
+                             FL_ALIGN_CLIP);
+    m_reputationLabel->labelsize(10);
+    m_reputationLabel->copy_label(reputationLine(ReputationResult{}).c_str());
+
+    // Where the quarantine file is, while it exists. Wraps so a long path never
+    // runs off the window, and its own row so it never covers the reputation
+    // line above it.
+    m_fileHashQuarantinePath =
+        new Fl_Box(kLeft + 10, kPanelTop + kQuarantineOffset, 460, 26, "");
+    m_fileHashQuarantinePath->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE |
+                                    FL_ALIGN_WRAP | FL_ALIGN_CLIP);
+    m_fileHashQuarantinePath->labelsize(10);
+    m_fileHashQuarantinePath->labelcolor(fl_rgb_color(140, 140, 140));
+    m_fileHashQuarantinePath->hide();
+
+    m_fileHashProgress = new QuarantineProgress(
+        kLeft + 10, kPanelTop + kProgressOffset, 460, 14);
+    m_fileHashProgress->minimum(0);
+    m_fileHashProgress->maximum(100);
+    m_fileHashProgress->value(0);
+    m_fileHashProgress->hide();
+
+    // What the last check listed, under the panel. Its place is reserved at a
+    // fixed offset: appearing must never push the buttons off the window.
+    m_archiveBrowser =
+        new Fl_Hold_Browser(kLeft, kArchiveTop, kContentWidth, kArchiveHeight);
+    m_archiveBrowser->textsize(11);
+    m_archiveBrowser->hide();
+
+    // Restore the optional upload choice. It is stored as a setting because it
+    // is a decision about the user's files leaving the machine, and repeating
+    // it on every launch would be noise.
+    m_autoUpload->value(
+        SettingsManager::instance().getBool("QuarantineAutoUpload", false) ? 1
+                                                                           : 0);
+}
+
+void AddTorrentDialog::createButtons() {
+    m_okButton = new Fl_Button(kLeft + 300, kButtonsTop, 90, 30, "OK");
+    m_okButton->callback(onOK, this);
+
+    m_cancelButton =
+        new Fl_Button(kLeft + 400, kButtonsTop, 90, 30, "Cancel");
+    m_cancelButton->callback(onCancel, this);
+}
+
+void AddTorrentDialog::onAutoUploadChanged(Fl_Widget* w, void* data) {
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    auto* check = static_cast<Fl_Check_Button*>(w);
+    if (!check) return;
+
+    bool enabled = check->value() != 0;
+    if (enabled) {
+        std::string key;
+        if (!SecurityKeys::load(SecurityKeys::Provider::VirusTotal, key)) {
+            fl_alert("Add a VirusTotal API key first: open Security from the "
+                     "toolbar.");
+            check->value(0);
+            enabled = false;
+        } else {
+            // The checkbox is the consent, but it is asked once, in words that
+            // say the file itself leaves the machine. From then on it is the
+            // automatic mode the user just chose.
+            const int choice = fl_choice(
+                "VirusTotal will receive each quarantined file itself, not "
+                "only its hash.\n\nAllow that after each quarantine "
+                "download?",
+                "Cancel", "Allow uploads", nullptr);
+            if (choice != 1) {
+                check->value(0);
+                enabled = false;
+            }
+        }
+    }
+
+    auto& settings = SettingsManager::instance();
+    settings.setBool("QuarantineAutoUpload", enabled);
+    settings.save();
+    if (dlg) dlg->updateSecurityPanel();
+}
+
+void AddTorrentDialog::onUpload(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    if (dlg && dlg->m_reputationHelper) {
+        dlg->m_reputationHelper->uploadQuarantinedFile(false);
+    }
+}

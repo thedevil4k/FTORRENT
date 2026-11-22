@@ -1,0 +1,127 @@
+// The Calculate hash button on the Add Torrent dialog, and the quarantine
+// path it shows while the pieces are downloaded.
+//
+// Dialogs run show_modal() in the real flow, but the widgets are the same and
+// the button callbacks are synchronous here: we click the button the way a
+// user does and check what the user would see. Nothing reaches the swarm: the
+// flow's pieces are pinned by torrent_file_hash (the download of the pieces,
+// the hash and the archive extraction).
+//
+// The user-visible promises checked:
+//   - the button enables once there is something to hash (files on the list)
+//   - clicking it shows where the pieces are being isolated
+#include "AddTorrentDialog.h"
+#include "TorrentFileList.h"
+#include "test_support.h"
+
+#include <FL/Fl.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Group.H>
+#include <FL/Fl_Widget.H>
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+
+int checks = 0;
+int failures = 0;
+
+void ok(bool condition, const char* what) {
+    checks++;
+    if (!condition) {
+        failures++;
+        printf("    FAIL %s\n", what);
+    } else printf("    ok   %s\n", what);
+}
+
+Fl_Widget* byLabel(Fl_Widget* widget, const char* label) {
+    if (widget->label() && std::strcmp(widget->label(), label) == 0) {
+        return widget;
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Widget* found = byLabel(group->child(i), label)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool labelStartsWith(Fl_Widget* widget, const char* prefix) {
+    return widget->label() &&
+           std::strncmp(widget->label(), prefix, std::strlen(prefix)) == 0;
+}
+
+Fl_Widget* byLabelPrefix(Fl_Widget* widget, const char* prefix) {
+    if (widget && labelStartsWith(widget, prefix)) return widget;
+    if (Fl_Group* group = widget ? widget->as_group() : nullptr) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Widget* found = byLabelPrefix(group->child(i), prefix)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+int main() {
+    testsupport::useScratchConfig("add_torrent_dialog_hash");
+
+    const std::string magnet =
+        "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+        "&dn=Fake%20Release%202.0";
+
+    AddTorrentDialog dialog;
+    dialog.setMagnetLink(magnet);
+
+    Fl_Widget* button = byLabel(&dialog, "Download to quarantine");
+    ok(button != nullptr, "the Download to quarantine button exists");
+
+    // Magnet-added, before the metadata probe answers: there is no file
+    // list yet, so the button has nothing to target. When metadata
+    // arrives the dialog shows the files (fetchMagnetFileList() ->
+    // showFiles()); the flow past that point is pinned by
+    // torrent_file_hash.
+    if (button) {
+        ok(!static_cast<Fl_Button*>(button)->active(),
+           "the button is not usable until the magnet's file list is known");
+    }
+
+    // A file list -- what the search row gives a dialog, or the .torrent
+    // loader gives one -- puts the button in the working state.
+    std::vector<TorrentFileEntry> files;
+    TorrentFileEntry entry;
+    entry.fileIndex = 0;
+    entry.path = "setup.zip";
+    entry.size = 408;
+    entry.executable = true;
+    files.push_back(entry);
+    dialog.setFileList(files);
+
+    ok(static_cast<Fl_Button*>(button)->active(),
+       "the button is enabled once there are files to hash");
+
+    // The path the user asked to see is the one the dialog shows: the
+    // quarantine folder is where the pieces are isolated. Click the button
+    // the way the user does; the synchronous part of the flow shows the path
+    // before any piece is fetched.
+    button->callback()(button, button->user_data());
+    Fl::wait(0.05);
+
+    Fl_Widget* path = byLabelPrefix(&dialog, "Quarantine");
+    ok(path != nullptr,
+       "the dialog shows the quarantine path while the hash is calculated");
+
+    // The click started a task whose flow is pinned by torrent_file_hash; the
+    // dialog (and the task, which it cancels) dies when the scope ends.
+
+    testsupport::removeScratchConfig("add_torrent_dialog_hash");
+    printf("\nadd torrent dialog hash checks=%d failures=%d\n", checks,
+           failures);
+    return failures ? 1 : 0;
+}

@@ -6,13 +6,16 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
-#include <FL/Fl_Check_Browser.H>
+#include "SecurityFileBrowser.h"
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Progress.H>
 #include "TorrentFileList.h" // TorrentFileEntry, for pre-filling magnets
 #include "SecurityBadge.h"
 #include "SecurityReputation.h"
 #include <libtorrent/add_torrent_params.hpp>
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -90,7 +93,7 @@ private:
     Fl_Box* m_magnetOriginDot;
 
     // Files display
-    Fl_Check_Browser* m_fileBrowser;
+    SecurityFileBrowser* m_fileBrowser;
     Fl_Button* m_selectNonExecutables;
     Fl_Box* m_securityPanel;
     SecurityShieldBox* m_securityShield;
@@ -99,9 +102,25 @@ private:
     Fl_Box* m_securityHint;
     Fl_Box* m_reputationLabel;
     Fl_Button* m_checkArchive;
+    // Optional second half of the quarantine flow: the file itself can be sent
+    // to VirusTotal, but only after an explicit click here or on the checkbox
+    // beside it. Off by default.
+    Fl_Check_Button* m_autoUpload;
+    Fl_Button* m_uploadButton;
     // What the last archive check listed, one line per entry. Hidden until a
     // check answers, so the dialog stays compact while nothing is known.
     Fl_Hold_Browser* m_archiveBrowser = nullptr;
+    // One runnable file extracted from a quarantined archive. The digest was
+    // computed as the entry was written; the provider answer arrives later.
+    struct QuarantineFileCheck {
+        std::string path;     // Name inside the archive
+        std::string diskPath; // Where it was written in quarantine
+        std::string sha256;
+        std::int64_t size = 0;
+        std::string skipped;  // Why it was not extracted, empty when it was
+        ReputationResult reputation;
+    };
+    std::vector<QuarantineFileCheck> m_quarantineFiles;
     // Result of the last extra check, whichever ran last. Both are explicit
     // user actions and share one line so the dialog stays compact.
     std::string m_checkLine;
@@ -123,6 +142,9 @@ private:
     // Hash-by-file: an explicit, per-file, opt-in check. Only one runs at a
     // time; clicking a row first, then this button, hashes that file's pieces.
     Fl_Button* m_calculateHashButton;
+    // Progress bar and quarantine path shown while hashing a file's pieces.
+    Fl_Progress* m_fileHashProgress;
+    Fl_Box* m_fileHashQuarantinePath;
     std::unique_ptr<AddTorrentDialogFileHash> m_fileHashHelper;
     std::unique_ptr<AddTorrentDialogArchive> m_archiveHelper;
 
@@ -159,6 +181,15 @@ private:
     std::string m_fileHashSha256;
     std::string m_fileHashPath;
     bool m_fileHashRunning = false;
+    // The file that was downloaded into quarantine and kept there. Empty until
+    // a quarantine download succeeds. It is what the optional upload sends.
+    std::string m_quarantineFilePath;
+    std::int64_t m_quarantineFileSize = 0;
+    bool m_uploadRunning = false;
+    // The torrent's own name, when known from the .torrent or the magnet. It
+    // is analyzed for activation/cracking keywords: a title can name what no
+    // file name repeats.
+    std::string m_title;
     // Reputation logic (hash lookup, provider queries) kept in a separate file
     // so AddTorrentDialog.cpp stays under the source-size limit.
     std::unique_ptr<AddTorrentDialogReputation> m_reputationHelper;
@@ -193,16 +224,56 @@ private:
     std::optional<lt::add_torrent_params> buildAddTorrentParams();
     void checkArchive();
     static void onCheckArchive(Fl_Widget* w, void* data);
+    static void onAutoUploadChanged(Fl_Widget* w, void* data);
+    static void onUpload(Fl_Widget* w, void* data);
     bool confirmRiskySelection();
     std::string fileRowLabel(const TorrentFileEntry& file) const;
     // Hash the highlighted (or first checked) file's pieces, without touching
     // the rest of the torrent. Opt-in: the user must click this button.
     void calculateHash();
     static void onCalculateHash(Fl_Widget* w, void* data);
+    // Update the hash progress bar (0-100), its phase text and the quarantine
+    // path label.
+    void setHashProgress(int percent, const std::string& stage);
+    void setHashQuarantinePath(const std::string& path);
+    void clearHashProgress();
+    // Asks the providers an explicit, already-computed hash. Only ever called
+    // from a click: the shield, or the quarantine download that click started.
+    void requestHashLookup(const std::string& sha256);
+    // The same request for one file extracted from a quarantined archive. It
+    // is defined here, next to the other provider request, so the rule "the
+    // providers are asked only from a click" still has one owner; the archive
+    // helper only supplies the row index and the continuation.
+    using ArchiveReputationDone =
+        std::function<void(std::size_t, const ReputationResult&)>;
+    void requestArchiveHash(std::size_t index, const std::string& sha256,
+                            ArchiveReputationDone done);
+    // Reads the display name out of a magnet link (dn=), decoded so a keyword
+    // is visible to the analyzer. Empty when the link carries no dn.
+    void updateTitleFromMagnet();
     // Shows or hides the green dot, following the same precedence validate()
     // uses: a .torrent file wins over a magnet, so the dot only shows while
     // the magnet is what would actually be imported.
     void updateOriginDot();
+
+    // A magnet carries no file list, so a dialog opened with one has an
+    // empty file area and the "Download to quarantine" button has nothing to
+    // target. When the user pastes or edits a magnet, fetchMagnetFileList()
+    // starts the metadata probe -- TorrentFileList::resolve() on a worker
+    // thread, the same probe the search row uses -- and, when metadata
+    // arrives, posts showFiles() on the UI thread. A .torrent file or the
+    // search row's list fills the same area first; the delivery then ignores
+    // its own result.
+    void fetchMagnetFileList();
+    static void onMagnetFilesReady(void* data);
+    struct MagnetListDelivery {
+        AddTorrentDialog* dialog;
+        std::vector<TorrentFileEntry> files;
+        std::shared_ptr<bool> alive;
+        std::string magnet;
+    };
+    std::atomic<bool> m_magnetFilesRunning{false};
+    std::string m_magnetFilesTried;
 };
 
 #endif // ADDTORRENTDIALOG_H

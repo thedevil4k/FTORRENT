@@ -29,6 +29,18 @@ public:
                                   const std::atomic<bool>& cancel) const = 0;
 };
 
+/**
+ * @brief The answer to an explicit "upload this file to VirusTotal" action.
+ *
+ * A hash lookup and a file upload are different promises. The first sends 64
+ * characters; the second sends the bytes themselves. Nothing here runs on its
+ * own, and the message never claims the file is clean.
+ */
+struct UploadResult {
+    bool ok = false;
+    std::string message; // Ready to display
+};
+
 /** @brief True for exactly 64 hexadecimal characters. */
 bool isSha256Hex(const std::string& text);
 
@@ -49,6 +61,19 @@ public:
 
     // https://www.virustotal.com/gui/file/<hash>, empty for a bad hash.
     static std::string reportPageUrl(const std::string& sha256);
+
+    // VirusTotal's direct upload takes files up to 32 MiB. Larger files need
+    // its separate upload-URL flow, which this build does not implement, so
+    // they are refused with that reason instead of being truncated.
+    static constexpr std::int64_t kMaxUploadBytes = 32 * 1024 * 1024;
+
+    // Sends a file to VirusTotal for analysis. Only ever called because the
+    // user pressed the upload button or confirmed the automatic-upload
+    // checkbox: the file itself leaves the machine, so the permission is
+    // explicit and never inferred.
+    static UploadResult uploadFile(const std::string& path,
+                                   const std::string& apiKey,
+                                   const std::atomic<bool>& cancel);
 };
 
 class MalwareBazaarProvider : public ReputationProvider {

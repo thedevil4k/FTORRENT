@@ -8,30 +8,35 @@
 class AddTorrentDialog;
 
 /**
- * @brief On-demand, per-file SHA-256 from torrent pieces.
+ * @brief Download one selected file into quarantine and hash it.
  *
- * Hashes only the pieces that cover one selected file, never the whole
- * torrent. Opt-in: the user clicks a button for the highlighted file. An
- * optional quarantined temp dir isolates the downloaded pieces while they are
- * read. Nothing is executed and nothing is uploaded.
+ * The pieces that cover the highlighted file are written to a quarantine
+ * folder: a fresh directory under the system temp folder where every file is
+ * denied execute permission. Only after the download does the task compute the
+ * SHA-256. The file stays there so the optional VirusTotal upload has
+ * something to send, and the folder is deleted when the dialog is destroyed.
+ *
+ * Nothing is executed and nothing is uploaded by this class.
  */
 class AddTorrentDialogFileHash {
 public:
     explicit AddTorrentDialogFileHash(AddTorrentDialog* dlg);
+    ~AddTorrentDialogFileHash();
 
-    // Hash the highlighted (or first checked, or first) file's pieces.
+    // Download the highlighted (or first checked, or first) file's pieces into
+    // quarantine and hash them.
     bool calculateHash();
 
-    bool createQuarantineDir(std::string& error);
+    // Deletes the quarantine folder and forgets the file. Called when the file
+    // list is replaced and when the dialog closes.
+    void resetQuarantine();
     void cleanupQuarantine();
 
     static void onCalculateHash(Fl_Widget* w, void* data);
 
 private:
     AddTorrentDialog* dlg;
-    bool m_hashQuarantine = false;
-    bool m_hashQuarantineAsked = false;
-    std::filesystem::path m_quarantineDir;
+    std::string m_quarantineDir;
 };
 
 #endif // ADDTORRENTDIALOG_HASH_H

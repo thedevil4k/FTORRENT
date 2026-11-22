@@ -22,6 +22,12 @@
 #                   symlinks, torrent-level counts and the non-verdict wording
 #   security_badge  risk labels/palette, name sanitising and the rendered shield
 #   security_keys   the key store: round trip, removal and the stored bytes
+#   security_dialog the window that stores the provider keys, one per provider
+#   quarantine      the no-execute download folder: create, read, remove,
+#                   and a nested file that must inherit the rule
+#   quarantine_download
+#                   the flags a quarantine download must clear, and the archive
+#                   read in place: extraction, digests, hostile names
 #   reputation      provider parsing, the service's states and wording, and the
 #                   exact no-hash sentence (fake providers, no network)
 #   archive_preflight
@@ -76,7 +82,10 @@ endfunction()
 ftorrent_add_test(toolbar_layout toolbar_layout.cpp)
 ftorrent_add_test(toolbar_clicks toolbar_clicks.cpp)
 ftorrent_add_test(add_torrent_dialog add_torrent_dialog.cpp)
-ftorrent_add_test(preferences_keys preferences_keys.cpp)
+ftorrent_add_test(add_torrent_dialog_hash add_torrent_dialog_hash.cpp)
+ftorrent_add_test(torrent_details torrent_details.cpp)
+ftorrent_add_test(security_dialog security_dialog.cpp)
+ftorrent_add_test(quarantine quarantine.cpp)
 ftorrent_add_test(flows flows.cpp)
 ftorrent_add_test(icons icons.cpp icons_geometry.cpp)
 ftorrent_add_test(file_hash file_hash.cpp)
@@ -99,10 +108,17 @@ ftorrent_add_test(format format.cpp)
 # this test through ftorrent_core's PUBLIC compile definition.
 if(FTORRENT_HAVE_LIBARCHIVE)
     ftorrent_add_test(archive_inspector archive_inspector.cpp)
-    # Real RAR5 and hostile-name ZIP fixtures. The path is compiled in so the
-    # test can run from any working directory, including a multi-config IDE.
-    target_compile_definitions(archive_inspector PRIVATE
-        FTORRENT_ARCHIVE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/archives")
+    ftorrent_add_test(quarantine_download quarantine_download.cpp)
+    # The quarantine download of an archive, end to end: download the pieces,
+    # hash the file, extract the runnable entries inside the quarantine
+    # folder. A loopback swarm (LocalSeeder in the same process).
+    ftorrent_add_test(torrent_file_hash torrent_file_hash.cpp)
+    # Real RAR5 and hostile-name ZIP fixtures. The paths are compiled in so the
+    # tests can run from any working directory, including a multi-config IDE.
+    foreach(archive_test archive_inspector quarantine_download torrent_file_hash)
+        target_compile_definitions(${archive_test} PRIVATE
+            FTORRENT_ARCHIVE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/archives")
+    endforeach()
 endif()
 
 # The assets-present variants need src/assets/ beside the binary, because
@@ -128,7 +144,10 @@ endforeach()
 add_test(NAME toolbar_layout COMMAND toolbar_layout)
 add_test(NAME toolbar_clicks COMMAND toolbar_clicks)
 add_test(NAME add_torrent_dialog COMMAND add_torrent_dialog)
-add_test(NAME preferences_keys COMMAND preferences_keys)
+add_test(NAME add_torrent_dialog_hash COMMAND add_torrent_dialog_hash)
+add_test(NAME torrent_details COMMAND torrent_details)
+add_test(NAME security_dialog COMMAND security_dialog)
+add_test(NAME quarantine COMMAND quarantine)
 add_test(NAME icons_full COMMAND icons full)
 add_test(NAME flows COMMAND flows)
 add_test(NAME file_hash COMMAND file_hash)
@@ -177,7 +196,8 @@ else()
 endif()
 
 set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
-    preferences_keys icons_full flows file_hash
+    add_torrent_dialog_hash torrent_details security_dialog quarantine
+    icons_full flows file_hash
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
     search_parse filelist filelist_network format)
@@ -186,7 +206,9 @@ if(FTORRENT_QUALITY_GATES)
 endif()
 if(FTORRENT_HAVE_LIBARCHIVE)
     add_test(NAME archive_inspector COMMAND archive_inspector)
-    list(APPEND FTORRENT_TESTS archive_inspector)
+    add_test(NAME quarantine_download COMMAND quarantine_download)
+    add_test(NAME torrent_file_hash COMMAND torrent_file_hash)
+    list(APPEND FTORRENT_TESTS archive_inspector quarantine_download torrent_file_hash)
 endif()
 
 foreach(t ${FTORRENT_TESTS})
@@ -203,9 +225,10 @@ set_tests_properties(toolbar_layout PROPERTIES TIMEOUT 300)
 # headless and offline, `ui` needs FLTK but not the network, and `network`
 # covers the end-to-end journeys that talk to search engines and trackers.
 set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
-    preferences_keys icons_full security_badge search_results
+    add_torrent_dialog_hash torrent_details security_dialog icons_full
+    security_badge search_results
     PROPERTIES LABELS "ui")
-set_tests_properties(file_hash security_analyzer security_keys
+set_tests_properties(file_hash security_analyzer security_keys quarantine
     PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
@@ -213,6 +236,9 @@ set_tests_properties(filelist_network PROPERTIES LABELS "network")
 # The loopback archive check: a real libtorrent session and a real peer, but
 # both on this machine, so nothing leaves it.
 set_tests_properties(archive_preflight_network PROPERTIES LABELS "network")
+# The quarantine download: the pieces are fetched from a loopback peer, so it
+# too is "network" by the same rule.
+set_tests_properties(torrent_file_hash PROPERTIES LABELS "network")
 # reputation drives Fl::awake() delivery, so it needs the FLTK event loop even
 # though nothing is drawn and no network is touched.
 set_tests_properties(reputation PROPERTIES LABELS "ui")
@@ -229,7 +255,8 @@ if(FTORRENT_HAVE_LIBARCHIVE)
 endif()
 set_tests_properties(flows PROPERTIES LABELS "network")
 if(FTORRENT_HAVE_LIBARCHIVE)
-    set_tests_properties(archive_inspector PROPERTIES LABELS "unit")
+    set_tests_properties(archive_inspector quarantine_download
+        PROPERTIES LABELS "unit")
 endif()
 
 # The assets-missing variant: a copy of the binary in a directory of its own, with

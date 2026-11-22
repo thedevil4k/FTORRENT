@@ -439,6 +439,79 @@ int main() {
         ok(r.executables == 0, "pad files are not counted as executables");
     }
 
+    section("activation and cracking keywords");
+    {
+        // The case that made the keyword list matter: KMSPico wrapped in a
+        // RAR. The name is the only warning a metadata-only analysis can give,
+        // and an archive is where the payload would be hidden, so it has to be
+        // high risk rather than "an archive, medium".
+        const FileAssessment a = SecurityAnalyzer::assessFile(
+            file("KMSPico 10.1.8 FINAL + Portable (Office and Windows 10 "
+                 "Activator) [TechTools].rar"));
+        ok(a.level == RiskLevel::High,
+           "an activation tool named in an archive is high risk");
+        ok(hasCode(a, FindingCode::SuspiciousKeyword),
+           "the activation keyword is reported");
+        ok(hasTag(a, "SUSPICIOUS"), "the keyword gets a SUSPICIOUS tag");
+    }
+    {
+        const FileAssessment a =
+            SecurityAnalyzer::assessFile(file("holiday-photos.zip"));
+        ok(a.level == RiskLevel::Medium,
+           "an ordinary archive stays medium risk");
+        ok(!hasCode(a, FindingCode::SuspiciousKeyword),
+           "an ordinary archive has no keyword finding");
+    }
+    {
+        const FileAssessment a =
+            SecurityAnalyzer::assessFile(file("serialize.cpp"));
+        ok(!hasCode(a, FindingCode::SuspiciousKeyword),
+           "a word containing a keyword is not the keyword");
+    }
+    {
+        const FileAssessment a =
+            SecurityAnalyzer::assessFile(file("keygen.txt"));
+        ok(a.level == RiskLevel::Low,
+           "a keyword without anything runnable is only context");
+    }
+    {
+        // The title is written by the publisher and is analyzed on its own: a
+        // release can name an activation tool that no file name repeats.
+        const SecurityReport r = SecurityAnalyzer::analyze(
+            {file("readme.txt")},
+            "KMSPico 10.1.8 FINAL + Portable (Office and Windows 10 "
+            "Activator)");
+        ok(r.level == RiskLevel::High, "a suspicious title raises the level");
+        bool titleFinding = false;
+        for (const Finding& finding : r.findings) {
+            if (finding.code == FindingCode::SuspiciousTitleKeyword) {
+                titleFinding = true;
+                ok(finding.fileIndex == -1,
+                   "the title finding is torrent-level, not per file");
+            }
+        }
+        ok(titleFinding, "the title keyword is reported as its own finding");
+        ok(contains(r.summary, "activation"),
+           "the summary says the title names an activation tool");
+    }
+    {
+        const SecurityReport r = SecurityAnalyzer::analyze(
+            {file("readme.txt")}, "Ubuntu 24.04 Desktop amd64");
+        ok(r.level == RiskLevel::Low, "an ordinary title changes nothing");
+        ok(r.findings.empty(), "an ordinary title adds no finding");
+    }
+    {
+        // Even with no file list, a title that names an activation tool is a
+        // warning; the rest stays unknown.
+        const SecurityReport r =
+            SecurityAnalyzer::analyze({}, "KMSpico portable activator");
+        ok(r.level == RiskLevel::High,
+           "an empty file list with a suspicious title is high risk");
+        ok(!r.hasFileList(), "and it still says there is no file list");
+        ok(contains(r.summary, "activation"),
+           "the summary explains what raised the level");
+    }
+
     section("text");
     ok(SecurityAnalyzer::findingTitle(FindingCode::DoubleExtension) ==
            "Double extension",

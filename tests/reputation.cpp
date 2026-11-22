@@ -58,8 +58,16 @@ void useScratchConfig() {
     fs::create_directories(dir, ec);
 #ifdef _WIN32
     _putenv_s("APPDATA", dir.string().c_str());
+    // SHGetFolderPath() does not follow APPDATA; the app's explicit override
+    // is the only thing that keeps this test out of the real profile.
+    const fs::path appDir = dir / "FTorrent";
+    fs::create_directories(appDir, ec);
+    _putenv_s("FTORRENT_CONFIG_DIR", appDir.string().c_str());
 #else
     setenv("XDG_CONFIG_HOME", dir.string().c_str(), 1);
+    const fs::path appDir = dir / "ftorrent";
+    fs::create_directories(appDir, ec);
+    setenv("FTORRENT_CONFIG_DIR", appDir.string().c_str(), 1);
 #endif
 }
 

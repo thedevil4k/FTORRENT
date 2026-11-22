@@ -75,9 +75,11 @@ public:
     // of its piece budget or its deadline, 'note' says so in one sentence and
     // 'entries' still carries everything read up to that point.
     //
-    // 'encryptedHeaders' is set when the archive could not be opened at all
-    // because its headers need a password: nothing can be listed, but the lock
-    // badge is then an honest fact rather than a guess.
+    // 'encryptedHeaders' is set when anything about the archive says a password
+    // is needed: its headers refused to open, an entry carried the encryption
+    // flag, or its payload refused to be skipped without a password. When the
+    // headers are what failed, nothing can be listed; in the other cases the
+    // names are still usable and the lock is an honest fact, not a guess.
     static bool inspect(const std::string& magnet,
                         const std::string& torrentPath, int fileIndex,
                         std::vector<SecurityFile>& entries, std::string& error,

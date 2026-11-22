@@ -114,7 +114,8 @@ int main() {
     Fl::flush();
     forceLayout((Fl_Group*)top);
 
-    const char* modal[] = {"Add Torrent", "Create Torrent", "Preferences"};
+    const char* modal[] = {"Add Torrent", "Create Torrent", "Preferences",
+                           "Security: API keys and quarantine"};
     for (auto o : modal) {
         Fl_Button* b = (Fl_Button*)byTip(top, o);
         char msg[160];

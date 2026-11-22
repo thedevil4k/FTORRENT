@@ -220,7 +220,8 @@ bool looksEncrypted(const std::string& message) {
 // The header walk, shared by a file on disk and by the two-window stream. The
 // reader must already be open.
 bool readOpenArchive(archive* reader, std::vector<ArchiveInspector::Entry>& out,
-                     std::string& error, const std::atomic<bool>* cancelled) {
+                     std::string& error, const std::atomic<bool>* cancelled,
+                     bool& encryptedData) {
     archive_entry* entry = nullptr;
     int entryIndex = 0;
     int status = ARCHIVE_OK;
@@ -255,7 +256,17 @@ bool readOpenArchive(archive* reader, std::vector<ArchiveInspector::Entry>& out,
         }
 
         if (archive_read_data_skip(reader) != ARCHIVE_OK) {
-            error = archiveError(reader, "could not skip archive data");
+            const std::string skipError =
+                archiveError(reader, "could not skip archive data");
+            // Some libarchive builds list an encrypted archive's headers and
+            // only say the password is missing when the payload is reached.
+            // That is a password-protected archive, not a broken one, and the
+            // names already read stay usable.
+            if (looksEncrypted(skipError)) {
+                encryptedData = true;
+                break;
+            }
+            error = skipError;
             break;
         }
     }
@@ -301,11 +312,13 @@ bool ArchiveInspector::canListBeforeDownload(const std::string& path) {
 // Shared by both listings: a file on disk and the two-window stream.
 bool ArchiveInspector::readEntries(const std::string& archivePath,
                                    std::vector<Entry>& out, std::string& error,
-                                   const std::atomic<bool>* cancelled) {
+                                   const std::atomic<bool>* cancelled,
+                                   bool& encryptedData) {
 #ifndef FTORRENT_HAVE_LIBARCHIVE
     (void)archivePath;
     (void)out;
     (void)cancelled;
+    (void)encryptedData;
     error = "archive support is not available in this build";
     return false;
 #else
@@ -327,7 +340,7 @@ bool ArchiveInspector::readEntries(const std::string& archivePath,
     if (!openArchive(archive.get(), archivePath, error)) {
         return false;
     }
-    return readOpenArchive(archive.get(), out, error, cancelled);
+    return readOpenArchive(archive.get(), out, error, cancelled, encryptedData);
 #endif
 }
 
@@ -384,8 +397,10 @@ ArchiveInspector::ListingAll ArchiveInspector::listEntriesFromWindows(
                 : stream.error;
         return result;
     }
+    bool encryptedData = false;
     if (!readOpenArchive(archive.get(), result.entries, result.error,
-                         cancelled)) {
+                         cancelled, encryptedData)) {
+        result.encryptedData = encryptedData;
         // A failed fetch says more than libarchive's "truncated header": the
         // caller stopped it on purpose (a piece budget, a timeout) or the
         // network gave up, and that is the fact the user needs.
@@ -403,6 +418,7 @@ ArchiveInspector::ListingAll ArchiveInspector::listEntriesFromWindows(
         result.error = stream.error;
         return result;
     }
+    result.encryptedData = encryptedData;
     if (result.entries.empty()) {
         // An archive whose headers are encrypted opens with no entries and no
         // error on some paths; libarchive's message is the only clue.
@@ -413,6 +429,9 @@ ArchiveInspector::ListingAll ArchiveInspector::listEntriesFromWindows(
             return result;
         }
     }
+    for (const Entry& entry : result.entries) {
+        if (entry.encrypted) ++result.encryptedEntries;
+    }
     result.ok = true;
     return result;
 #endif
@@ -422,8 +441,18 @@ ArchiveInspector::ListingAll
 ArchiveInspector::listEntries(const std::string& archivePath,
                               const std::atomic<bool>* cancelled) {
     ListingAll result;
-    if (!readEntries(archivePath, result.entries, result.error, cancelled)) {
+    bool encryptedData = false;
+    if (!readEntries(archivePath, result.entries, result.error, cancelled,
+                     encryptedData)) {
+        result.encryptedData = encryptedData;
+        if (result.entries.empty() && looksEncrypted(result.error)) {
+            result.encryptedHeaders = true;
+        }
         return result;
+    }
+    result.encryptedData = encryptedData;
+    for (const Entry& entry : result.entries) {
+        if (entry.encrypted) ++result.encryptedEntries;
     }
     result.ok = true;
     return result;

@@ -1,10 +1,13 @@
 #ifndef ADDTORRETDIALOGREPUTATION_H
 #define ADDTORRETDIALOGREPUTATION_H
 
-#include <libtorrent/add_torrent_params.hpp>
-#include <memory>
-#include <optional>
+#include "QuarantineArchive.h"
+#include "SecurityReputation.h"
+#include "TorrentFileList.h"
+
+#include <cstddef>
 #include <string>
+#include <vector>
 
 class AddTorrentDialog;
 
@@ -20,17 +23,38 @@ class AddTorrentDialogReputation {
 public:
     explicit AddTorrentDialogReputation(AddTorrentDialog* dlg);
 
-    // Prepares the reputation target from the selected files. If no whole-file
-    // hash exists in the metadata, looks for a runnable file to hash from its
-    // pieces and starts the piece-fetching task. Returns the target (empty if
-    // nothing can be asked about).
-    ReputationTarget prepareReputation(const std::vector<TorrentFileEntry>& selected);
+    // Prepares the reputation target from the selected files. A whole-file
+    // hash the metadata carries, or one a quarantine download already
+    // produced, is the answer; otherwise the caller shows the exact "no hash
+    // before the download" sentence. This never downloads anything.
+    ReputationTarget prepareReputation(
+        const std::vector<TorrentFileEntry>& selected);
 
     void refreshReputationLabel();
-    std::optional<lt::add_torrent_params> buildAddTorrentParams();
+
+    // Shows what a quarantined archive held: one row per runnable entry with
+    // its digest, then the providers' answer for each digest, one at a time.
+    // A password-protected archive is announced here, because the user has to
+    // know why nothing could be hashed.
+    void showQuarantineArchive(const QuarantineArchiveReport& report);
+
+    // Sends the file kept in quarantine to VirusTotal. 'automatic' means the
+    // user already confirmed the checkbox, so it does not ask again; the
+    // manual button always confirms once, in words that say the file itself
+    // leaves the machine.
+    void uploadQuarantinedFile(bool automatic);
+
+    // Keeps the upload button honest: it is enabled only when there is a
+    // quarantined file, a VirusTotal key and no transfer already running.
+    void refreshUploadState();
 
 private:
+    void showQuarantineFiles();
+    void startNextArchiveLookup();
+
     AddTorrentDialog* dlg;
+    std::size_t m_archiveLookupNext = 0;
+    bool m_archiveLookupRunning = false;
 };
 
 #endif // ADDTORRETDIALOGREPUTATION_H

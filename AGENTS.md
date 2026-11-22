@@ -12,10 +12,29 @@ compiles and the tests pass.
 
 - **A clean result says "no known indicators", never "safe".** Unknown stays
   "unknown".
-- **No uploads and no telemetry.** Nothing the user downloads or checks leaves
-  the machine.
+- **No uploads without an explicit opt-in, and no telemetry.** A hash lookup
+  sends only the hash. Sending the file itself to VirusTotal happens only from
+  the Add Torrent button or from the automatic-upload checkbox, which starts
+  off, after a confirmation that names the file. Nothing else the user
+  downloads or checks leaves the machine.
+- **Downloads for inspection go to quarantine.** The only place pieces are
+  written for hashing or uploading is a fresh folder under the system temp
+  directory, sealed with `Quarantine::denyExecution()` (no execute permission)
+  and deleted when its owner is done. Never the download folder, never a file
+  that can run. The rule is inherited by files in the subdirectories a torrent
+  creates, and sealing is verified by asking the operating system whether a
+  file can still be opened for execution; a file that can is a failure.
+- **A quarantined archive is read where it cannot run.** When the kept file is
+  a RAR/ZIP, `QuarantineArchive` lists it in place, extracts its runnable
+  entries into `<quarantine>/extracted` under sanitised base names, hashes the
+  bytes as they are written, and seals the folder again. Entry names are never
+  used as paths. A password-protected archive is reported, never guessed at, and
+  nothing inside it is hashed.
 - **Providers are asked only after a click.** VirusTotal and MalwareBazaar are
   never queried on their own.
+- **The provider keys have their own window.** The toolbar shield button opens
+  `SecurityDialog`; Preferences keeps General, Connection, BitTorrent and
+  Advanced. No other surface writes a provider key.
 - **No API key ships with the binary.** Keys belong to the user, are stored with
   DPAPI (Windows) or a 0600 file (Linux), and a provider without a key is
   skipped, not asked anonymously.
@@ -107,10 +126,12 @@ header.
 | Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
-| Reputation | `src/Reputation.*` (providers/parsers), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` |
+| Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` |
+| Security window | `src/SecurityDialog.*` (the provider keys, opened from the toolbar shield) |
+| Quarantine | `src/Quarantine.*` (the no-execute download folder), `src/QuarantineArchive.*` (what a RAR/ZIP in it holds, and the entries safe to extract and hash) |
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
-| UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*`, `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
+| UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
 | Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*` |
 
 The window logo is the one binary payload in the tree. The PNG
@@ -129,10 +150,16 @@ The owner of each rule:
 | Is this an archive (risk classification)? | `SecurityAnalyzer::isArchivePath()` |
 | Can its index be read before downloading? | `ArchiveInspector::canListBeforeDownload()` |
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |
+| Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
+| What does a quarantined archive hold? | `QuarantineArchive` (listing, safe extraction, hashes) |
+| What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |
+| Which file does the optional upload send? | `AddTorrentDialogFileHash` keeps it; `m_quarantineFilePath` names it |
 | What does a shield say? | `SecurityBadge` |
+| Which content icons does a file earn? | `SecurityBadge::contentBadgesFor()` |
+| What colour is an Add Torrent file row? | `SecurityFileBrowser` (runnable is maximum risk) |
 | What does an archive check print? | `archiveSummary()` + `archiveCheckMessage()` in `SecurityReputation.*` |
 | How is a size printed? | `Format::bytes()` / `Format::perSecond()` |
-| Which libtorrent settings does a session use? | `TorrentSession` (download) and `ArchiveProbeSession` (probe) |
+| Which libtorrent settings does a session use? | `TorrentSession` (download), `ArchiveProbeSession` (probe) and `TorrentFileHashTask` (quarantine download) |
 
 ## Conventions
 
@@ -161,7 +188,8 @@ The owner of each rule:
   destroyed and its files deleted. libtorrent keeps the torrent alive while
   that work is queued, and a session torn down before it is gone leaves the
   disk thread working on freed memory. `ArchiveProbeSession::shutdown()` is
-  that sequence; use it instead of writing another one.
+  that sequence; use it instead of writing another one (`TorrentFileHashTask`
+  uses it both in its loop and in its destructor).
 - **A probe that already knows its peers does not join the DHT.** The
   discovery is off when the caller handed the session its endpoints, which
   also keeps the probe from talking to the public routers.
@@ -184,11 +212,22 @@ The owner of each rule:
 **Add or change a content badge**
 
 1. The predicate goes in `SecurityAnalyzer` (one place).
-2. The asset and the drawing go in `SecurityBadge`; the order and the 15 px box
-   are set there, not in the widgets.
-3. Search rows are the only surface that shows content badges. Add the case in
-   `SearchResultsWidget::badgeFor()` if the mapping is not automatic.
-4. Extend `tests/security_badge.cpp`.
+2. The asset, the icon loader and `contentBadgesFor()` go in `SecurityBadge`;
+   the order, the 15 px box and the theme flip are set there, not in the
+   widgets.
+3. Both surfaces consume it: search rows through `SearchResultsWidget`'s
+   badge plan, and Add Torrent file rows through `SecurityFileBrowser`.
+4. Extend `tests/security_badge.cpp` (the mapping and the assets) and
+   `tests/add_torrent_dialog.cpp` (the row).
+
+**Change what a name or a title is suspected of**
+
+1. The keyword table, the severity rule and the word-boundary match live in
+   `src/SecurityAnalyzer.cpp`; the title finding is in `SecurityAnalyzer::analyze()`.
+2. A title finding is torrent-level (`fileIndex = -1`) and High: it is a
+   warning about the release, not proof about a file.
+3. Extend `tests/security_analyzer.cpp` with the keyword, the near-miss word
+   (`serialize`), the ordinary archive and the title cases.
 
 **Add a reputation provider**
 
@@ -196,7 +235,10 @@ The owner of each rule:
    wording) and register it in the service.
 2. Its key, if any, is a `SecurityKeys::Provider`; never a literal.
 3. Redirects stay off for provider calls: a redirect would replay the key.
-4. Add canned-answer tests in `tests/reputation.cpp`; no network.
+4. An upload, if the provider has one, is opt-in and says the file itself is
+   sent. It never runs from a lookup and never without a stored key; keep the
+   multipart body and the size cap in `Reputation.cpp`.
+5. Add canned-answer tests in `tests/reputation.cpp`; no network.
 
 **Add a test**
 

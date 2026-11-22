@@ -24,6 +24,7 @@ MainWindow::MainWindow(int w, int h, const char* title)
     , m_statusGroup(nullptr)
     , m_leadSpacer(nullptr)
     , m_trailSpacer(nullptr)
+    , m_btnSecurity(nullptr)
     , m_darkModeBtn(nullptr)
     , m_torrentList(nullptr)
     , m_searchView(nullptr)
@@ -63,7 +64,8 @@ MainWindow::MainWindow(int w, int h, const char* title)
     , m_eyeOpenedIcon(nullptr)
     , m_eyeClosedIcon(nullptr)
     , m_findIcon(nullptr)
-    , m_limitIcon(nullptr) {
+    , m_limitIcon(nullptr)
+    , m_securityIcon(nullptr) {
     // Initialize image support
     fl_register_images();
 
@@ -88,6 +90,10 @@ MainWindow::MainWindow(int w, int h, const char* title)
     // bar that is a bare silhouette, so it needs the extra pixels to read.
     m_limitIcon =
         AssetLoader::load("limit_network_speed.png", ToolbarLayout::kIconSize);
+    // The shield the Security window's button carries. Missing asset means a
+    // blank button, not a crash; the tooltip still explains it.
+    m_securityIcon =
+        AssetLoader::load("security.png", ToolbarLayout::kIconSize);
 
     // Nothing to build for the engine status rows here: they are plain text
     // ("● Name" + row color), painted on demand in updateEngineChoice().
@@ -145,6 +151,7 @@ MainWindow::~MainWindow() {
     delete m_eyeClosedIcon;
     delete m_findIcon;
     delete m_limitIcon;
+    delete m_securityIcon;
     saveWindowState();
     Fl::remove_timeout(updateTimerCallback, this);
 }
@@ -231,6 +238,15 @@ void MainWindow::createToolbar() {
         m_btnPrefs->image(Resources::getSettingsIcon());
         m_btnPrefs->align(FL_ALIGN_IMAGE_NEXT_TO_TEXT);
     }
+
+    // Security button: the provider keys used to be a tab in Preferences. The
+    // shield icon is the affordance the feature already uses everywhere else.
+    m_btnSecurity = new Fl_Button(0, 0, ToolbarLayout::kIconButton,
+                                  ToolbarLayout::kButtonHeight);
+    m_btnSecurity->box(FL_FLAT_BOX);
+    m_btnSecurity->tooltip("Security: API keys and quarantine");
+    m_btnSecurity->callback(onSecurity, this);
+    if (m_securityIcon) m_btnSecurity->image(m_securityIcon);
 
     // Theme button
     m_darkModeBtn = new Fl_Button(0, 0, ToolbarLayout::kThemeButton,
@@ -387,6 +403,7 @@ void MainWindow::layoutToolbar(int available) {
     // only, so it never follows the level and never widens.
     setWidth(m_btnTogglePause, ToolbarLayout::kIconButton);
     setWidth(m_btnRemove, ToolbarLayout::kIconButton);
+    setWidth(m_btnSecurity, ToolbarLayout::kIconButton);
     setWidth(m_darkModeBtn, ToolbarLayout::kThemeButton);
     setWidth(m_btnRamMode, ToolbarLayout::kRamButton);
     setWidth(m_btnSearch, ToolbarLayout::kIconButton);
@@ -605,6 +622,10 @@ void MainWindow::onRemove(Fl_Widget*, void* data) {
 
 void MainWindow::onPreferences(Fl_Widget*, void* data) {
     ((MainWindow*)data)->showPreferencesDialog();
+}
+
+void MainWindow::onSecurity(Fl_Widget*, void* data) {
+    ((MainWindow*)data)->showSecurityDialog();
 }
 
 void MainWindow::onToggleTheme(Fl_Widget*, void* data) {

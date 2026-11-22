@@ -141,12 +141,22 @@ std::string previousExtension(const std::string& path) {
     return lowerAscii(base.substr(previousDot, lastDot - previousDot));
 }
 
-bool containsSuspiciousKeyword(const std::string& base) {
-    static const char* const keywords[] = {"crack",     "keygen",  "patch",
-                                           "activator", "serial",  "nulled",
-                                           "warez",     "hacktool"};
-    const std::string lower = lowerAscii(base);
-    for (const char* keyword : keywords) {
+// Words that name an activation or cracking tool, or the way one is
+// distributed. They are matched on word boundaries, so "serial" does not fire
+// on "serialize" and "kms" does not fire inside "kmspico"; the longer entry is
+// the one that matches there. A publisher who writes one of these in a name is
+// telling the user what the file is for, which is exactly the kind of warning
+// a metadata-only analysis can give.
+const char* const kSuspiciousKeywords[] = {
+    "crack",   "cracked",    "keygen", "patch",       "activator",
+    "activador", "serial",   "nulled", "warez",       "hacktool",
+    "bypass",  "kms",        "kmsauto", "autokms",    "kmspico",
+    "preactivated", "pre-activated"};
+
+bool containsSuspiciousKeyword(const std::string& text,
+                               std::string* matched = nullptr) {
+    const std::string lower = lowerAscii(text);
+    for (const char* keyword : kSuspiciousKeywords) {
         const std::string word(keyword);
         std::size_t pos = lower.find(word);
         while (pos != std::string::npos) {
@@ -157,7 +167,10 @@ bool containsSuspiciousKeyword(const std::string& base) {
             const bool rightOk =
                 after >= lower.size() ||
                 !std::isalnum(static_cast<unsigned char>(lower[after]));
-            if (leftOk && rightOk) return true;
+            if (leftOk && rightOk) {
+                if (matched) *matched = word;
+                return true;
+            }
             pos = lower.find(word, pos + 1);
         }
     }
@@ -452,8 +465,15 @@ FileAssessment SecurityAnalyzer::assessFile(const SecurityFile& file) {
     if (lowerAscii(base) == "desktop.ini" || lowerAscii(base) == "thumbs.db") {
         add(FindingCode::SystemMetadataFile, Severity::Low, base);
     }
-    if (containsSuspiciousKeyword(base)) {
-        add(FindingCode::SuspiciousKeyword, Severity::Low, base);
+    std::string keyword;
+    if (containsSuspiciousKeyword(base, &keyword)) {
+        // On its own a word is only context. On a file that can run, or inside
+        // a container that hides what will run after extraction, it is a
+        // meaningful warning: that is the shape a bundled activator takes.
+        const Severity severity =
+            (runnable || archive || disk) ? Severity::High : Severity::Low;
+        add(FindingCode::SuspiciousKeyword, severity,
+            base + " (mentions \"" + keyword + "\")");
     }
 
     if (file.symlink || !file.symlinkPath.empty()) {
@@ -558,11 +578,36 @@ FileAssessment SecurityAnalyzer::assessFile(const SecurityFile& file) {
 }
 
 SecurityReport
-SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files) {
+SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
+                          const std::string& title) {
     SecurityReport report;
     bool shaIsRunnable = false;
+
+    // The title is written by the publisher, so it cannot prove anything. But
+    // when it names an activation or cracking tool it is a warning about the
+    // whole release, and no file name has to repeat it for that to be true.
+    bool titleKeyword = false;
+    if (!title.empty()) {
+        std::string word;
+        if (containsSuspiciousKeyword(title, &word)) {
+            titleKeyword = true;
+            Finding finding;
+            finding.code = FindingCode::SuspiciousTitleKeyword;
+            finding.severity = Severity::High;
+            finding.fileIndex = -1;
+            finding.detail = "title mentions \"" + word + "\"";
+            report.findings.push_back(finding);
+            report.level = RiskLevel::High;
+        }
+    }
+
+    const std::string noList =
+        titleKeyword
+            ? "The torrent title names an activation or cracking tool. No "
+              "file list is available, so the rest is unknown."
+            : "No file list available. Metadata risk is unknown.";
     if (files.empty()) {
-        report.summary = "No file list available. Metadata risk is unknown.";
+        report.summary = noList;
         return report;
     }
 
@@ -612,8 +657,10 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files) {
     }
 
     if (report.files == 0) {
-        report.level = RiskLevel::Unknown;
-        report.summary = "No file list available. Metadata risk is unknown.";
+        // Pad files only: there is no content to judge. A title keyword still
+        // stands, because it is a statement about the release itself.
+        if (!titleKeyword) report.level = RiskLevel::Unknown;
+        report.summary = noList;
         return report;
     }
 
@@ -663,6 +710,10 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files) {
     }
 
     std::string summary = joinParts(parts) + ".";
+    if (titleKeyword) {
+        summary =
+            "Title names an activation or cracking tool. " + summary;
+    }
     if (report.level == RiskLevel::Critical ||
         report.level == RiskLevel::High) {
         summary += " Review before downloading.";
@@ -678,87 +729,4 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files) {
 std::vector<std::string>
 SecurityAnalyzer::tagsForFile(const SecurityFile& file) {
     return assessFile(file).tags;
-}
-
-std::string SecurityAnalyzer::findingTitle(FindingCode code) {
-    switch (code) {
-        case FindingCode::Executable:
-            return "Executable file";
-        case FindingCode::Installer:
-            return "Installer";
-        case FindingCode::Script:
-            return "Script";
-        case FindingCode::Shortcut:
-            return "Shortcut";
-        case FindingCode::MacroDocument:
-            return "Macro-enabled document";
-        case FindingCode::Archive:
-            return "Archive";
-        case FindingCode::DiskImage:
-            return "Disk image";
-        case FindingCode::DoubleExtension:
-            return "Double extension";
-        case FindingCode::RtlOverride:
-            return "Right-to-left override";
-        case FindingCode::ControlCharacter:
-            return "Control character";
-        case FindingCode::NonAsciiExtension:
-            return "Non-ASCII extension";
-        case FindingCode::PathTraversal:
-            return "Path traversal";
-        case FindingCode::AbsolutePath:
-            return "Absolute path";
-        case FindingCode::UncPath:
-            return "UNC path";
-        case FindingCode::ReservedName:
-            return "Windows reserved name";
-        case FindingCode::TrailingDotOrSpace:
-            return "Trailing dot or space";
-        case FindingCode::HiddenFile:
-            return "Hidden file";
-        case FindingCode::AutorunFile:
-            return "Autorun file";
-        case FindingCode::SystemMetadataFile:
-            return "System metadata file";
-        case FindingCode::SuspiciousKeyword:
-            return "Suspicious name";
-        case FindingCode::Symlink:
-            return "Symlink";
-        case FindingCode::RootExecutable:
-            return "Executable at torrent root";
-        case FindingCode::ManyExecutables:
-            return "Many executables";
-        case FindingCode::ZeroByteExecutable:
-            return "Zero-byte executable";
-        case FindingCode::SizeTypeMismatch:
-            return "Suspiciously small executable";
-        case FindingCode::LongPath:
-            return "Long path";
-        case FindingCode::Unknown:
-        default:
-            return "Metadata finding";
-    }
-}
-
-std::string SecurityAnalyzer::severityLabel(Severity severity) {
-    switch (severity) {
-        case Severity::Info:
-            return "Info";
-        case Severity::Low:
-            return "Low";
-        case Severity::Medium:
-            return "Medium";
-        case Severity::High:
-            return "High";
-        case Severity::Critical:
-            return "Critical";
-        default:
-            return "Info";
-    }
-}
-
-std::string SecurityAnalyzer::describeFinding(const Finding& finding) {
-    const std::string title = findingTitle(finding.code);
-    if (finding.detail.empty()) return title;
-    return title + ": " + finding.detail;
 }

@@ -10,6 +10,23 @@ enum class RiskLevel { Unknown = 0, Low, Medium, High, Critical };
 enum class Severity { Info = 0, Low, Medium, High, Critical };
 
 /**
+ * @brief The content icons a row can carry, in the order the product shows
+ * them: compressed, encrypted lock, disc image, video, native executable.
+ *
+ * Shared by the search rows and the Add Torrent file rows, so both surfaces
+ * draw the same set in the same order. The lock is the only one that cannot
+ * come from a file name: it needs the archive check's entry flags.
+ */
+enum class ContentBadge {
+    Archive = 0,      // compressed.png
+    Encrypted,        // encrypted.png, archive entries that need a password
+    DiscImage,        // iso.png (.iso/.dmg/.img)
+    Video,            // video.png
+    NativeExecutable, // executable.png, native Windows/Linux binaries
+    Count
+};
+
+/**
  * @brief One file as the security analyzer sees it.
  *
  * The fields are deliberately plain data: no libtorrent types and no FLTK.
@@ -69,7 +86,11 @@ enum class FindingCode {
     ManyExecutables,
     ZeroByteExecutable,
     SizeTypeMismatch,
-    LongPath
+    LongPath,
+    // The torrent's own title names an activation or cracking tool. A file
+    // list cannot show it, and the title is written by the publisher, so this
+    // is a warning about the release as a whole rather than about one file.
+    SuspiciousTitleKeyword
 };
 
 struct Finding {

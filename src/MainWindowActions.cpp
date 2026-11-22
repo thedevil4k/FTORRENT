@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "CreateTorrentDialog.h"
 #include "RemoveConfirmDialog.h"
+#include "SecurityDialog.h"
 #include "SettingsManager.h"
 #include <FL/fl_ask.H>
 #include <algorithm>
@@ -95,6 +96,13 @@ void MainWindow::showPreferencesDialog() {
     }
 
     delete dlg;
+}
+
+void MainWindow::showSecurityDialog() {
+    SecurityDialog dialog;
+    // The keys are stored as soon as the user saves them, so nothing has to be
+    // applied here; the return value only says whether anything changed.
+    dialog.show_modal();
 }
 
 void MainWindow::showAboutDialog() {

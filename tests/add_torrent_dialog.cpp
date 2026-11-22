@@ -7,6 +7,7 @@
 // checks pin the intended behaviour: an archive anywhere in the list is enough,
 // and the highlighted row is the target even after the click unchecked it.
 #include "AddTorrentDialog.h"
+#include "SecurityFileBrowser.h"
 #include "TorrentFileList.h"
 #include "test_support.h"
 
@@ -64,6 +65,44 @@ int main() {
         AddTorrentDialog dialog;
         testsupport::forceLayout(&dialog);
 
+        // The window is planned from a vertical offset table; two labels
+        // drawn on top of each other was the failure that table replaced.
+        // No two visible children may share a pixel, except the panel, which
+        // is the box that contains all of the security rows.
+        testsupport::section("layout");
+        testsupport::ok(dialog.w() == 520,
+                        "the dialog is the width the panel was planned for");
+        testsupport::ok(dialog.h() == 866,
+                        "the dialog is tall enough for the whole panel");
+        std::vector<Fl_Widget*> visible;
+        for (int i = 0; i < dialog.children(); ++i) {
+            Fl_Widget* child = dialog.child(i);
+            if (!child->visible()) continue;
+            if (child->box() == FL_THIN_DOWN_BOX) continue;
+            visible.push_back(child);
+        }
+        bool overlap = false;
+        std::string firstOverlap;
+        for (std::size_t i = 0; i < visible.size(); ++i) {
+            for (std::size_t j = i + 1; j < visible.size(); ++j) {
+                const Fl_Widget* a = visible[i];
+                const Fl_Widget* b = visible[j];
+                const bool hit = a->x() < b->x() + b->w() &&
+                                 b->x() < a->x() + a->w() &&
+                                 a->y() < b->y() + b->h() &&
+                                 b->y() < a->y() + a->h();
+                if (hit && !overlap) {
+                    overlap = true;
+                    firstOverlap = std::string(a->label() ? a->label() : "?") +
+                                   " / " +
+                                   (b->label() ? b->label() : "?");
+                }
+            }
+        }
+        testsupport::ok(!overlap, "no two visible widgets share pixels%s%s",
+                        overlap ? " -> " : "",
+                        overlap ? firstOverlap.c_str() : "");
+
         Fl_Check_Browser* browser = checkBrowser(&dialog);
         Fl_Button* check =
             dynamic_cast<Fl_Button*>(byLabel(&dialog, "Check archive"));
@@ -83,6 +122,54 @@ int main() {
         testsupport::forceLayout(&dialog);
         testsupport::ok(check->active(),
                         "a checked .zip enables the button without a click");
+
+        // Every row carries its own answer, not only the summary under the
+        // list: the executable is maximum risk and each container names its
+        // kind with the same badge the search rows use.
+        auto* styled = dynamic_cast<SecurityFileBrowser*>(browser);
+        testsupport::ok(styled != nullptr,
+                        "the file list draws per-file security rows");
+        if (styled) {
+            const auto hasBadge = [styled](int row, ContentBadge badge) {
+                for (ContentBadge found : styled->rowBadges(row)) {
+                    if (found == badge) return true;
+                }
+                return false;
+            };
+            testsupport::ok(styled->rowRisk(1) == RiskLevel::Critical,
+                            "an executable row is at maximum risk");
+            testsupport::ok(hasBadge(1, ContentBadge::NativeExecutable),
+                            "the executable row carries the executable icon");
+            testsupport::ok(hasBadge(2, ContentBadge::Archive),
+                            "a .zip row carries the archive icon");
+            testsupport::ok(hasBadge(3, ContentBadge::Archive),
+                            "a .rar row carries the archive icon");
+        }
+
+        dialog.setFileList({file(0, "movie.mkv"), file(1, "disc.iso"),
+                            file(2, "pack.zip")});
+        testsupport::forceLayout(&dialog);
+        if (styled) {
+            const auto hasBadge = [styled](int row, ContentBadge badge) {
+                for (ContentBadge found : styled->rowBadges(row)) {
+                    if (found == badge) return true;
+                }
+                return false;
+            };
+            testsupport::ok(hasBadge(1, ContentBadge::Video),
+                            "a .mkv row carries the video icon");
+            testsupport::ok(hasBadge(2, ContentBadge::DiscImage),
+                            "an .iso row carries the disc-image icon");
+            testsupport::ok(hasBadge(3, ContentBadge::Archive),
+                            "a .zip row keeps the archive icon");
+            testsupport::ok(styled->rowRisk(1) == RiskLevel::Low,
+                            "a video row stays low risk");
+            testsupport::ok(styled->rowRisk(2) == RiskLevel::Medium,
+                            "a disc image is medium risk");
+        }
+
+        dialog.setFileList({exe, zip, rar});
+        testsupport::forceLayout(&dialog);
 
         // What a click on the .zip row does: select it (which unchecks it) and
         // run the callback the dialog registered.

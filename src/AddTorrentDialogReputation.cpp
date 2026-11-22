@@ -1,17 +1,60 @@
 #include "AddTorrentDialog.h"
 #include "AddTorrentDialogReputation.h"
 
-#include "ReputationService.h"
+#include "Reputation.h"
+#include "SecurityKeys.h"
 #include "SecurityReputation.h"
-#include "TorrentFileHashTask.h"
 
 #include <FL/Fl.H>
-
-#include <libtorrent/load_torrent.hpp>
-#include <libtorrent/magnet_uri.hpp>
+#include <FL/fl_ask.H>
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
+#include <string>
+#include <thread>
+
+namespace {
+
+// One row of the archive list, short enough to read next to a file name.
+// "No detections reported" is a fact about the providers' answers, not a
+// verdict on the file: nothing here ever calls a file harmless.
+std::string shortVerdict(const ReputationResult& result) {
+    switch (result.state) {
+        case ReputationState::NotRequested:
+            return std::string();
+        case ReputationState::Querying:
+            return "checking...";
+        case ReputationState::NoKey:
+            return "no API key";
+        case ReputationState::Error:
+            return result.message.empty() ? "check failed" : result.message;
+        case ReputationState::NoCompleteHash:
+            return reputationNoHashMessage();
+        case ReputationState::Known:
+        case ReputationState::Unknown: {
+            int malicious = 0;
+            int suspicious = 0;
+            int engines = 0;
+            int answered = 0;
+            for (const ProviderVerdict& verdict : result.verdicts) {
+                if (!verdict.answered) continue;
+                ++answered;
+                malicious += verdict.malicious;
+                suspicious += verdict.suspicious;
+                engines = std::max(engines, verdict.total);
+            }
+            if (malicious > 0 || suspicious > 0) {
+                return "flagged " + std::to_string(malicious) + "/" +
+                       std::to_string(engines);
+            }
+            return answered ? "no detections reported" : "no answer";
+        }
+    }
+    return std::string();
+}
+
+} // namespace
 
 AddTorrentDialogReputation::AddTorrentDialogReputation(AddTorrentDialog* dlg)
     : dlg(dlg) {}
@@ -22,56 +65,23 @@ ReputationTarget AddTorrentDialogReputation::prepareReputation(
 
     if (target.found()) return target;
 
-    // No whole-file hash in the metadata. Look for a runnable selected file
-    // that is not yet on disk: we can hash just its pieces without downloading
-    // the whole torrent.
-    const TorrentFileEntry* hashTarget = nullptr;
-    for (const auto& file : selected) {
-        if (file.executable && !file.sha256Complete) {
-            hashTarget = &file;
-            break;
+    // A quarantined download already hashed this file. Asking about that
+    // digest is the whole point; fetching the same pieces a second time just
+    // to arrive at the same answer would be a download with no purpose.
+    if (!dlg->m_fileHashSha256.empty()) {
+        for (const TorrentFileEntry& file : selected) {
+            if (file.path != dlg->m_fileHashPath) continue;
+            ReputationTarget hashed;
+            hashed.sha256 = dlg->m_fileHashSha256;
+            hashed.path = dlg->m_fileHashPath;
+            return hashed;
         }
     }
 
-    if (!hashTarget) return ReputationTarget{};
-
-    // Calculate the hash of this executable from its pieces alone. The user
-    // clicked the shield: that is the explicit request. We never download the
-    // whole file, only the pieces that cover it.
-    dlg->m_fileHashSha256.clear();
-    dlg->m_fileHashPath = hashTarget->path;
-    dlg->m_fileHashRunning = true;
-    dlg->m_reputation = ReputationResult{};
-    dlg->m_reputation.state = ReputationState::Querying;
-    dlg->m_checkLine = "Hash: reading the file's pieces...";
-    refreshReputationLabel();
-
-    auto params = dlg->buildAddTorrentParams();
-    if (!params) {
-        dlg->m_fileHashRunning = false;
-        dlg->m_reputation = ReputationService::noHashResult();
-        refreshReputationLabel();
-        return ReputationTarget{};
-    }
-
-    std::shared_ptr<bool> alive = dlg->m_alive;
-    dlg->m_fileHashTask = TorrentFileHashTask::start(
-        *params, hashTarget->fileIndex, hashTarget->path,
-        dlg->m_savePath,
-        [this, alive](TorrentFileHashTask::Result result) {
-            if (!alive || !*alive) return;
-            dlg->m_fileHashRunning = false;
-            dlg->m_fileHashTask.reset();
-            if (result.ok) {
-                dlg->m_fileHashSha256 = result.sha256;
-                dlg->m_reputationSha = result.sha256;
-                dlg->m_checkLine = "Hash: " + result.sha256;
-            } else {
-                dlg->m_checkLine = "Hash: " + result.error;
-            }
-            this->refreshReputationLabel();
-        });
-
+    // No whole-file hash in the metadata, so the answer is the exact sentence
+    // the product requires: a file is never downloaded just to compute one.
+    // Turning a download into a digest is the explicit "Download to
+    // quarantine" action, and that action asks the providers itself.
     return ReputationTarget{};
 }
 
@@ -82,10 +92,17 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
     // and neither calls anything safe. The small print follows: which hash the
     // metadata carries, so the user can check it themselves, or that there is
     // none to check.
-    std::string line =
-        dlg->m_checkLine.empty()
-            ? reputationLine(dlg->m_reputation)
-            : dlg->m_checkLine;
+    // The check line and the verdict used to be alternatives: once a hash had
+    // been computed the verdict never appeared, which made a finished lookup
+    // look like it never happened. They are both shown, in that order.
+    std::string line = dlg->m_checkLine;
+    const std::string verdict = reputationLine(dlg->m_reputation);
+    if (dlg->m_reputation.state != ReputationState::NotRequested) {
+        if (!line.empty()) line += "\n";
+        line += verdict;
+    } else if (line.empty()) {
+        line = verdict;
+    }
     const std::string hash =
         !dlg->m_fileHashSha256.empty()   ? dlg->m_fileHashSha256 :
         !dlg->m_reputation.sha256.empty() ? dlg->m_reputation.sha256
@@ -108,4 +125,190 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
         dlg->m_reputationLabel->labelcolor(fl_rgb_color(110, 110, 110));
     }
     dlg->m_reputationLabel->redraw();
+}
+
+void AddTorrentDialogReputation::refreshUploadState() {
+    if (!dlg->m_uploadButton) return;
+
+    std::error_code ec;
+    const bool hasFile =
+        !dlg->m_quarantineFilePath.empty() &&
+        std::filesystem::is_regular_file(dlg->m_quarantineFilePath, ec);
+    const bool hasKey =
+        SecurityKeys::exists(SecurityKeys::Provider::VirusTotal);
+
+    std::string tip;
+    if (dlg->m_uploadRunning) {
+        tip = "VirusTotal is receiving the quarantined file.";
+    } else if (!hasFile) {
+        tip = "Download the file to quarantine first; this sends the file "
+              "itself, so there has to be one.";
+    } else if (!hasKey) {
+        tip = "Add a VirusTotal API key first: open Security from the toolbar.";
+    } else {
+        tip = "Sends the quarantined file itself to VirusTotal for analysis. "
+              "A click here is the whole permission.";
+    }
+    dlg->m_uploadButton->copy_tooltip(tip.c_str());
+
+    if (hasFile && hasKey && !dlg->m_uploadRunning) {
+        dlg->m_uploadButton->activate();
+    } else {
+        dlg->m_uploadButton->deactivate();
+    }
+}
+
+void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
+    if (dlg->m_uploadRunning) return;
+
+    if (dlg->m_quarantineFilePath.empty()) {
+        dlg->m_checkLine =
+            "Upload: download the file to quarantine first.";
+        refreshReputationLabel();
+        refreshUploadState();
+        return;
+    }
+
+    std::string key;
+    if (!SecurityKeys::load(SecurityKeys::Provider::VirusTotal, key) ||
+        key.empty()) {
+        dlg->m_checkLine =
+            "Upload: VirusTotal needs an API key (Security button).";
+        refreshReputationLabel();
+        refreshUploadState();
+        return;
+    }
+
+    const std::string path = dlg->m_quarantineFilePath;
+    if (!automatic) {
+        // Sending the file itself is a different promise from sending a hash.
+        // It is stated in the question, not in a footnote.
+        const int choice = fl_choice(
+            "VirusTotal will receive the file itself, not only its SHA-256:\n\n"
+            "%s\n\nSend it?",
+            "Cancel", "Upload", nullptr, path.c_str());
+        if (choice != 1) return;
+    }
+
+    dlg->m_uploadRunning = true;
+    dlg->m_checkLine = "Upload: sending " + path + " to VirusTotal...";
+    refreshReputationLabel();
+    refreshUploadState();
+
+    struct Delivery {
+        AddTorrentDialog* dialog = nullptr;
+        std::shared_ptr<bool> alive;
+        UploadResult answer;
+    };
+
+    AddTorrentDialog* self = dlg;
+    std::shared_ptr<bool> alive = dlg->m_alive;
+    const std::string uploadPath = path;
+    const std::string apiKey = key;
+    std::thread([self, alive, uploadPath, apiKey]() {
+        std::atomic<bool> cancel{false};
+        const UploadResult answer =
+            VirusTotalProvider::uploadFile(uploadPath, apiKey, cancel);
+
+        auto* delivery = new Delivery;
+        delivery->dialog = self;
+        delivery->alive = alive;
+        delivery->answer = answer;
+        Fl::awake(
+            [](void* data) {
+                std::unique_ptr<Delivery> delivery(
+                    static_cast<Delivery*>(data));
+                if (!delivery->alive || !*delivery->alive) return;
+                AddTorrentDialog* dialog = delivery->dialog;
+                dialog->m_uploadRunning = false;
+                dialog->m_checkLine =
+                    "Upload: " + delivery->answer.message;
+                dialog->m_reputationHelper->refreshUploadState();
+                dialog->m_reputationHelper->refreshReputationLabel();
+            },
+            delivery);
+    }).detach();
+}
+
+void AddTorrentDialogReputation::showQuarantineArchive(
+    const QuarantineArchiveReport& report) {
+    dlg->m_quarantineFiles.clear();
+    for (const QuarantineArchiveFile& file : report.files) {
+        AddTorrentDialog::QuarantineFileCheck check;
+        check.path = file.path;
+        check.diskPath = file.diskPath;
+        check.sha256 = file.sha256;
+        check.size = file.size;
+        check.skipped = file.skipped;
+        dlg->m_quarantineFiles.push_back(std::move(check));
+    }
+    m_archiveLookupNext = 0;
+    m_archiveLookupRunning = false;
+    showQuarantineFiles();
+    startNextArchiveLookup();
+}
+
+void AddTorrentDialogReputation::showQuarantineFiles() {
+    if (!dlg->m_archiveBrowser) return;
+    dlg->m_archiveBrowser->clear();
+    if (dlg->m_quarantineFiles.empty()) {
+        dlg->m_archiveBrowser->hide();
+        return;
+    }
+
+    for (const AddTorrentDialog::QuarantineFileCheck& file :
+         dlg->m_quarantineFiles) {
+        std::string line = file.path;
+        const std::string verdict = shortVerdict(file.reputation);
+        if (!verdict.empty()) line += "  -  " + verdict;
+        line += "\n";
+        if (!file.sha256.empty()) {
+            // The whole digest, so the user can check it themselves. It is
+            // the hash the provider was asked about, not a shortened label.
+            line += "SHA-256: " + file.sha256;
+        } else if (!file.skipped.empty()) {
+            line += "not extracted: " + file.skipped;
+        } else {
+            line += "no digest";
+        }
+        dlg->m_archiveBrowser->add(line.c_str());
+    }
+    dlg->m_archiveBrowser->show();
+    dlg->redraw();
+}
+
+void AddTorrentDialogReputation::startNextArchiveLookup() {
+    if (!dlg || m_archiveLookupRunning) return;
+
+    while (m_archiveLookupNext < dlg->m_quarantineFiles.size() &&
+           dlg->m_quarantineFiles[m_archiveLookupNext].sha256.empty()) {
+        ++m_archiveLookupNext;
+    }
+    if (m_archiveLookupNext >= dlg->m_quarantineFiles.size()) return;
+
+    const std::size_t index = m_archiveLookupNext++;
+    const std::string sha256 = dlg->m_quarantineFiles[index].sha256;
+    dlg->m_quarantineFiles[index].reputation.state =
+        ReputationState::Querying;
+    showQuarantineFiles();
+    m_archiveLookupRunning = true;
+
+    AddTorrentDialog* self = dlg;
+    std::shared_ptr<bool> alive = dlg->m_alive;
+    dlg->requestArchiveHash(
+        index, sha256,
+        [this, self, alive, index, sha256](std::size_t,
+                                           const ReputationResult& result) {
+            if (!alive || !*alive) return;
+            m_archiveLookupRunning = false;
+            // A second quarantine download may have replaced the list while
+            // this answer was in flight; the digest says whether this row is
+            // still the one the answer belongs to.
+            if (index < self->m_quarantineFiles.size() &&
+                self->m_quarantineFiles[index].sha256 == sha256) {
+                self->m_quarantineFiles[index].reputation = result;
+            }
+            showQuarantineFiles();
+            startNextArchiveLookup();
+        });
 }

@@ -5,10 +5,12 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Image.H>
 
 #include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 /**
  * @brief Drawing and display text for the security shield.
@@ -26,6 +28,9 @@ public:
     static Fl_Color riskColor(RiskLevel level);
     static Fl_Color riskColor(RiskLevel level, bool darkMode);
     static Fl_Color outlineColor(bool darkMode);
+    // True when the current FLTK background is dark. Drawing and asset
+    // inversion both need the same answer.
+    static bool darkBackground();
 
     // "Unknown", "Low risk", "Medium risk", "High risk", "Critical risk".
     static std::string riskLabel(RiskLevel level);
@@ -47,6 +52,18 @@ public:
     // Draws a shield into the given rectangle. Used by the tables directly and
     // by SecurityShieldBox.
     static void drawShield(int x, int y, int w, int h, RiskLevel level);
+
+    // The content icons one file earns, in the product's order. The same
+    // predicate answers for a search row's torrent and for an Add Torrent row.
+    static std::vector<ContentBadge> contentBadgesFor(const SecurityFile& file);
+
+    // The PNG behind a badge, and a copy adapted to the current theme. The
+    // caller owns the returned image. Neutral ink art is flipped on a light
+    // background; a coloured icon is left as designed. 'hinted' fades the
+    // picture for a title-only badge.
+    static const char* contentBadgeAsset(ContentBadge badge);
+    static Fl_Image* loadContentBadge(ContentBadge badge, bool darkMode,
+                                      bool hinted);
 
 private:
     SecurityBadge() = delete;

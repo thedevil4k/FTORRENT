@@ -231,10 +231,14 @@ bool listSnippet(const ArchivePreflight::Snippet& snippet,
     const ArchiveInspector::ListingAll listing =
         ArchiveInspector::listEntriesFromWindows(snippet.fileSize, snippet.head,
                                                  snippet.tail, cancel);
-    if (encryptedHeaders) *encryptedHeaders = listing.encryptedHeaders;
+    // passwordProtected(), not only encryptedHeaders: a RAR5 whose header flags
+    // do not mention encryption still refuses to skip its payload without a
+    // password on some libarchive builds, and that is the same fact to the
+    // user.
+    if (encryptedHeaders) *encryptedHeaders = listing.passwordProtected();
     if (!listing.ok) {
-        error = listing.encryptedHeaders
-                    ? "the archive headers are encrypted, so its contents "
+        error = listing.passwordProtected()
+                    ? "the archive asks for a password, so its contents "
                       "cannot be listed before downloading it"
                     : readableIndexError(listing.error);
         return false;
@@ -328,12 +332,12 @@ bool ArchivePreflight::inspect(const lt::add_torrent_params& params,
                                                   fetchError);
                 });
 
-        if (encryptedHeaders) *encryptedHeaders = listing.encryptedHeaders;
+        if (encryptedHeaders) *encryptedHeaders = listing.passwordProtected();
 
         if (listing.entries.empty()) {
             error =
-                listing.encryptedHeaders
-                    ? "the archive headers are encrypted, so its contents "
+                listing.passwordProtected()
+                    ? "the archive asks for a password, so its contents "
                       "cannot be listed before downloading it"
                     : (listing.ok ? "the archive lists no files"
                                   : (listing.error.empty()
