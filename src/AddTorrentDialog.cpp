@@ -16,6 +16,7 @@
 #include <FL/Fl_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include "PathUtils.h"
+#include "SystemUtils.h"
 #include <libtorrent/version.hpp>
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -740,12 +741,39 @@ void AddTorrentDialog::setHashProgress(int percent,
 
 void AddTorrentDialog::setHashQuarantinePath(const std::string& path) {
     if (!m_fileHashQuarantinePath) return;
+    m_fileHashQuarantineDir = path;
     // Says the property that matters: the folder is not somewhere a file can
     // run from, so the user knows the download did not land in Downloads.
-    const std::string label = "Quarantine (files cannot run here): " + path;
+    // Clickable: opening it is what lets the user see the pieces without
+    // anyone extracting anything themselves.
+    const std::string label =
+        "Quarantine (files cannot run here, click to open): " + path;
     m_fileHashQuarantinePath->copy_label(label.c_str());
+    m_fileHashQuarantinePath->tooltip("Click to open this folder in Explorer");
+    m_fileHashQuarantinePath->when(FL_WHEN_RELEASE);
+    m_fileHashQuarantinePath->callback(onQuarantinePathClicked, this);
     m_fileHashQuarantinePath->show();
     m_fileHashQuarantinePath->redraw();
+}
+
+void AddTorrentDialog::onQuarantinePathClicked(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    if (dlg) dlg->openQuarantineFolder();
+}
+
+void AddTorrentDialog::openQuarantineFolder() {
+    if (m_fileHashQuarantineDir.empty()) return;
+    std::error_code ec;
+    const std::filesystem::path extracted =
+        std::filesystem::path(m_fileHashQuarantineDir) / "extracted";
+    // When the archive was read in place, open its extraction folder: that
+    // is the content the user asked about.
+    const std::filesystem::path& target =
+        std::filesystem::is_directory(extracted, ec)
+            ? extracted
+            : std::filesystem::path(m_fileHashQuarantineDir);
+    if (!std::filesystem::is_directory(target, ec)) return;
+    SystemUtils::openFolder(target.string());
 }
 
 void AddTorrentDialog::clearHashProgress() {

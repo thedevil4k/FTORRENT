@@ -67,6 +67,21 @@ Fl_Widget* byLabelPrefix(Fl_Widget* widget, const char* prefix) {
     return nullptr;
 }
 
+Fl_Widget* byTooltip(Fl_Widget* widget, const char* tooltip) {
+    if (widget && widget->tooltip() &&
+        std::strcmp(widget->tooltip(), tooltip) == 0) {
+        return widget;
+    }
+    if (Fl_Group* group = widget ? widget->as_group() : nullptr) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Widget* found = byTooltip(group->child(i), tooltip)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 int main() {
@@ -113,9 +128,16 @@ int main() {
     button->callback()(button, button->user_data());
     Fl::wait(0.05);
 
-    Fl_Widget* path = byLabelPrefix(&dialog, "Quarantine");
+    // The quarantine path label is the box that starts with "Quarantine
+    // (files"; other widgets can start with "Quarantine" (the check line of
+    // the flow, the small print) and must not be matched.
+    Fl_Widget* path = byLabelPrefix(&dialog, "Quarantine (files");
     ok(path != nullptr,
        "the dialog shows the quarantine path while the hash is calculated");
+    ok(path && std::strstr(path->label(), "click to open") != nullptr,
+       "the quarantine path says the user can open the folder");
+    ok(byTooltip(&dialog, "Click to open this folder in Explorer") != nullptr,
+       "the quarantine path is clickable (the tooltip says so)");
 
     // The click started a task whose flow is pinned by torrent_file_hash; the
     // dialog (and the task, which it cancels) dies when the scope ends.

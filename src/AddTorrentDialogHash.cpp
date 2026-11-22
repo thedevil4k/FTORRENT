@@ -26,6 +26,7 @@ void AddTorrentDialogFileHash::cleanupQuarantine() {
     if (!dlg) return;
     dlg->m_quarantineFilePath.clear();
     dlg->m_quarantineFileSize = 0;
+    dlg->m_fileHashQuarantineDir.clear();
     if (dlg->m_fileHashQuarantinePath) dlg->m_fileHashQuarantinePath->hide();
 }
 

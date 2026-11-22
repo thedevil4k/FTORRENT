@@ -145,6 +145,9 @@ private:
     // Progress bar and quarantine path shown while hashing a file's pieces.
     Fl_Progress* m_fileHashProgress;
     Fl_Box* m_fileHashQuarantinePath;
+    // The path behind the label above, while a flow has set it. Used by
+    // openQuarantineFolder().
+    std::string m_fileHashQuarantineDir;
     std::unique_ptr<AddTorrentDialogFileHash> m_fileHashHelper;
     std::unique_ptr<AddTorrentDialogArchive> m_archiveHelper;
 
@@ -236,6 +239,11 @@ private:
     // path label.
     void setHashProgress(int percent, const std::string& stage);
     void setHashQuarantinePath(const std::string& path);
+    // Opens the folder the path label points at in the system file explorer.
+    // When the archive was read in place, opens its extraction folder: that
+    // is the content the user asked about.
+    void openQuarantineFolder();
+    static void onQuarantinePathClicked(Fl_Widget*, void* data);
     void clearHashProgress();
     // Asks the providers an explicit, already-computed hash. Only ever called
     // from a click: the shield, or the quarantine download that click started.

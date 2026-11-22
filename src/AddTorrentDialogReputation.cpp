@@ -95,24 +95,49 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
     // The check line and the verdict used to be alternatives: once a hash had
     // been computed the verdict never appeared, which made a finished lookup
     // look like it never happened. They are both shown, in that order.
-    std::string line = dlg->m_checkLine;
+    // When the digest is the result of the on-demand download it leads the
+    // text instead, because that is the one thing the user needs at a glance
+    // on a short label; the path and the archive line follow it.
     const std::string verdict = reputationLine(dlg->m_reputation);
-    if (dlg->m_reputation.state != ReputationState::NotRequested) {
-        if (!line.empty()) line += "\n";
-        line += verdict;
-    } else if (line.empty()) {
-        line = verdict;
-    }
     const std::string hash =
-        !dlg->m_fileHashSha256.empty()   ? dlg->m_fileHashSha256 :
-        !dlg->m_reputation.sha256.empty() ? dlg->m_reputation.sha256
-                                         : dlg->m_torrentSha256;
+        !dlg->m_fileHashSha256.empty()      ? dlg->m_fileHashSha256
+        : !dlg->m_reputation.sha256.empty() ? dlg->m_reputation.sha256
+                                            : dlg->m_torrentSha256;
+    // When the download finished, the real file path is the one the user
+    // wants: it sits in the quarantine folder, not inside the torrent.
     const std::string hashPath =
-        !dlg->m_fileHashSha256.empty()   ? dlg->m_fileHashPath :
-        !dlg->m_reputation.sha256.empty() ? std::string()
-                                          : dlg->m_torrentSha256Path;
-    line += "\n";
-    line += hashSmallPrint(hash, hashPath);
+        !dlg->m_quarantineFilePath.empty()  ? dlg->m_quarantineFilePath
+        : !dlg->m_fileHashSha256.empty()    ? dlg->m_fileHashPath
+        : !dlg->m_reputation.sha256.empty() ? std::string()
+                                            : dlg->m_torrentSha256Path;
+
+    std::string line;
+    if (!dlg->m_fileHashSha256.empty()) {
+        // The digest leads: it is the answer the user needs at a glance, and
+        // the box is too short for the path, the archive line and the verdict
+        // to all be readable without scrolling. The line that says what the
+        // archive holds follows, then the verdict.
+        line = hashSmallPrint(dlg->m_fileHashSha256, hashPath);
+        if (!dlg->m_checkLine.empty()) line += "\n" + dlg->m_checkLine;
+        if (dlg->m_reputation.state != ReputationState::NotRequested &&
+            !verdict.empty()) {
+            line += "\n" + verdict;
+        }
+    } else {
+        // No digest yet: the check line and the verdict are the news. While
+        // the download is in flight the digest is still coming, so nothing
+        // is promised.
+        line = dlg->m_checkLine;
+        if (dlg->m_reputation.state != ReputationState::NotRequested) {
+            if (!line.empty()) line += "\n";
+            line += verdict;
+        } else if (line.empty()) {
+            line = verdict;
+        }
+        if (line.empty() && !dlg->m_fileHashRunning) {
+            line = hashSmallPrint(hash, hashPath);
+        }
+    }
     dlg->m_reputationLabel->copy_label(line.c_str());
     if (reputationHasDetections(dlg->m_reputation)) {
         dlg->m_reputationLabel->labelcolor(
