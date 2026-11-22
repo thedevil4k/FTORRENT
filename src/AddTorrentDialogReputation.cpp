@@ -16,6 +16,14 @@
 
 namespace {
 
+// The leaf of a path as it appears in the small print: the file's own name,
+// which already carries its extension.
+std::string leafName(const std::string& path) {
+    const std::filesystem::path p(path);
+    const std::string name = p.filename().string();
+    return name.empty() ? p.string() : name;
+}
+
 // One row of the archive list, short enough to read next to a file name.
 // "No detections reported" is a fact about the providers' answers, not a
 // verdict on the file: nothing here ever calls a file harmless.
@@ -113,11 +121,13 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
 
     std::string line;
     if (!dlg->m_fileHashSha256.empty()) {
-        // The digest leads: it is the answer the user needs at a glance, and
-        // the box is too short for the path, the archive line and the verdict
-        // to all be readable without scrolling. The line that says what the
+        // Green digest line: the name, the extension and the digest in one
+        // short line the user can read at a glance: was the hash of the
+        // RAR/ZIP or of an executable inside it? The line that says what the
         // archive holds follows, then the verdict.
-        line = hashSmallPrint(dlg->m_fileHashSha256, hashPath);
+        line = leafName(hashPath);
+        if (!line.empty()) line += "  ";
+        line += "SHA-256: " + dlg->m_fileHashSha256;
         if (!dlg->m_checkLine.empty()) line += "\n" + dlg->m_checkLine;
         if (dlg->m_reputation.state != ReputationState::NotRequested &&
             !verdict.empty()) {
@@ -139,7 +149,11 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
         }
     }
     dlg->m_reputationLabel->copy_label(line.c_str());
-    if (reputationHasDetections(dlg->m_reputation)) {
+    if (!dlg->m_fileHashSha256.empty()) {
+        // A computed digest is the result the user came for: green, on the
+        // line that carries it, so the answer is visible where they look.
+        dlg->m_reputationLabel->labelcolor(fl_rgb_color(64, 184, 80));
+    } else if (reputationHasDetections(dlg->m_reputation)) {
         dlg->m_reputationLabel->labelcolor(
             SecurityBadge::riskColor(RiskLevel::Critical));
     } else if (dlg->m_reputation.state == ReputationState::Querying ||
