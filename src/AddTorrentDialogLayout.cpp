@@ -8,6 +8,8 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
+#include <cstring>
+#include <cstdlib>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_File_Chooser.H>
@@ -285,25 +287,37 @@ void AddTorrentDialog::createUI() {
 
     // Reputation and the hash small print live below the buttons: it is a
     // second, explicit step, and it says why it cannot run when there is no
-    // whole-file hash.
-    m_reputationLabel = new Fl_Box(kLeft + 10,
-                                   kPanelTop + kReputationOffset, 460,
-                                   kReputationHeight);
-    m_reputationLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP |
-                             FL_ALIGN_CLIP);
-    m_reputationLabel->labelsize(10);
-    m_reputationLabel->copy_label(reputationLine(ReputationResult{}).c_str());
+    // whole-file hash. It is a selectable text area with its own scrollbars,
+    // so the user can select the green digest and copy it, and read a longer
+    // result without it being clipped.
+    m_reputationLabel = new ResultTextDisplay(kLeft + 10,
+                                              kPanelTop + kReputationOffset,
+                                              460, kReputationHeight);
+    m_reputationLabel->textsize(10);
+    m_reputationLabel->buffer()->text(
+        reputationLine(ReputationResult{}).c_str());
 
     // Where the quarantine file is, while it exists. Wraps so a long path never
     // runs off the window, and its own row so it never covers the reputation
-    // line above it.
+    // line above it. The button beside it opens the folder in the file
+    // explorer, so the user can explore the isolated files without anyone
+    // extracting anything themselves.
     m_fileHashQuarantinePath =
-        new Fl_Box(kLeft + 10, kPanelTop + kQuarantineOffset, 460, 26, "");
+        new Fl_Box(kLeft + 10, kPanelTop + kQuarantineOffset, 355, 26, "");
     m_fileHashQuarantinePath->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE |
                                     FL_ALIGN_WRAP | FL_ALIGN_CLIP);
     m_fileHashQuarantinePath->labelsize(10);
     m_fileHashQuarantinePath->labelcolor(fl_rgb_color(140, 140, 140));
     m_fileHashQuarantinePath->hide();
+
+    m_openQuarantineButton =
+        new Fl_Button(kLeft + 385, kPanelTop + kQuarantineOffset, 100, 26,
+                      "Abrir carpeta");
+    m_openQuarantineButton->callback(onOpenQuarantineButton, this);
+    m_openQuarantineButton->tooltip(
+        "Abre la carpeta de cuarentena en el explorador de archivos: la que "
+        "se muestra en verde, sin permisos de ejecución");
+    m_openQuarantineButton->deactivate();
 
     m_fileHashProgress = new QuarantineProgress(
         kLeft + 10, kPanelTop + kProgressOffset, 460, 14);
@@ -376,4 +390,40 @@ void AddTorrentDialog::onUpload(Fl_Widget*, void* data) {
     if (dlg && dlg->m_reputationHelper) {
         dlg->m_reputationHelper->uploadQuarantinedFile(false);
     }
+}
+
+void AddTorrentDialog::onOpenQuarantineButton(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    if (dlg) dlg->openQuarantineFolder();
+}
+
+// Ctrl+C on the result text: copies the selection to the clipboard. With no
+// selection it copies the whole text, because what the user is after there is
+// the digest the first line carries.
+void ResultTextDisplay::copySelection() {
+    if (!buffer()) return;
+    char* selected = buffer()->selection_text();
+    if (selected && *selected) {
+        Fl::copy(selected, static_cast<int>(std::strlen(selected)), 1);
+        free(selected);
+        return;
+    }
+    free(selected);
+    char* all = buffer()->text();
+    if (all) {
+        Fl::copy(all, static_cast<int>(std::strlen(all)), 1);
+        free(all);
+    }
+}
+
+int ResultTextDisplay::handle(int event) {
+    if (event == FL_KEYDOWN) {
+        const int key = Fl::event_key();
+        if ((key == 'c' || key == 'C') &&
+            (Fl::event_state(FL_CTRL) || Fl::event_state(FL_META))) {
+            copySelection();
+            return 1;
+        }
+    }
+    return Fl_Text_Display::handle(event);
 }

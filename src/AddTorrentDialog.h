@@ -14,6 +14,7 @@
 #include "SecurityBadge.h"
 #include "SecurityReputation.h"
 #include <libtorrent/add_torrent_params.hpp>
+#include <FL/Fl_Text_Display.H>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -21,6 +22,20 @@
 #include <string>
 #include <vector>
 #include <filesystem>
+
+// The result text area of the flow: multi-line, read-only text with its own
+// scrollbars, selectable by mouse. Ctrl+C copies the selection to the
+// clipboard (the whole text when nothing is selected). The text is set
+// through buffer()->text(); the widget owns its buffer.
+class ResultTextDisplay : public Fl_Text_Display {
+public:
+    ResultTextDisplay(int X, int Y, int W, int H, const char* L = nullptr)
+        : Fl_Text_Display(X, Y, W, H, L) {
+        buffer(new Fl_Text_Buffer());
+    }
+    int handle(int event) override;
+    void copySelection();
+};
 
 class ArchiveCheckTask;
 class AddTorrentDialogReputation;
@@ -100,7 +115,7 @@ private:
     Fl_Box* m_securitySummary;
     Fl_Box* m_securityDetail;
     Fl_Box* m_securityHint;
-    Fl_Box* m_reputationLabel;
+    ResultTextDisplay* m_reputationLabel;
     Fl_Button* m_checkArchive;
     // Optional second half of the quarantine flow: the file itself can be sent
     // to VirusTotal, but only after an explicit click here or on the checkbox
@@ -145,6 +160,9 @@ private:
     // Progress bar and quarantine path shown while hashing a file's pieces.
     Fl_Progress* m_fileHashProgress;
     Fl_Box* m_fileHashQuarantinePath;
+    // Button next to the quarantine path: opens the folder in the file
+    // explorer. Active only while a flow has set the path.
+    Fl_Button* m_openQuarantineButton;
     // The path behind the label above, while a flow has set it. Used by
     // openQuarantineFolder().
     std::string m_fileHashQuarantineDir;
@@ -244,6 +262,7 @@ private:
     // is the content the user asked about.
     void openQuarantineFolder();
     static void onQuarantinePathClicked(Fl_Widget*, void* data);
+    static void onOpenQuarantineButton(Fl_Widget*, void* data);
     void clearHashProgress();
     // Asks the providers an explicit, already-computed hash. Only ever called
     // from a click: the shield, or the quarantine download that click started.

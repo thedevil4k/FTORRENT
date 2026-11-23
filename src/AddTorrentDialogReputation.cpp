@@ -148,12 +148,13 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
             line = hashSmallPrint(hash, hashPath);
         }
     }
-    dlg->m_reputationLabel->copy_label(line.c_str());
+    dlg->m_reputationLabel->buffer()->text(line.c_str());
     if (!dlg->m_fileHashSha256.empty()) {
-        // A computed digest is the result the user came for: green, on the
-        // line that carries it, so the answer is visible where they look.
-        dlg->m_reputationLabel->labelcolor(fl_rgb_color(64, 184, 80));
-    } else if (reputationHasDetections(dlg->m_reputation)) {
+        // A computed digest is the result the user came for: the line that
+        // carries it is green, so the answer is visible where they look.
+        dlg->m_reputationLabel->textcolor(fl_rgb_color(64, 184, 80));
+    }
+    if (reputationHasDetections(dlg->m_reputation)) {
         dlg->m_reputationLabel->labelcolor(
             SecurityBadge::riskColor(RiskLevel::Critical));
     } else if (dlg->m_reputation.state == ReputationState::Querying ||

@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <FL/fl_draw.H>
 #include <cstdlib>
+#include <cstring>
 
 AddTorrentDialog::AddTorrentDialog()
     : Fl_Window(520, 866, "Add Torrent")
@@ -744,14 +745,15 @@ void AddTorrentDialog::setHashQuarantinePath(const std::string& path) {
     m_fileHashQuarantineDir = path;
     // Says the property that matters: the folder is not somewhere a file can
     // run from, so the user knows the download did not land in Downloads.
-    // Clickable: opening it is what lets the user see the pieces without
-    // anyone extracting anything themselves.
-    const std::string label =
-        "Quarantine (files cannot run here, click to open): " + path;
+    // Clickable, and with a button beside it (m_openQuarantineButton):
+    // opening it is what lets the user see the pieces without anyone
+    // extracting anything themselves.
+    const std::string label = "Quarantine (files cannot run here): " + path;
     m_fileHashQuarantinePath->copy_label(label.c_str());
     m_fileHashQuarantinePath->tooltip("Click to open this folder in Explorer");
     m_fileHashQuarantinePath->when(FL_WHEN_RELEASE);
     m_fileHashQuarantinePath->callback(onQuarantinePathClicked, this);
+    if (m_openQuarantineButton) m_openQuarantineButton->activate();
     m_fileHashQuarantinePath->show();
     m_fileHashQuarantinePath->redraw();
 }
