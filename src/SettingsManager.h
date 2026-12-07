@@ -24,6 +24,15 @@ public:
     std::string getDefaultSavePath() const;
     void setDefaultSavePath(const std::string& path);
 
+    // The folder the Security window created and denied execution on. When it
+    // is enabled it is the preferred save path; the Add Torrent dialog can
+    // still override it for one download. Empty or disabled means the default
+    // save path is used.
+    std::string getProtectedDownloadFolder() const;
+    void setProtectedDownloadFolder(const std::string& path);
+    bool getProtectedDownloadEnabled() const;
+    void setProtectedDownloadEnabled(bool enabled);
+
     bool getStartWithSystem() const;
     void setStartWithSystem(bool value);
 

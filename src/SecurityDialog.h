@@ -19,9 +19,10 @@
  * click can ask anyone at all, so they now have their own button in the toolbar
  * and an icon the user already associates with the feature.
  *
- * The window only *stores* keys. It never runs a lookup and never uploads
- * anything; both of those stay explicit actions on the surfaces that show a
- * file (a shield click, and the optional upload beside a quarantined file).
+ * The window stores the provider keys and the protected download folder. It
+ * never runs a lookup and never uploads anything; both of those stay explicit
+ * actions on the surfaces that show a file (a shield click, and the optional
+ * upload beside a quarantined file).
  *
  * It also names the files the keys live in. A user who wants to back a key up,
  * inspect it or delete it by hand no longer has to guess where the app put it.
@@ -49,6 +50,11 @@ private:
     Fl_Output* m_virusTotalPath;
     Fl_Output* m_bazaarPath;
     Fl_Box* m_uploadNote;
+    Fl_Check_Button* m_useProtectedDownload;
+    Fl_Box* m_protectedNote;
+    Fl_Input* m_protectedPath;
+    Fl_Button* m_chooseProtectedFolder;
+    Fl_Button* m_createProtectedFolder;
     Fl_Button* m_closeButton;
 
     bool m_changed = false;
@@ -56,6 +62,8 @@ private:
     void createUI();
     void loadKeys();
     void refreshKeyStatus();
+    void loadProtectedFolder();
+    void refreshProtectedFolder();
     // Stores one field when it holds a key. Returns false only when the write
     // failed; an empty field is a no-op.
     bool storeKey(SecurityKeys::Provider provider, Fl_Input* field);
@@ -68,6 +76,9 @@ private:
     static void onClearBazaarKey(Fl_Widget* w, void* data);
     static void onGetVirusTotalKey(Fl_Widget* w, void* data);
     static void onGetBazaarKey(Fl_Widget* w, void* data);
+    static void onToggleProtectedFolder(Fl_Widget* w, void* data);
+    static void onChooseProtectedFolder(Fl_Widget* w, void* data);
+    static void onCreateProtectedFolder(Fl_Widget* w, void* data);
     static void onClose(Fl_Widget* w, void* data);
 };
 

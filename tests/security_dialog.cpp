@@ -6,16 +6,23 @@
 // saving one provider never touches the other.
 #include "SecurityDialog.h"
 #include "SecurityKeys.h"
+#include "NoExecute.h"
+#include "ProtectedDownload.h"
+#include "SettingsManager.h"
 #include "test_support.h"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Input.H>
 #include <FL/Fl_Output.H>
 #include <FL/Fl_Secret_Input.H>
 #include <FL/Fl_Window.H>
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -56,6 +63,35 @@ void collectOutputs(Fl_Widget* widget, std::vector<Fl_Output*>& out) {
     if (Fl_Group* group = widget->as_group()) {
         for (int i = 0; i < group->children(); ++i) {
             collectOutputs(group->child(i), out);
+        }
+    }
+}
+
+// The folder field is the only editable plain input in the window; the key
+// fields are Fl_Secret_Input and the path rows are Fl_Output, both of which
+// derive from Fl_Input and must not be collected here.
+void collectPlainInputs(Fl_Widget* widget, std::vector<Fl_Input*>& out) {
+    if (auto* input = dynamic_cast<Fl_Input*>(widget)) {
+        if (!dynamic_cast<Fl_Secret_Input*>(widget) &&
+            !dynamic_cast<Fl_Output*>(widget)) {
+            out.push_back(input);
+        }
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            collectPlainInputs(group->child(i), out);
+        }
+    }
+}
+
+void collectCheckButtons(Fl_Widget* widget,
+                         std::vector<Fl_Check_Button*>& out) {
+    if (auto* check = dynamic_cast<Fl_Check_Button*>(widget)) {
+        out.push_back(check);
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            collectCheckButtons(group->child(i), out);
         }
     }
 }
@@ -145,6 +181,67 @@ int main() {
                                 "mb-key-1234567890",
                             "the saved MalwareBazaar key is loaded back");
         }
+    }
+
+    testsupport::section(
+        "the protected download folder is created and sealed from the window");
+    {
+        namespace fs = std::filesystem;
+        const fs::path folder =
+            fs::temp_directory_path() / "ftorrent-security-dialog-protected";
+        std::error_code ec;
+        fs::remove_all(folder, ec);
+
+        SecurityDialog dialog;
+        testsupport::forceLayout(&dialog);
+
+        std::vector<Fl_Check_Button*> checks;
+        collectCheckButtons(&dialog, checks);
+        std::vector<Fl_Input*> inputs;
+        collectPlainInputs(&dialog, inputs);
+        std::vector<Fl_Button*> create;
+        collectButtons(&dialog, "Create and protect", create);
+        testsupport::ok(checks.size() == 1,
+                        "the window has the protected-folder switch");
+        testsupport::ok(inputs.size() == 1, "the window has one folder field");
+        testsupport::ok(create.size() == 1,
+                        "the window has a Create and protect button");
+
+        if (checks.size() == 1 && inputs.size() == 1 && create.size() == 1) {
+            testsupport::ok(checks[0]->value() == 0,
+                            "the protected folder starts off");
+            inputs[0]->value(folder.string().c_str());
+            create[0]->do_callback();
+
+            auto& settings = SettingsManager::instance();
+            testsupport::ok(settings.getProtectedDownloadEnabled(),
+                            "creating the folder turned the switch on");
+            testsupport::ok(
+                ProtectedDownload::samePath(
+                    settings.getProtectedDownloadFolder(), folder.string()),
+                "the window stored the folder it just protected");
+
+            // The promise is about files that arrive later, so one is written
+            // now and asked whether it could still run.
+            const fs::path setup = folder / "setup.exe";
+            {
+                std::ofstream out(setup, std::ios::binary);
+                out << "MZ written after the window protected the folder";
+            }
+            std::error_code permEc;
+            fs::permissions(setup,
+                            fs::perms::owner_exec | fs::perms::owner_read |
+                                fs::perms::owner_write,
+                            fs::perm_options::add, permEc);
+            testsupport::ok(!NoExecute::executionAllowed(setup),
+                            "a file written after the click cannot run");
+        }
+
+        auto& settings = SettingsManager::instance();
+        settings.setProtectedDownloadEnabled(false);
+        settings.setProtectedDownloadFolder("");
+        settings.save();
+        fs::remove_all(folder, ec);
     }
 
     testsupport::removeScratchConfig("security_dialog");

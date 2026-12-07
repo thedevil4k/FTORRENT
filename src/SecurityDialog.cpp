@@ -1,6 +1,9 @@
 #include "SecurityDialog.h"
 #include "SecurityKeys.h"
 #include "SystemUtils.h"
+#include "PathUtils.h"
+#include "ProtectedDownload.h"
+#include "SettingsManager.h"
 
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
@@ -8,17 +11,18 @@
 #include <string>
 
 SecurityDialog::SecurityDialog()
-    : Fl_Window(560, 520, "Security") {
+    : Fl_Window(560, 610, "Security") {
     createUI();
     end();
     set_modal();
     loadKeys();
+    loadProtectedFolder();
 }
 
 SecurityDialog::~SecurityDialog() = default;
 
 void SecurityDialog::createUI() {
-    m_body = new Fl_Group(0, 0, 560, 470);
+    m_body = new Fl_Group(0, 0, 560, 562);
     m_body->begin();
 
     Fl_Box* heading =
@@ -118,9 +122,41 @@ void SecurityDialog::createUI() {
         "sends the file itself, so it is off by default and each upload needs "
         "a click or the checkbox beside the file.");
 
+    // The folder every torrent lands in unless Add Torrent picks another one
+    // for that download. The checkbox only decides whether it is used; the
+    // button is what creates it and applies the deny-execute rule.
+    m_useProtectedDownload = new Fl_Check_Button(
+        20, 466, 520, 24, "Use a protected download folder for every torrent");
+    m_useProtectedDownload->callback(onToggleProtectedFolder, this);
+    m_useProtectedDownload->tooltip(
+        "Every torrent is saved here by default. The files in this folder are "
+        "denied execute permission; copy one somewhere else to run it. Add "
+        "Torrent can still pick another folder for one download.");
+
+    m_protectedNote = new Fl_Box(20, 492, 520, 32);
+    m_protectedNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    m_protectedNote->labelsize(11);
+
+    m_protectedPath = new Fl_Input(20, 528, 280, 26);
+    m_protectedPath->tooltip(
+        "The folder that receives every torrent by default. It must be new or "
+        "empty when first protected.");
+
+    m_chooseProtectedFolder = new Fl_Button(305, 528, 90, 26, "Choose...");
+    m_chooseProtectedFolder->callback(onChooseProtectedFolder, this);
+    m_chooseProtectedFolder->tooltip(
+        "Pick an existing empty folder; a new path can also be typed above.");
+
+    m_createProtectedFolder =
+        new Fl_Button(400, 528, 140, 26, "Create and protect");
+    m_createProtectedFolder->callback(onCreateProtectedFolder, this);
+    m_createProtectedFolder->tooltip(
+        "Creates the folder if needed and denies execution on every file "
+        "inside. Only a new or empty folder is accepted.");
+
     m_body->end();
 
-    m_closeButton = new Fl_Button(440, 480, 100, 30, "Close");
+    m_closeButton = new Fl_Button(440, 570, 100, 30, "Close");
     m_closeButton->callback(onClose, this);
 }
 
@@ -176,6 +212,47 @@ void SecurityDialog::refreshKeyStatus() {
     m_keyStatus->copy_label(text.c_str());
     m_keyStatus->labelcolor(vt && bazaar ? FL_FOREGROUND_COLOR
                                          : fl_rgb_color(150, 110, 0));
+}
+
+void SecurityDialog::loadProtectedFolder() {
+    auto& settings = SettingsManager::instance();
+    const std::string folder = settings.getProtectedDownloadFolder();
+    if (!folder.empty()) {
+        m_protectedPath->value(folder.c_str());
+    } else {
+        // A path the user can accept with one click, beside the normal
+        // downloads. It is new, so nothing already there is affected.
+        std::string base = settings.getDefaultSavePath();
+        while (!base.empty() && (base.back() == '/' || base.back() == '\\')) {
+            base.pop_back();
+        }
+        const std::string suggested =
+            base.empty() ? "FTorrent Downloads" : base + "/FTorrent Downloads";
+        m_protectedPath->value(suggested.c_str());
+    }
+    m_useProtectedDownload->value(settings.getProtectedDownloadEnabled() ? 1
+                                                                         : 0);
+    refreshProtectedFolder();
+}
+
+void SecurityDialog::refreshProtectedFolder() {
+    if (!m_protectedNote) return;
+    auto& settings = SettingsManager::instance();
+    const bool on = settings.getProtectedDownloadEnabled() &&
+                    !settings.getProtectedDownloadFolder().empty();
+    if (on) {
+        m_protectedNote->copy_label(
+            "On: torrents are saved here by default and files in it cannot "
+            "run. Copy a file elsewhere to run it; Add Torrent can still pick "
+            "another folder for one download.");
+        m_protectedNote->labelcolor(FL_FOREGROUND_COLOR);
+    } else {
+        m_protectedNote->copy_label(
+            "Off: torrents use the download path from Preferences. Create a "
+            "new or empty folder to use a protected one instead.");
+        m_protectedNote->labelcolor(fl_rgb_color(110, 110, 110));
+    }
+    m_protectedNote->redraw();
 }
 
 bool SecurityDialog::storeKey(SecurityKeys::Provider provider,
@@ -256,6 +333,71 @@ void SecurityDialog::onGetVirusTotalKey(Fl_Widget*, void*) {
 
 void SecurityDialog::onGetBazaarKey(Fl_Widget*, void*) {
     SystemUtils::openUrl("https://auth.abuse.ch/");
+}
+
+void SecurityDialog::onToggleProtectedFolder(Fl_Widget*, void* data) {
+    auto* self = static_cast<SecurityDialog*>(data);
+    if (!self) return;
+
+    auto& settings = SettingsManager::instance();
+    if (self->m_useProtectedDownload->value() != 0) {
+        if (settings.getProtectedDownloadFolder().empty()) {
+            // Flipping the switch without a folder would promise a rule no
+            // download could follow.
+            self->m_useProtectedDownload->value(0);
+            fl_alert("Create and protect a folder first, then it can be used "
+                     "for every torrent.");
+            return;
+        }
+        settings.setProtectedDownloadEnabled(true);
+    } else {
+        settings.setProtectedDownloadEnabled(false);
+    }
+    settings.save();
+    self->refreshProtectedFolder();
+}
+
+void SecurityDialog::onChooseProtectedFolder(Fl_Widget*, void* data) {
+    auto* self = static_cast<SecurityDialog*>(data);
+    if (!self) return;
+    const char* dir = PathUtils::showDirChooser(
+        "Select the protected download folder", self->m_protectedPath->value());
+    if (dir) self->m_protectedPath->value(dir);
+}
+
+void SecurityDialog::onCreateProtectedFolder(Fl_Widget*, void* data) {
+    auto* self = static_cast<SecurityDialog*>(data);
+    if (!self) return;
+
+    auto& settings = SettingsManager::instance();
+    const char* typed = self->m_protectedPath->value();
+    const std::string requested = typed ? typed : "";
+    const std::string stored = settings.getProtectedDownloadFolder();
+
+    std::string path;
+    std::string error;
+    bool ok = false;
+    if (!stored.empty() && ProtectedDownload::exists(stored) &&
+        ProtectedDownload::samePath(requested, stored)) {
+        // The folder already has the rule and its files. Re-applying it is the
+        // repair action, not a reason to refuse because it is not empty.
+        ok = ProtectedDownload::reseal(stored, error);
+        path = stored;
+    } else {
+        ok = ProtectedDownload::create(requested, path, error);
+    }
+
+    if (!ok) {
+        fl_alert("The folder could not be protected:\n%s", error.c_str());
+        return;
+    }
+
+    settings.setProtectedDownloadFolder(path);
+    settings.setProtectedDownloadEnabled(true);
+    settings.save();
+    self->m_useProtectedDownload->value(1);
+    self->m_protectedPath->value(path.c_str());
+    self->refreshProtectedFolder();
 }
 
 void SecurityDialog::onClose(Fl_Widget*, void* data) {

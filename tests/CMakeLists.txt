@@ -25,6 +25,10 @@
 #   security_dialog the window that stores the provider keys, one per provider
 #   quarantine      the no-execute download folder: create, read, remove,
 #                   and a nested file that must inherit the rule
+#   protected_download
+#                   the preferred download folder: only a new or empty one is
+#                   accepted, the rule reaches files written later, and a
+#                   deleted folder is recreated and sealed before use
 #   quarantine_download
 #                   the flags a quarantine download must clear, and the archive
 #                   read in place: extraction, digests, hostile names
@@ -86,6 +90,7 @@ ftorrent_add_test(add_torrent_dialog_hash add_torrent_dialog_hash.cpp)
 ftorrent_add_test(torrent_details torrent_details.cpp)
 ftorrent_add_test(security_dialog security_dialog.cpp)
 ftorrent_add_test(quarantine quarantine.cpp)
+ftorrent_add_test(protected_download protected_download.cpp)
 ftorrent_add_test(flows flows.cpp)
 ftorrent_add_test(icons icons.cpp icons_geometry.cpp)
 ftorrent_add_test(file_hash file_hash.cpp)
@@ -148,6 +153,7 @@ add_test(NAME add_torrent_dialog_hash COMMAND add_torrent_dialog_hash)
 add_test(NAME torrent_details COMMAND torrent_details)
 add_test(NAME security_dialog COMMAND security_dialog)
 add_test(NAME quarantine COMMAND quarantine)
+add_test(NAME protected_download COMMAND protected_download)
 add_test(NAME icons_full COMMAND icons full)
 add_test(NAME flows COMMAND flows)
 add_test(NAME file_hash COMMAND file_hash)
@@ -197,7 +203,7 @@ endif()
 
 set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
-    icons_full flows file_hash
+    protected_download icons_full flows file_hash
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
     search_parse filelist filelist_network format)
@@ -229,7 +235,7 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     security_badge search_results
     PROPERTIES LABELS "ui")
 set_tests_properties(file_hash security_analyzer security_keys quarantine
-    PROPERTIES LABELS "unit")
+    protected_download PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")

@@ -6,7 +6,7 @@ Welcome to FTorrent! This guide will help you take your first steps with the lig
 
 1.  **Run the application:** Open the `FTorrent.exe` executable.
 2.  **Initialize Session:** When you open it for the first time, you will see the main interface. The download engine starts automatically.
-3.  **Configure Downloads:** Go to `Preferences` (gear icon) and choose your default download folder.
+3.  **Configure Downloads:** Go to `Preferences` (gear icon) and choose your default download folder. The **Security** window can also create a protected folder where downloaded files cannot run.
 
 ## 📥 How to Add Torrents
 
@@ -84,6 +84,12 @@ The analysis reads names and the metadata libtorrent already carries: size, hidd
 
 A clean report means **no known indicators**, not that the file is safe: a name cannot prove what a program does. Treat the shield as a warning system, not a guarantee. The former post-download **Open in VirusTotal** and **Inspect Archive** actions remain retired.
 
+### A protected download folder
+
+The **Security** window can create a protected place for torrents. Press **Choose...** or type a path, then **Create and protect**: FTorrent creates the folder when it does not exist and denies execute permission to every file inside, using the same rule as quarantine and verifying it with the operating system. Tick **Use a protected download folder for every torrent** and Add Torrent will offer it as the save path from then on.
+
+Only a new or empty folder is accepted. Sealing a folder that already holds your programs would stop them from running, and FTorrent will not touch them. Add Torrent still lets you type another folder for one download; that choice wins for that torrent only. Downloaded files stay in the protected folder: copy one somewhere else if you decide to run it. Nothing is run by FTorrent.
+
 ### Downloading a file into quarantine
 
 In **Add Torrent**, select a file and press **Download to quarantine**. FTorrent fetches only the pieces that cover that file into a fresh folder under the system temporary directory, then seals the folder: files inside are denied execute permission (an ACE on Windows, `0700`/`0600` on Linux, inherited by the subfolders a torrent creates and verified against the operating system), so a payload you have not inspected cannot be started by accident. It computes the SHA-256 from those bytes, shows the digest and the folder, and asks VirusTotal and MalwareBazaar about that hash — hashes only, never the file. The progress bar names the phase (waiting for peers, downloading, hashing, inspecting the archive) and its percentage; a download that receives nothing for 60 seconds stops and says so.
@@ -128,7 +134,7 @@ What this is **not**: it does not capture packets and cannot show what travels o
 ## ❓ Frequently Asked Questions
 
 **Where are my files saved?**
-By default in your system's download folder, but you can change it in the Preferences.
+By default in your system's download folder, unless you enabled the protected download folder in the **Security** window; in that case torrents are offered that folder instead. Add Torrent can still choose another folder for one download, and the normal path is changed in the Preferences.
 
 **Why is my download not progressing?**
 Make sure the torrent has "Seeds". Without seeds, there is no one sharing the complete file.

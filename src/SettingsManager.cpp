@@ -91,6 +91,8 @@ bool SettingsManager::save() {
 void SettingsManager::setDefaults() {
     // General
     setDefaultSavePath(SystemUtils::getDefaultDownloadsDir());
+    setProtectedDownloadFolder("");
+    setProtectedDownloadEnabled(false);
     setStartWithSystem(false);
     setMinimizeToTray(false);
 
@@ -204,6 +206,22 @@ std::string SettingsManager::getDefaultSavePath() const {
 
 void SettingsManager::setDefaultSavePath(const std::string& path) {
     setString("DefaultSavePath", path);
+}
+
+std::string SettingsManager::getProtectedDownloadFolder() const {
+    return getString("ProtectedDownloadFolder");
+}
+
+void SettingsManager::setProtectedDownloadFolder(const std::string& path) {
+    setString("ProtectedDownloadFolder", path);
+}
+
+bool SettingsManager::getProtectedDownloadEnabled() const {
+    return getBool("ProtectedDownloadEnabled", false);
+}
+
+void SettingsManager::setProtectedDownloadEnabled(bool enabled) {
+    setBool("ProtectedDownloadEnabled", enabled);
 }
 
 bool SettingsManager::getStartWithSystem() const {

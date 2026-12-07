@@ -7,16 +7,21 @@
 // checks pin the intended behaviour: an archive anywhere in the list is enough,
 // and the highlighted row is the target even after the click unchecked it.
 #include "AddTorrentDialog.h"
+#include "ProtectedDownload.h"
 #include "SecurityFileBrowser.h"
+#include "SettingsManager.h"
 #include "TorrentFileList.h"
 #include "test_support.h"
 
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Browser.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Input.H>
 #include <FL/Fl_Widget.H>
 
 #include <cstring>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 namespace {
@@ -47,6 +52,27 @@ Fl_Check_Browser* checkBrowser(Fl_Widget* widget) {
     return nullptr;
 }
 
+void collectInputs(Fl_Widget* widget, std::vector<Fl_Input*>& out) {
+    if (auto* input = dynamic_cast<Fl_Input*>(widget)) out.push_back(input);
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            collectInputs(group->child(i), out);
+        }
+    }
+}
+
+// The path in the Save to field, wherever it sits among the dialog's inputs.
+bool showsSavePath(const std::vector<Fl_Input*>& inputs,
+                   const std::string& path) {
+    for (const Fl_Input* input : inputs) {
+        if (input->value() &&
+            ProtectedDownload::samePath(input->value(), path)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 TorrentFileEntry file(int index, const char* path, bool executable = false) {
     TorrentFileEntry entry;
     entry.fileIndex = index;
@@ -61,9 +87,46 @@ TorrentFileEntry file(int index, const char* path, bool executable = false) {
 int main() {
     testsupport::useScratchConfig("add_torrent_archive");
 
+    namespace fs = std::filesystem;
+    const fs::path protectedFolder =
+        fs::temp_directory_path() / "ftorrent-add-dialog-protected";
+    std::error_code ec;
+    fs::remove_all(protectedFolder, ec);
+    {
+        auto& settings = SettingsManager::instance();
+        settings.load();
+        settings.setProtectedDownloadFolder(protectedFolder.string());
+        settings.setProtectedDownloadEnabled(true);
+        settings.save();
+    }
+
     {
         AddTorrentDialog dialog;
         testsupport::forceLayout(&dialog);
+
+        testsupport::section("the protected folder prefills the save path");
+        std::vector<Fl_Input*> inputs;
+        collectInputs(&dialog, inputs);
+        testsupport::ok(showsSavePath(inputs, protectedFolder.string()),
+                        "the Save to field starts in the protected folder");
+        if (showsSavePath(inputs, protectedFolder.string())) {
+            for (Fl_Input* input : inputs) {
+                if (input->value() &&
+                    ProtectedDownload::samePath(input->value(),
+                                                protectedFolder.string())) {
+                    input->value(
+                        (protectedFolder / "one-download").string().c_str());
+                    break;
+                }
+            }
+            testsupport::ok(!showsSavePath(inputs, protectedFolder.string()),
+                            "one download can still pick another folder");
+            auto& settings = SettingsManager::instance();
+            testsupport::ok(ProtectedDownload::samePath(
+                                settings.getProtectedDownloadFolder(),
+                                protectedFolder.string()),
+                            "changing the field did not move the default");
+        }
 
         // The window is planned from a vertical offset table; two labels
         // drawn on top of each other was the failure that table replaced.
@@ -194,6 +257,13 @@ int main() {
                         "a list without .zip/.rar disables the button");
     }
 
+    {
+        auto& settings = SettingsManager::instance();
+        settings.setProtectedDownloadEnabled(false);
+        settings.setProtectedDownloadFolder("");
+        settings.save();
+    }
+    fs::remove_all(protectedFolder, ec);
     testsupport::removeScratchConfig("add_torrent_archive");
     return testsupport::report("add_torrent_dialog");
 }

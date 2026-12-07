@@ -19,11 +19,19 @@ compiles and the tests pass.
   downloads or checks leaves the machine.
 - **Downloads for inspection go to quarantine.** The only place pieces are
   written for hashing or uploading is a fresh folder under the system temp
-  directory, sealed with `Quarantine::denyExecution()` (no execute permission)
-  and deleted when its owner is done. Never the download folder, never a file
-  that can run. The rule is inherited by files in the subdirectories a torrent
-  creates, and sealing is verified by asking the operating system whether a
-  file can still be opened for execution; a file that can is a failure.
+  directory, sealed with `NoExecute` through `Quarantine::denyExecution()` (no
+  execute permission) and deleted when its owner is done. Never the download
+  folder, never a file that can run. The rule is inherited by files in the
+  subdirectories a torrent creates, and sealing is verified by asking the
+  operating system whether a file can still be opened for execution; a file
+  that can is a failure.
+- **The protected download folder keeps its files from running.** When the user
+  asks the Security window for one, only a new or empty folder is accepted
+  (sealing a populated folder would stop programs the user already has from
+  running), it is sealed with `NoExecute`, and Add Torrent offers it as the save
+  path. A per-download path in Add Torrent still wins. The folder is not
+  quarantine: files stay there after the download, so the rule is prevention,
+  and copying a file out is how the user chooses to run it.
 - **A quarantined archive is read where it cannot run.** When the kept file is
   a RAR/ZIP, `QuarantineArchive` lists it in place, extracts its runnable
   entries into `<quarantine>/extracted` under sanitised base names, hashes the
@@ -127,8 +135,10 @@ header.
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
 | Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` |
-| Security window | `src/SecurityDialog.*` (the provider keys, opened from the toolbar shield) |
+| Security window | `src/SecurityDialog.*` (the provider keys and the protected download folder, opened from the toolbar shield) |
 | Quarantine | `src/Quarantine.*` (the no-execute download folder), `src/QuarantineArchive.*` (what a RAR/ZIP in it holds, and the entries safe to extract and hash) |
+| No execute | `src/NoExecute.*` (the one folder-sealing rule quarantine and the protected download folder share) |
+| Protected download folder | `src/ProtectedDownload.*` (create/accept, seal, preferred save path) |
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
@@ -151,6 +161,8 @@ The owner of each rule:
 | Can its index be read before downloading? | `ArchiveInspector::canListBeforeDownload()` |
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |
 | Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
+| Can a file in a sealed folder run? | `NoExecute` (the ACE/permission rule and the OS check; used by `Quarantine` and `ProtectedDownload`) |
+| Where do torrents land by default? | `ProtectedDownload::defaultSavePath()` (the Security window's folder, else the Preferences path) |
 | What does a quarantined archive hold? | `QuarantineArchive` (listing, safe extraction, hashes) |
 | What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |
 | Which file does the optional upload send? | `AddTorrentDialogFileHash` keeps it; `m_quarantineFilePath` names it |

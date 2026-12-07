@@ -44,6 +44,10 @@ void PreferencesDialog::createGeneralTab() {
     pathLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     m_downloadPath = new Fl_Input(20, 75, 450, 30);
+    m_downloadPath->tooltip(
+        "Used for torrents when the Security window's protected download "
+        "folder is off. Add Torrent can still choose another folder for one "
+        "download.");
 
     m_browsePath = new Fl_Button(480, 75, 100, 30, "Browse...");
     m_browsePath->callback(onBrowsePath, this);

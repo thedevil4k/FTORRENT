@@ -65,8 +65,8 @@ The `icons` test follows it too: `tests/icons.cpp` checks the pictures the
 buttons draw, `tests/icons_geometry.cpp` checks the geometry of the bar they
 sit in, and `tests/icons_support.h` holds the helpers both halves need. The
 Security window is the sixth toolbar icon; its key handling is tested by
-`tests/security_dialog.cpp` and the quarantine folder by
-`tests/quarantine.cpp`.
+`tests/security_dialog.cpp`, the quarantine folder by `tests/quarantine.cpp`,
+and the protected download folder by `tests/protected_download.cpp`.
 
 One file was not code at all: `src/LogoIcon.h` held the window logo as 3 300
 lines of hex bytes. The PNG is the source of truth now
@@ -294,22 +294,26 @@ few thousand entries. Fetching the metadata itself still runs in the
 
 ### Quarantine and the optional upload
 
+`NoExecute` (`src/NoExecute.{h,cpp}`) is the one implementation of "files in
+this folder cannot run". It is a deny `FILE_EXECUTE` ACE for `Everyone` with
+`OBJECT_INHERIT_ACE`, `CONTAINER_INHERIT_ACE` and `INHERIT_ONLY_ACE` on Windows,
+and 0700 directories with 0600 files elsewhere. After writing the rule,
+`NoExecute::seal()` asks the operating system whether every regular file can
+still be opened with `GENERIC_EXECUTE` (on Linux, `access(X_OK)`); a file that
+can is a failure, not a claim. That verification, not the presence of the ACE,
+is what the tests pin.
+
 `Quarantine` (`src/Quarantine.{h,cpp}`) owns the only place a downloaded file
-is written for inspection. `create()` makes a fresh directory under the
-system temp folder; `denyExecution()` stamps it so files cannot run (a
-`FILE_EXECUTE` deny ACE for `Everyone` with `OBJECT_INHERIT_ACE`,
-`CONTAINER_INHERIT_ACE` and `INHERIT_ONLY_ACE`, on Windows;
-0700 on the directory and 0600 on the files elsewhere); `remove()` deletes the
-whole folder. Nothing in the module executes a file, and the download folder is
-never used for this.
+is written for inspection. `create()` makes a fresh directory under the system
+temp folder and seals it through `NoExecute`; `denyExecution()` re-applies the
+rule after a download; `remove()` deletes the whole folder. Nothing in the
+module executes a file, and the download folder is never used for this.
 
 The Windows ACE is `INHERIT_ONLY` so the quarantine folder itself stays
 traversable, and carries `CONTAINER_INHERIT_ACE` as well so a file in the
 subfolder libtorrent creates for a torrent's own layout still inherits the
-deny. After applying it, `denyExecution()` asks the operating system whether
-each regular file can still be opened with `GENERIC_EXECUTE` (on Linux,
-`access(X_OK)`); a file that can is a failure, not a claim. That verification,
-not the presence of the ACE, is what the tests pin.
+deny. `NoExecute::seal()` asks the operating system about each regular file,
+which is what makes the inheritance a fact rather than an assumption.
 
 `QuarantineArchive` (`src/QuarantineArchive.{h,cpp}`) reads a RAR/ZIP that is
 already in quarantine: it lists the runnable entries, writes each one into
@@ -351,6 +355,19 @@ start on its own:
 Linux, created with `open()` rather than written and then chmod'ed. They are
 written only by `SecurityDialog`, the window behind the toolbar shield button;
 `PreferencesDialog` no longer has a Security tab.
+
+`ProtectedDownload` (`src/ProtectedDownload.{h,cpp}`) is the preferred save
+path. `create()` accepts only a new or empty folder: sealing a populated one
+would stop programs the user already has from running, and deleting them is not
+this module's business. It then calls `NoExecute::seal()` and returns the
+absolute path, which `SecurityDialog` stores as `ProtectedDownloadFolder` with
+`ProtectedDownloadEnabled`. `defaultSavePath()` returns that folder while it is
+enabled, recreates and seals it if it disappeared, and falls back to
+`DefaultSavePath` with a reason when the rule cannot be applied - a folder is
+never handed out unprotected. `AddTorrentDialog::loadDefaults()` is its only
+consumer; the Save to field stays editable, so a per-download path still wins.
+Unlike quarantine, the folder is not deleted: its files stay there until the
+user moves or deletes them.
 
 ### How a row's file list is obtained
 

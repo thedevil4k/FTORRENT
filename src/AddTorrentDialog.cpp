@@ -1,7 +1,7 @@
 #include "AddTorrentDialog.h"
 #include "AddTorrentDialogArchive.h"
 #include "AddTorrentDialogHash.h"
-#include "SettingsManager.h"
+#include "ProtectedDownload.h"
 #include "SecurityAnalyzer.h"
 #include "SecurityBadge.h"
 #include "SecurityReputation.h"
@@ -58,8 +58,14 @@ AddTorrentDialog::~AddTorrentDialog() {
 }
 
 void AddTorrentDialog::loadDefaults() {
-    auto& settings = SettingsManager::instance();
-    m_savePathInput->value(settings.getDefaultSavePath().c_str());
+    std::string error;
+    const std::string savePath = ProtectedDownload::defaultSavePath(error);
+    m_savePathInput->value(savePath.c_str());
+    if (!error.empty()) {
+        fl_alert("The protected download folder could not be used:\n%s\n"
+                 "Torrents will be saved in the normal download path.",
+                 error.c_str());
+    }
 }
 
 bool AddTorrentDialog::validate() {

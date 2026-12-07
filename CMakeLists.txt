@@ -144,6 +144,8 @@ set(SOURCES
     src/AddTorrentDialogArchive.cpp
     src/Quarantine.cpp
     src/QuarantineArchive.cpp
+    src/NoExecute.cpp
+    src/ProtectedDownload.cpp
     src/SecurityEvents.cpp
     src/NetworkMonitorDialog.cpp
     src/SearchScope.cpp
@@ -202,6 +204,8 @@ set(HEADERS
     src/AddTorrentDialogArchive.h
     src/Quarantine.h
     src/QuarantineArchive.h
+    src/NoExecute.h
+    src/ProtectedDownload.h
     src/SecurityEvents.h
     src/NetworkMonitorDialog.h
     src/SearchScope.h
