@@ -11,6 +11,7 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Output.H>
 #include <FL/Fl_Secret_Input.H>
 #include <FL/Fl_Window.H>
 
@@ -47,6 +48,18 @@ void collectButtons(Fl_Widget* widget, const char* label,
     }
 }
 
+// Read-only path fields, in the order the window creates them.
+void collectOutputs(Fl_Widget* widget, std::vector<Fl_Output*>& out) {
+    if (auto* output = dynamic_cast<Fl_Output*>(widget)) {
+        out.push_back(output);
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            collectOutputs(group->child(i), out);
+        }
+    }
+}
+
 std::string stored(SecurityKeys::Provider provider) {
     std::string key;
     SecurityKeys::load(provider, key);
@@ -79,6 +92,22 @@ int main() {
         testsupport::ok(save.size() == 2, "each provider has a Save key button");
         testsupport::ok(remove.size() == 2,
                         "each provider has a Remove key button");
+
+        // The path of the file each key lives in is part of the window: a
+        // user who wants to back a key up or delete it by hand needs it, and
+        // a path that does not match the real file would send them elsewhere.
+        std::vector<Fl_Output*> paths;
+        collectOutputs(&dialog, paths);
+        testsupport::ok(paths.size() == 2,
+                        "the window shows where each key file is kept");
+        if (paths.size() == 2) {
+            const char* vtPath = paths[0]->value() ? paths[0]->value() : "";
+            const char* mbPath = paths[1]->value() ? paths[1]->value() : "";
+            testsupport::ok(std::string(vtPath) == SecurityKeys::storagePath(vt),
+                            "the VirusTotal row names its key file");
+            testsupport::ok(std::string(mbPath) == SecurityKeys::storagePath(mb),
+                            "the MalwareBazaar row names its key file");
+        }
 
         if (fields.size() == 2 && save.size() == 2 && remove.size() == 2) {
             // Paste noise is what a browser or an email adds; it is not the

@@ -8,7 +8,7 @@
 #include <string>
 
 SecurityDialog::SecurityDialog()
-    : Fl_Window(560, 430, "Security") {
+    : Fl_Window(560, 520, "Security") {
     createUI();
     end();
     set_modal();
@@ -18,7 +18,7 @@ SecurityDialog::SecurityDialog()
 SecurityDialog::~SecurityDialog() = default;
 
 void SecurityDialog::createUI() {
-    m_body = new Fl_Group(0, 0, 560, 380);
+    m_body = new Fl_Group(0, 0, 560, 470);
     m_body->begin();
 
     Fl_Box* heading =
@@ -78,7 +78,37 @@ void SecurityDialog::createUI() {
     m_keyStatus->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
     m_keyStatus->labelsize(11);
 
-    m_uploadNote = new Fl_Box(20, 312, 520, 52);
+    // Where the keys are kept, spelled out: the mechanism first, then the
+    // exact file each provider reads. Fl_Output is read-only but selectable,
+    // so a path longer than the field can be scrolled and copied, and a user
+    // can find or delete a key without guessing at the folder name.
+    Fl_Box* storageNote = new Fl_Box(20, 312, 520, 32);
+    storageNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    storageNote->labelsize(11);
+    storageNote->labelcolor(fl_rgb_color(110, 110, 110));
+    storageNote->copy_label(SecurityKeys::storageDescription().c_str());
+
+    Fl_Box* vtPathLabel =
+        new Fl_Box(20, 348, 145, 24, "VirusTotal key file:");
+    vtPathLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    vtPathLabel->labelsize(11);
+    m_virusTotalPath = new Fl_Output(170, 348, 370, 24);
+    m_virusTotalPath->labelsize(10);
+    m_virusTotalPath->tooltip(
+        "Select the path and press Ctrl+C to copy it. Keep the file private: "
+        "it is what the provider key lives in.");
+
+    Fl_Box* bazaarPathLabel =
+        new Fl_Box(20, 376, 145, 24, "MalwareBazaar key file:");
+    bazaarPathLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    bazaarPathLabel->labelsize(11);
+    m_bazaarPath = new Fl_Output(170, 376, 370, 24);
+    m_bazaarPath->labelsize(10);
+    m_bazaarPath->tooltip(
+        "Select the path and press Ctrl+C to copy it. Keep the file private: "
+        "it is what the provider key lives in.");
+
+    m_uploadNote = new Fl_Box(20, 408, 520, 52);
     m_uploadNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
     m_uploadNote->labelsize(11);
     m_uploadNote->labelcolor(fl_rgb_color(150, 110, 0));
@@ -90,7 +120,7 @@ void SecurityDialog::createUI() {
 
     m_body->end();
 
-    m_closeButton = new Fl_Button(440, 390, 100, 30, "Close");
+    m_closeButton = new Fl_Button(440, 480, 100, 30, "Close");
     m_closeButton->callback(onClose, this);
 }
 
@@ -103,6 +133,16 @@ void SecurityDialog::loadKeys() {
     };
     fill(m_virusTotalKey, SecurityKeys::Provider::VirusTotal);
     fill(m_malwareBazaarKey, SecurityKeys::Provider::MalwareBazaar);
+
+    // The path is the same before and after a key is saved: it names the file
+    // the provider reads, not a value.
+    const auto fillPath = [](Fl_Output* field, SecurityKeys::Provider provider) {
+        if (!field) return;
+        field->value(SecurityKeys::storagePath(provider).c_str());
+    };
+    fillPath(m_virusTotalPath, SecurityKeys::Provider::VirusTotal);
+    fillPath(m_bazaarPath, SecurityKeys::Provider::MalwareBazaar);
+
     refreshKeyStatus();
 }
 

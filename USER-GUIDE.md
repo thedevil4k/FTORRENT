@@ -106,7 +106,7 @@ Both providers need a key, so open **Security** from the shield button in the to
 - **VirusTotal API key** — from your VirusTotal account, 64 characters.
 - **MalwareBazaar Auth-Key** — from abuse.ch. MalwareBazaar answers HTTP 401 without it, so it cannot be asked anonymously.
 
-Each is stored with Windows DPAPI, or in a file only your user can read on Linux; neither is ever written to `settings.ini`. Pasting a key and pressing **Save key** stores it; **Remove key** is the only button that deletes one. If one is missing, that provider is skipped and the other is still asked; the dialog says which.
+Each is stored with Windows DPAPI, or in a file only your user can read on Linux; neither is ever written to `settings.ini`. The window also shows the full path of each key file, so you can find, back up or delete it yourself — select a path and press Ctrl+C to copy it. Pasting a key and pressing **Save key** stores it; **Remove key** is the only button that deletes one. If one is missing, that provider is skipped and the other is still asked; the dialog says which.
 
 ### Looking inside a RAR or ZIP
 

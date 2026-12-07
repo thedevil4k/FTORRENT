@@ -41,7 +41,7 @@ A lightweight, ad-free BitTorrent client for Windows and Linux, written in **C++
 
 **Preferences** — four tabs: General (download path, autostart, tray, public IP), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent, anonymous mode).
 
-**Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`. The window is the only place that writes them.
+**Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`, and the window shows the full path of the file that holds each one, selectable so it can be copied. The window is the only place that writes them.
 
 **Security analysis before downloading**
 - Every surface warns before the download starts: a shield next to the torrent name in search results, Add Torrent, the torrent list and Details
@@ -150,7 +150,7 @@ ctest --test-dir build --output-on-failure
 | `security_analyzer` | metadata heuristics: file families, hostile names, activation keywords, the torrent title, symlinks, torrent-level counts and the non-verdict wording |
 | `security_badge` | risk labels/palette, name sanitising and the rendered shield |
 | `security_keys` | the key store: round trip, removal, per-file separation and the absence of the key from the stored bytes |
-| `security_dialog` | the Security window: one secret field and one Save/Remove pair per provider, pasted keys normalised, and removing one key leaving the other alone |
+| `security_dialog` | the Security window: one secret field and one Save/Remove pair per provider, the real key-file path shown for each, pasted keys normalised, and removing one key leaving the other alone |
 | `quarantine` | the no-execute download folder: creation under the temp directory, a file still readable for hashing after sealing, a nested file inheriting the rule, and complete removal |
 | `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), and a RAR/ZIP read in place: runnable entries extracted and hashed, a traversal name kept inside the folder, a password-protected archive reported, and everything sealed (built when libarchive is found) |
 | `reputation` | provider parsing from canned answers, the service's states and wording, and the exact no-hash sentence |

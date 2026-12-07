@@ -7,6 +7,7 @@
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Output.H>
 #include <FL/Fl_Secret_Input.H>
 
 #include "SecurityKeys.h"
@@ -21,6 +22,9 @@
  * The window only *stores* keys. It never runs a lookup and never uploads
  * anything; both of those stay explicit actions on the surfaces that show a
  * file (a shield click, and the optional upload beside a quarantined file).
+ *
+ * It also names the files the keys live in. A user who wants to back a key up,
+ * inspect it or delete it by hand no longer has to guess where the app put it.
  */
 class SecurityDialog : public Fl_Window {
 public:
@@ -42,6 +46,8 @@ private:
     Fl_Button* m_saveBazaarKey;
     Fl_Button* m_clearBazaarKey;
     Fl_Box* m_keyStatus;
+    Fl_Output* m_virusTotalPath;
+    Fl_Output* m_bazaarPath;
     Fl_Box* m_uploadNote;
     Fl_Button* m_closeButton;
 
