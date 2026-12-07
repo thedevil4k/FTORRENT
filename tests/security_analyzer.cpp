@@ -100,6 +100,8 @@ int main() {
     ok(!SecurityAnalyzer::isNativeExecutablePath("script.py"),
        "a python script is not a native binary");
     ok(!SecurityAnalyzer::isExecutablePath("a.txt"), "txt is not executable");
+    ok(!SecurityAnalyzer::isExecutablePath("fg-01.bin"),
+       "a bin data file is not an executable: the setup exe is");
 
     section("runnable files");
     ok(SecurityAnalyzer::isRunnable(file("setup.exe")), "exe runs");
@@ -116,6 +118,8 @@ int main() {
     SecurityFile pad = file("setup.exe");
     pad.padFile = true;
     ok(!SecurityAnalyzer::isRunnable(pad), "a pad file never runs");
+    ok(!SecurityAnalyzer::isRunnable(file("fg-01.bin")),
+       "a bin file is data the setup exe reads, not a program");
 
     section("ordinary files");
     {
@@ -338,6 +342,21 @@ int main() {
            "only the native binary counts, not the dll or the script");
         ok(r.executables == 2,
            "the risk counter still counts the dll, as it always did");
+    }
+    {
+        // A FitGirl-style repack: one setup exe and a pile of .bin files it
+        // reads. Only the setup is a program; the data files are not.
+        std::vector<SecurityFile> files = {file("setup.exe"), file("fg-01.bin"),
+                                           file("fg-02.bin")};
+        const SecurityReport r = SecurityAnalyzer::analyze(files);
+        ok(r.executables == 1,
+           "the data files do not inflate the executable count");
+        ok(r.nativeExecutables == 1,
+           "only the setup exe can draw the executable badge");
+        const FileAssessment data =
+            SecurityAnalyzer::assessFile(file("fg-01.bin"));
+        ok(!data.runnable, "a bin file is not runnable");
+        ok(!hasTag(data, "EXE"), "a bin file gets no EXE tag");
     }
     {
         // A password-protected entry still lists its name, but nothing behind

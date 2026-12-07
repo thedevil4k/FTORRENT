@@ -273,7 +273,7 @@ bool SecurityAnalyzer::isExecutablePath(const std::string& path) {
     const std::string extension = extensionLower(path);
     return extensionIn(extension,
                        {".exe", ".com", ".scr", ".pif", ".cpl", ".dll", ".sys",
-                        ".appimage", ".run", ".jar", ".class", ".elf", ".bin"});
+                        ".appimage", ".run", ".jar", ".class", ".elf"});
 }
 
 bool SecurityAnalyzer::isInstallerPath(const std::string& path) {
