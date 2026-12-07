@@ -142,7 +142,7 @@ header.
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
-| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*` |
+| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*` |
 
 The window logo is the one binary payload in the tree. The PNG
 (`src/assets/window-logo.png`) is the source of truth and CMake turns it into
@@ -162,6 +162,7 @@ The owner of each rule:
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |
 | Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
 | Can a file in a sealed folder run? | `NoExecute` (the ACE/permission rule and the OS check; used by `Quarantine` and `ProtectedDownload`) |
+| What can this folder do? | `FolderAccess` (the OS's read/write/execute answer, shown in Preferences) |
 | Where do torrents land by default? | `ProtectedDownload::defaultSavePath()` (the Security window's folder, else the Preferences path) |
 | What does a quarantined archive hold? | `QuarantineArchive` (listing, safe extraction, hashes) |
 | What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |

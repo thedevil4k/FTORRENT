@@ -40,6 +40,9 @@ private:
     Fl_Group* m_generalTab;
     Fl_Input* m_downloadPath;
     Fl_Button* m_browsePath;
+    Fl_Box* m_pathPermissions;
+    Fl_Button* m_useProtectedPath;
+    Fl_Box* m_pathProtection;
     Fl_Check_Button* m_startWithSystem;
     Fl_Check_Button* m_minimizeToTray;
     Fl_Check_Button* m_showPublicIp;
@@ -86,11 +89,18 @@ private:
     void saveSettings();
     void applySettings();
 
+    // Rewrites the permissions line and the protection note for the path
+    // currently in the field. Called on every edit, so it only inspects the
+    // path and never writes anything.
+    void updatePathStatus();
+
     // Validation
     bool validateSettings();
 
     // Callbacks
     static void onBrowsePath(Fl_Widget* w, void* data);
+    static void onPathChanged(Fl_Widget* w, void* data);
+    static void onUseProtectedPath(Fl_Widget* w, void* data);
     static void onRandomPort(Fl_Widget* w, void* data);
     static void onOK(Fl_Widget* w, void* data);
     static void onCancel(Fl_Widget* w, void* data);

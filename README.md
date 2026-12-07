@@ -39,7 +39,7 @@ A lightweight, ad-free BitTorrent client for Windows and Linux, written in **C++
 
 **Network monitor** — the globe button opens what the engine is connected to: every peer link with its torrent, address, port, direction, encryption state, client, rates and progress, plus the events libtorrent reported (peers banned, invalid requests, torrent, file and tracker errors). It shows the connections FTorrent has, not packet contents: there is no capture in this build.
 
-**Preferences** — four tabs: General (download path, autostart, tray, public IP), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent, anonymous mode).
+**Preferences** — four tabs: General (download path with the permissions the OS reports for it, a button to switch to the protected folder, autostart, tray, public IP), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent, anonymous mode).
 
 **Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`, and the window shows the full path of the file that holds each one, selectable so it can be copied. The window is the only place that writes them. It also offers a **protected download folder**: a new or empty folder that becomes the default save path for every torrent (Add Torrent can still pick another one for that download), with the files inside denied execute permission.
 
@@ -154,6 +154,8 @@ ctest --test-dir build --output-on-failure
 | `security_dialog` | the Security window: one secret field and one Save/Remove pair per provider, the real key-file path shown for each, pasted keys normalised, removing one key leaving the other alone, and creating a protected folder that seals a file written afterwards |
 | `quarantine` | the no-execute download folder: creation under the temp directory, a file still readable for hashing after sealing, a nested file inheriting the rule, and complete removal |
 | `protected_download` | the preferred download folder: a new or empty folder is accepted, a populated one is refused and keeps its permissions, files written later inherit the rule, and a deleted folder is recreated and sealed before use |
+| `folder_access` | the OS's answer for a path: a real folder is readable/writable/enterable, a sealed file stays readable but cannot run, a missing path claims nothing, and an ordinary executable is still reported as executable |
+| `preferences_dialog` | the General tab: the permissions line follows the path in the field, the protected folder is shown when it is on, the button switches to it, and OK either keeps it or turns it off with a warning |
 | `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), and a RAR/ZIP read in place: runnable entries extracted and hashed, a traversal name kept inside the folder, a password-protected archive reported, and everything sealed (built when libarchive is found) |
 | `reputation` | provider parsing from canned answers, the service's states and wording, and the exact no-hash sentence |
 | `archive_preflight` | piece arithmetic, sparse head+tail assembly, and a real ZIP/RAR5 listing rebuilt from only its two ends |
@@ -202,6 +204,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **Preferences shows what the download folder allows.** The General tab prints the operating system's answer for read, write and execute on the path in the field, offers a button to switch to the protected folder from Security, and says before OK when saving another path would turn that protection off.
 - **A protected download folder, on request.** The Security window can create a new or empty folder, deny execution there and make it the default save path; Add Torrent still overrides it for one download. Files written there later inherit the rule, and a populated folder is refused rather than sealed.
 - **The file list answers before the download.** Every row of Add Torrent is drawn in its own risk colour (an executable at maximum risk) and carries the same content icons as a search row: compressed, encrypted lock, ISO, video and executable. It applies to a `.torrent` opened with Browse, dropped on the window, handed over by a search row or resolved from a magnet.
 - **Security owns its own window now.** The shield in the toolbar opens the provider keys; Preferences keeps four tabs. Add Torrent gains a real quarantine folder (no execute permission, deleted when the dialog closes), the optional file upload to VirusTotal behind its own confirmation, activation/cracking keywords and torrent-title analysis, and RAR password detection that also catches a data read that fails on encryption, not only the per-entry flag.

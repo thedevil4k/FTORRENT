@@ -1,0 +1,224 @@
+// The General tab of Preferences.
+//
+// Two promises are checked here: the path field shows what the operating
+// system allows for the folder in it (read, write, execute), and the protected
+// folder from the Security window is what a new torrent would use - with a
+// button to switch to it and a note before saving turns it off.
+#include "FolderAccess.h"
+#include "PreferencesDialog.h"
+#include "ProtectedDownload.h"
+#include "SettingsManager.h"
+#include "test_support.h"
+
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Group.H>
+#include <FL/Fl_Input.H>
+#include <FL/Fl_Widget.H>
+
+#include <cstring>
+#include <filesystem>
+#include <string>
+
+namespace {
+
+Fl_Widget* byLabel(Fl_Widget* widget, const char* label) {
+    if (widget->label() && std::strcmp(widget->label(), label) == 0) {
+        return widget;
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Widget* found = byLabel(group->child(i), label)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+Fl_Group* generalTab(Fl_Widget* widget) {
+    return dynamic_cast<Fl_Group*>(byLabel(widget, "General"));
+}
+
+Fl_Input* firstInput(Fl_Widget* widget) {
+    if (auto* input = dynamic_cast<Fl_Input*>(widget)) return input;
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Input* found = firstInput(group->child(i))) return found;
+        }
+    }
+    return nullptr;
+}
+
+Fl_Box* boxStartingWith(Fl_Widget* widget, const char* prefix) {
+    if (auto* box = dynamic_cast<Fl_Box*>(widget)) {
+        const char* label = box->label() ? box->label() : "";
+        if (std::strncmp(label, prefix, std::strlen(prefix)) == 0) return box;
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Box* found = boxStartingWith(group->child(i), prefix)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+std::string labelOf(Fl_Widget* widget) {
+    return widget && widget->label() ? widget->label() : "";
+}
+
+} // namespace
+
+int main() {
+    namespace fs = std::filesystem;
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    testsupport::useScratchConfig("preferences_dialog");
+
+    std::error_code ec;
+    const fs::path root =
+        fs::temp_directory_path() / "ftorrent-preferences-test";
+    fs::remove_all(root, ec);
+    const fs::path normal = root / "normal";
+    const fs::path protectedDir = root / "protected";
+    fs::create_directories(normal, ec);
+
+    std::string protectedPath;
+    std::string error;
+    testsupport::ok(
+        ProtectedDownload::create(protectedDir.string(), protectedPath, error),
+        "the test protected folder is created%s%s", error.empty() ? "" : ": ",
+        error.c_str());
+
+    auto& settings = SettingsManager::instance();
+    settings.load();
+    settings.setDefaultSavePath(normal.string());
+    settings.setProtectedDownloadFolder(protectedPath);
+    settings.setProtectedDownloadEnabled(true);
+    settings.save();
+
+    testsupport::section("the General tab reports and offers the path");
+    {
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* general = generalTab(&dialog);
+        Fl_Input* path = general ? firstInput(general) : nullptr;
+        testsupport::ok(general != nullptr, "the General tab exists");
+        testsupport::ok(path != nullptr, "the download path field exists");
+        if (path) {
+            testsupport::ok(
+                ProtectedDownload::samePath(path->value(), protectedPath),
+                "Preferences opens on the protected folder a torrent would "
+                "use");
+        }
+
+        Fl_Box* permissions =
+            general ? boxStartingWith(general, "Permissions:") : nullptr;
+        testsupport::ok(permissions != nullptr,
+                        "the folder permissions are shown");
+        if (permissions) {
+            const std::string text = labelOf(permissions);
+            testsupport::ok(text.find("read") != std::string::npos,
+                            "read access is reported");
+            testsupport::ok(text.find("write") != std::string::npos,
+                            "write access is reported");
+        }
+
+        if (general) {
+            // The tab grew a permissions line, a button and a note; none of
+            // them may be drawn on top of the existing rows.
+            bool overlap = false;
+            for (int i = 0; i < general->children() && !overlap; ++i) {
+                Fl_Widget* a = general->child(i);
+                if (!a->visible()) continue;
+                for (int j = i + 1; j < general->children(); ++j) {
+                    Fl_Widget* b = general->child(j);
+                    if (!b->visible()) continue;
+                    if (a->x() < b->x() + b->w() && b->x() < a->x() + a->w() &&
+                        a->y() < b->y() + b->h() && b->y() < a->y() + a->h()) {
+                        overlap = true;
+                        break;
+                    }
+                }
+            }
+            testsupport::ok(!overlap,
+                            "no two General-tab widgets share pixels");
+        }
+
+        Fl_Button* use = general ? dynamic_cast<Fl_Button*>(
+                                       byLabel(general, "Use protected folder"))
+                                 : nullptr;
+        testsupport::ok(use != nullptr,
+                        "the switch-to-protected button is there");
+
+        if (path) {
+            path->value((root / "missing").string().c_str());
+            path->do_callback();
+            Fl_Box* missing = boxStartingWith(general, "Permissions:");
+            testsupport::ok(
+                missing && labelOf(missing).find("does not exist") !=
+                               std::string::npos,
+                "a missing folder is reported as missing, not guessed");
+        }
+    }
+
+    testsupport::section("saving another path turns the protected folder off");
+    {
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* general = generalTab(&dialog);
+        Fl_Input* path = general ? firstInput(general) : nullptr;
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(path != nullptr && ok != nullptr,
+                        "the dialog has a path and an OK button");
+        if (path && ok) {
+            path->value(normal.string().c_str());
+            path->do_callback();
+            Fl_Box* note = boxStartingWith(general, "Security's protected");
+            testsupport::ok(
+                note != nullptr,
+                "the note warns before the protected folder is lost");
+            ok->do_callback();
+            testsupport::ok(!settings.getProtectedDownloadEnabled(),
+                            "OK turned the protected folder off");
+            testsupport::ok(settings.getDefaultSavePath() == normal.string(),
+                            "and stored the chosen path as the default");
+        }
+    }
+
+    testsupport::section("the button switches back to the protected folder");
+    {
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* general = generalTab(&dialog);
+        Fl_Input* path = general ? firstInput(general) : nullptr;
+        Fl_Button* use = general ? dynamic_cast<Fl_Button*>(
+                                       byLabel(general, "Use protected folder"))
+                                 : nullptr;
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(path != nullptr && use != nullptr && ok != nullptr,
+                        "the dialog has the path, the button and OK");
+        if (path && use && ok) {
+            testsupport::ok(
+                ProtectedDownload::samePath(path->value(), normal.string()),
+                "protection is off, so the ordinary path is shown");
+            use->do_callback();
+            testsupport::ok(
+                ProtectedDownload::samePath(path->value(), protectedPath),
+                "the button filled the field with the protected folder");
+            ok->do_callback();
+            testsupport::ok(settings.getProtectedDownloadEnabled(),
+                            "OK turned the protection back on");
+            testsupport::ok(settings.getDefaultSavePath() == normal.string(),
+                            "and left the ordinary fallback path alone");
+        }
+    }
+
+    settings.setProtectedDownloadEnabled(false);
+    settings.setProtectedDownloadFolder("");
+    settings.save();
+    fs::remove_all(root, ec);
+    testsupport::removeScratchConfig("preferences_dialog");
+    return testsupport::report("preferences_dialog");
+}

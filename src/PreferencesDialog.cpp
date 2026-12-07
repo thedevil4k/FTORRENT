@@ -1,4 +1,6 @@
 #include "PreferencesDialog.h"
+#include "FolderAccess.h"
+#include "ProtectedDownload.h"
 #include "SettingsManager.h"
 #include "Version.h"
 #include <FL/Fl.H>
@@ -8,6 +10,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <sstream>
+#include <string>
 
 PreferencesDialog::PreferencesDialog()
     : Fl_Window(600, 450, "Preferences")
@@ -44,6 +47,8 @@ void PreferencesDialog::createGeneralTab() {
     pathLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     m_downloadPath = new Fl_Input(20, 75, 450, 30);
+    m_downloadPath->when(FL_WHEN_CHANGED);
+    m_downloadPath->callback(onPathChanged, this);
     m_downloadPath->tooltip(
         "Used for torrents when the Security window's protected download "
         "folder is off. Add Torrent can still choose another folder for one "
@@ -52,17 +57,35 @@ void PreferencesDialog::createGeneralTab() {
     m_browsePath = new Fl_Button(480, 75, 100, 30, "Browse...");
     m_browsePath->callback(onBrowsePath, this);
 
+    // What the operating system says this folder allows, updated as the path
+    // is typed: the point is to see whether a download could be read back or
+    // run from there before trusting it.
+    m_pathPermissions = new Fl_Box(20, 110, 450, 20);
+    m_pathPermissions->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_pathPermissions->labelsize(11);
+
+    m_useProtectedPath =
+        new Fl_Button(20, 136, 180, 26, "Use protected folder");
+    m_useProtectedPath->callback(onUseProtectedPath, this);
+    m_useProtectedPath->tooltip(
+        "Fills the download path with the protected folder from the Security "
+        "window. Files there cannot run until they are copied elsewhere.");
+
+    m_pathProtection = new Fl_Box(210, 132, 370, 46);
+    m_pathProtection->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    m_pathProtection->labelsize(11);
+
     // Start with system
-    m_startWithSystem = new Fl_Check_Button(20, 120, 250, 25,
+    m_startWithSystem = new Fl_Check_Button(20, 190, 250, 25,
                                             "Start FTorrent on system startup");
 
     // Minimize to tray
     m_minimizeToTray =
-        new Fl_Check_Button(20, 150, 250, 25, "Minimize to system tray");
+        new Fl_Check_Button(20, 220, 250, 25, "Minimize to system tray");
 
     // Show public IP in the status bar (privacy)
     m_showPublicIp =
-        new Fl_Check_Button(20, 180, 300, 25, "Show public IP in status bar");
+        new Fl_Check_Button(20, 250, 300, 25, "Show public IP in status bar");
     m_showPublicIp->tooltip(
         "When off, the public IP is not displayed and is not looked up "
         "online.\n"
@@ -208,11 +231,20 @@ void PreferencesDialog::loadSettings() {
     auto& settings = SettingsManager::instance();
     settings.load();
 
-    // General
-    m_downloadPath->value(settings.getDefaultSavePath().c_str());
+    // General. The field shows the path a new torrent would actually use: the
+    // protected folder from Security while it is on, the ordinary download
+    // path otherwise. Saving the protected path does not overwrite the
+    // ordinary one; see saveSettings().
+    const std::string protectedFolder = settings.getProtectedDownloadFolder();
+    const bool protectedOn =
+        settings.getProtectedDownloadEnabled() && !protectedFolder.empty();
+    m_downloadPath->value(
+        (protectedOn ? protectedFolder : settings.getDefaultSavePath())
+            .c_str());
     m_startWithSystem->value(settings.getStartWithSystem() ? 1 : 0);
     m_minimizeToTray->value(settings.getMinimizeToTray() ? 1 : 0);
     m_showPublicIp->value(settings.getShowPublicIp() ? 1 : 0);
+    updatePathStatus();
 
     // Connection
     std::ostringstream port, maxDown, maxUp, maxConn;
@@ -236,11 +268,90 @@ void PreferencesDialog::loadSettings() {
     m_userAgent->value(settings.getUserAgent().c_str());
 }
 
+void PreferencesDialog::updatePathStatus() {
+    if (!m_downloadPath || !m_pathPermissions) return;
+
+    const std::string path =
+        m_downloadPath->value() ? m_downloadPath->value() : "";
+    const FolderAccess::Permissions permissions = FolderAccess::inspect(path);
+
+    std::string line;
+    if (path.empty()) {
+        line = "Permissions: no folder selected.";
+    } else if (!permissions.exists) {
+        line = "Permissions: the folder does not exist.";
+    } else {
+        std::string allowed;
+        const auto add = [&allowed](const char* name) {
+            if (!allowed.empty()) allowed += ", ";
+            allowed += name;
+        };
+        if (permissions.readable) add("read");
+        if (permissions.writable) add("write");
+        if (permissions.executable) add("execute");
+        if (allowed.empty()) allowed = "none";
+        line = "Permissions: " + allowed;
+        line += permissions.isDirectory ? " (folder)" : " (file)";
+        if (!permissions.executable) line += " - execute denied";
+    }
+    m_pathPermissions->copy_label(line.c_str());
+    m_pathPermissions->labelcolor(permissions.exists || path.empty()
+                                      ? FL_FOREGROUND_COLOR
+                                      : fl_rgb_color(200, 100, 0));
+    m_pathPermissions->redraw();
+
+    if (!m_pathProtection) return;
+    auto& settings = SettingsManager::instance();
+    const std::string folder = settings.getProtectedDownloadFolder();
+    const bool enabled = settings.getProtectedDownloadEnabled();
+    const bool isProtected =
+        !folder.empty() && ProtectedDownload::samePath(path, folder);
+
+    std::string note;
+    Fl_Color color = fl_rgb_color(110, 110, 110);
+    if (isProtected && enabled) {
+        note = "Protected folder from Security in use: files here cannot "
+               "run until they are copied elsewhere.";
+        color = fl_rgb_color(0, 130, 0);
+    } else if (isProtected) {
+        note = "This is the protected folder. OK turns Security's protection "
+               "on for new torrents.";
+        color = fl_rgb_color(0, 130, 0);
+    } else if (enabled) {
+        note = "Security's protected folder is on. Saving this path turns it "
+               "off for new torrents.";
+        color = fl_rgb_color(150, 110, 0);
+    } else if (folder.empty()) {
+        note = "No protected folder yet. Create one in the Security window "
+               "for a first barrier.";
+    } else {
+        note = "No protected folder in use. The button switches to the one "
+               "from Security.";
+    }
+    m_pathProtection->copy_label(note.c_str());
+    m_pathProtection->labelcolor(color);
+    m_pathProtection->redraw();
+}
+
 void PreferencesDialog::saveSettings() {
     auto& settings = SettingsManager::instance();
 
-    // General
-    settings.setDefaultSavePath(m_downloadPath->value());
+    // General. The field is the path in effect. Choosing the protected folder
+    // turns the Security rule on and leaves the ordinary fallback untouched;
+    // choosing anything else becomes the ordinary path and turns the rule
+    // off, which the note beside the field says before OK is pressed.
+    const std::string path =
+        m_downloadPath->value() ? m_downloadPath->value() : "";
+    const std::string protectedFolder = settings.getProtectedDownloadFolder();
+    if (!protectedFolder.empty() &&
+        ProtectedDownload::samePath(path, protectedFolder)) {
+        settings.setProtectedDownloadEnabled(true);
+    } else {
+        settings.setDefaultSavePath(path);
+        if (settings.getProtectedDownloadEnabled()) {
+            settings.setProtectedDownloadEnabled(false);
+        }
+    }
     settings.setStartWithSystem(m_startWithSystem->value() != 0);
     settings.setMinimizeToTray(m_minimizeToTray->value() != 0);
     settings.setShowPublicIp(m_showPublicIp->value() != 0);
@@ -261,6 +372,7 @@ void PreferencesDialog::saveSettings() {
     settings.setUserAgent(m_userAgent->value());
 
     settings.save();
+    updatePathStatus();
 }
 
 void PreferencesDialog::applySettings() {
@@ -326,7 +438,45 @@ void PreferencesDialog::onBrowsePath(Fl_Widget*, void* data) {
         "Select Default Download Directory", dlg->m_downloadPath->value());
     if (dir) {
         dlg->m_downloadPath->value(dir);
+        dlg->updatePathStatus();
     }
+}
+
+void PreferencesDialog::onPathChanged(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<PreferencesDialog*>(data);
+    if (dlg) dlg->updatePathStatus();
+}
+
+void PreferencesDialog::onUseProtectedPath(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<PreferencesDialog*>(data);
+    if (!dlg) return;
+
+    auto& settings = SettingsManager::instance();
+    const std::string folder = settings.getProtectedDownloadFolder();
+    if (folder.empty()) {
+        fl_alert("Create a protected download folder in the Security window "
+                 "first.");
+        return;
+    }
+
+    std::string path;
+    std::string error;
+    bool ok = false;
+    if (ProtectedDownload::exists(folder)) {
+        // Re-apply the rule on the way in: a folder that was unprotected by
+        // hand should not be offered as protected.
+        ok = ProtectedDownload::reseal(folder, error);
+        path = folder;
+    } else {
+        ok = ProtectedDownload::create(folder, path, error);
+    }
+    if (!ok) {
+        fl_alert("The protected folder could not be used:\n%s", error.c_str());
+        return;
+    }
+
+    dlg->m_downloadPath->value(path.c_str());
+    dlg->updatePathStatus();
 }
 
 void PreferencesDialog::onRandomPort(Fl_Widget*, void* data) {

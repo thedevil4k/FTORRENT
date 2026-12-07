@@ -369,6 +369,17 @@ consumer; the Save to field stays editable, so a per-download path still wins.
 Unlike quarantine, the folder is not deleted: its files stay there until the
 user moves or deletes them.
 
+`FolderAccess` (`src/FolderAccess.{h,cpp}`) answers one question for the
+Preferences window: what can this user do with this path? On Windows it opens
+the path with the access the operation needs (`FILE_LIST_DIRECTORY`,
+`FILE_ADD_FILE`, `GENERIC_EXECUTE`, with `FILE_FLAG_BACKUP_SEMANTICS` for a
+directory); on POSIX it asks `access(2)`. It never creates or changes anything,
+so the permissions the General tab prints are the operating system's answer
+rather than an inference from mode bits. The same tab shows the protected
+folder as the path in effect when it is on, and its button reseals and selects
+it; pressing OK with another path turns the protection off, which the note
+beside the field says first.
+
 ### How a row's file list is obtained
 
 `TorrentFileList::resolve()` tries the engine's `.torrent` link first: one HTTPS

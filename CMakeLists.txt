@@ -94,6 +94,7 @@ set(SOURCES
     src/TorrentManager.cpp
     src/SettingsManager.cpp
     src/AssetLoader.cpp
+    src/FolderAccess.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -163,6 +164,7 @@ set(HEADERS
     src/TorrentItem.h
     src/TorrentManager.h
     src/SettingsManager.h
+    src/FolderAccess.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h
