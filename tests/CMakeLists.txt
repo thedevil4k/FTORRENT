@@ -33,6 +33,9 @@
 #                   folder, a sealed file that stays readable, a missing path
 #   peer_latency    how peer round-trip samples become one number: unusable
 #                   samples ignored, the median chosen, no sample reported as -1
+#   settings_manager
+#                   one configuration directory, an atomic save that leaves no
+#                   truncated file, and 0700/0600 permissions on POSIX
 #   preferences_dialog
 #                   the General tab: permissions of the path in the field, the
 #                   protected folder shown by default, and the button/OK rules
@@ -101,6 +104,7 @@ ftorrent_add_test(quarantine quarantine.cpp)
 ftorrent_add_test(protected_download protected_download.cpp)
 ftorrent_add_test(folder_access folder_access.cpp)
 ftorrent_add_test(peer_latency peer_latency.cpp)
+ftorrent_add_test(settings_manager settings_manager.cpp)
 ftorrent_add_test(preferences_dialog preferences_dialog.cpp)
 ftorrent_add_test(flows flows.cpp)
 ftorrent_add_test(icons icons.cpp icons_geometry.cpp)
@@ -167,6 +171,7 @@ add_test(NAME quarantine COMMAND quarantine)
 add_test(NAME protected_download COMMAND protected_download)
 add_test(NAME folder_access COMMAND folder_access)
 add_test(NAME peer_latency COMMAND peer_latency)
+add_test(NAME settings_manager COMMAND settings_manager)
 add_test(NAME preferences_dialog COMMAND preferences_dialog)
 add_test(NAME icons_full COMMAND icons full)
 add_test(NAME flows COMMAND flows)
@@ -217,8 +222,8 @@ endif()
 
 set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
-    protected_download folder_access peer_latency preferences_dialog
-    icons_full flows file_hash
+    protected_download folder_access peer_latency settings_manager
+    preferences_dialog icons_full flows file_hash
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
     search_parse filelist filelist_network format)
@@ -250,7 +255,8 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     security_badge search_results preferences_dialog
     PROPERTIES LABELS "ui")
 set_tests_properties(file_hash security_analyzer security_keys quarantine
-    protected_download folder_access peer_latency PROPERTIES LABELS "unit")
+    protected_download folder_access peer_latency settings_manager
+    PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")

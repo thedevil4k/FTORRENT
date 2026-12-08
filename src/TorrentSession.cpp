@@ -11,6 +11,7 @@
 #include <libtorrent/bencode.hpp>
 #include "SettingsManager.h"
 #include "PathUtils.h"
+#include "SystemUtils.h"
 #include "PeerLatency.h"
 #include "SecurityEvents.h"
 #include "TorrentItem.h"
@@ -609,21 +610,19 @@ void TorrentSession::writeResumeData(const lt::save_resume_data_alert* rd) {
         std::vector<char> bencoded = lt::write_resume_data_buf(rd->params);
         os.write(bencoded.data(), bencoded.size());
         os.close();
+#ifndef _WIN32
+        // Resume data is the user's torrent state, not public information.
+        std::error_code ec;
+        fs::permissions(fileName,
+                        fs::perms::owner_read | fs::perms::owner_write,
+                        fs::perm_options::replace, ec);
+#endif
     }
 }
 
 std::string TorrentSession::getResumeDataPath() const {
-#ifdef _WIN32
-    char* appData = getenv("APPDATA");
-    if (appData) {
-        return std::string(appData) + "\\FTORRENT\\torrents";
-    }
-    return "torrents";
-#else
-    const char* home = getenv("HOME");
-    if (home) {
-        return std::string(home) + "/.config/ftorrent/torrents";
-    }
-    return "torrents";
-#endif
+    // The same directory SettingsManager and the key store use. Reading
+    // APPDATA/HOME directly ignored XDG_CONFIG_HOME and the test override, so
+    // a test could load and overwrite the real user's resume data.
+    return (fs::path(SystemUtils::getConfigDir()) / "torrents").string();
 }

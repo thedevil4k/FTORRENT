@@ -2,6 +2,8 @@
 #include <sstream>
 #include <iomanip>
 #include <cstdlib>
+#include <filesystem>
+#include <system_error>
 #include <thread>
 
 #ifdef _WIN32
@@ -86,36 +88,56 @@ std::string SystemUtils::getConfigDir() {
     // does not follow a runtime change to APPDATA, which is how a test once
     // wrote into -- and then removed -- a developer's real key.
     const char* overrideDir = getenv("FTORRENT_CONFIG_DIR");
-    if (overrideDir && *overrideDir) return overrideDir;
-
     std::string path;
+    if (overrideDir && *overrideDir) {
+        path = overrideDir;
+    } else {
 #ifdef _WIN32
-    char buffer[MAX_PATH];
-    if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_APPDATA, NULL, 0, buffer))) {
-        path = std::string(buffer) + "\\FTorrent";
-        CreateDirectoryA(path.c_str(), NULL);
-    } else {
-        path = ".";
-    }
-#elif __APPLE__
-    const char* home = getenv("HOME");
-    if (home) {
-        path = std::string(home) + "/Library/Application Support/FTorrent";
-    } else {
-        path = ".";
-    }
-#else
-    // Linux XDG_CONFIG_HOME
-    const char* configHome = getenv("XDG_CONFIG_HOME");
-    if (configHome) {
-        path = std::string(configHome) + "/ftorrent";
-    } else {
-        const char* home = getenv("HOME");
-        if (home) {
-            path = std::string(home) + "/.config/ftorrent";
+        char buffer[MAX_PATH];
+        if (SUCCEEDED(SHGetFolderPathA(NULL, CSIDL_APPDATA, NULL, 0, buffer))) {
+            path = std::string(buffer) + "\\FTorrent";
         } else {
             path = ".";
         }
+#elif __APPLE__
+        const char* home = getenv("HOME");
+        if (home) {
+            path = std::string(home) + "/Library/Application Support/FTorrent";
+        } else {
+            path = ".";
+        }
+#else
+        // Linux XDG_CONFIG_HOME
+        const char* configHome = getenv("XDG_CONFIG_HOME");
+        if (configHome) {
+            path = std::string(configHome) + "/ftorrent";
+        } else {
+            const char* home = getenv("HOME");
+            if (home) {
+                path = std::string(home) + "/.config/ftorrent";
+            } else {
+                path = ".";
+            }
+        }
+#endif
+    }
+
+    // One owner creates the directory every caller shares: settings, resume
+    // data and the Security key store all live below it. Without this a fresh
+    // Linux install had nothing to write settings.ini into and saved nothing.
+    std::error_code ec;
+    std::filesystem::create_directories(path, ec);
+#ifndef _WIN32
+    // It holds settings and torrent state; keep it to this user. The "." case
+    // is the no-home fallback, where changing the current directory's mode
+    // would touch something that is not ours.
+    if (path != ".") {
+        std::filesystem::permissions(path,
+                                     std::filesystem::perms::owner_all |
+                                         std::filesystem::perms::group_none |
+                                         std::filesystem::perms::others_none,
+                                     std::filesystem::perm_options::replace,
+                                     ec);
     }
 #endif
     return path;

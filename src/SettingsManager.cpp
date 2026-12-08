@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <cctype>
 #include <algorithm>
+#include <filesystem>
+#include <system_error>
 
 // User agent reported to trackers. The version comes from the build, so it is
 // bumped by project(FTorrent VERSION ...) and nowhere else.
@@ -73,18 +75,48 @@ void SettingsManager::migrateUserAgent() {
 }
 
 bool SettingsManager::save() {
-    std::ofstream file(m_settingsPath);
-    if (!file.is_open()) {
+    namespace fs = std::filesystem;
+    const fs::path target(m_settingsPath);
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+
+    // Written beside the real file and renamed over it: a crash halfway
+    // through a write would otherwise leave a truncated settings.ini, which
+    // reads as "every setting is missing" on the next start.
+    const fs::path temporary = target.string() + ".tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        if (!file.is_open()) {
+            return false;
+        }
+
+        file << "# FTorrent Settings\n\n";
+        for (const auto& pair : m_settings) {
+            file << pair.first << "=" << pair.second << "\n";
+        }
+        file.flush();
+        if (!file) {
+            file.close();
+            fs::remove(temporary, ec);
+            return false;
+        }
+    }
+
+#ifndef _WIN32
+    // Nothing secret is stored here, but the file names the user's folders
+    // and preferences; the config directory is already 0700, and this keeps
+    // the file itself from being wider if it is ever moved.
+    fs::permissions(temporary, fs::perms::owner_read | fs::perms::owner_write,
+                    fs::perm_options::replace, ec);
+#endif
+
+    // rename() replaces an existing file on POSIX; the C++ filesystem
+    // implementation used here maps it to MoveFileEx with replace on Windows.
+    fs::rename(temporary, target, ec);
+    if (ec) {
+        fs::remove(temporary, ec);
         return false;
     }
-
-    file << "# FTorrent Settings\n\n";
-
-    for (const auto& pair : m_settings) {
-        file << pair.first << "=" << pair.second << "\n";
-    }
-
-    file.close();
     return true;
 }
 

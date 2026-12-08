@@ -1,6 +1,6 @@
 #include "TorrentFileList.h"
 #include "HttpClient.h"
-#include "PathUtils.h"
+#include "SystemUtils.h"
 #include "SecurityHashes.h"
 #include "Version.h"
 
@@ -73,9 +73,10 @@ std::string describeSwarmFailure(int trackerReplies, int trackerPeers,
 // metadata arrives.
 std::string scratchPath() {
     std::error_code ec;
-    std::string dir = PathUtils::getHomePath() + "/.ftorrent_filelist";
+    const std::filesystem::path dir =
+        std::filesystem::path(SystemUtils::getConfigDir()) / "filelist";
     std::filesystem::create_directories(dir, ec);
-    return dir;
+    return dir.string();
 }
 
 // Fills 'out' from an already-parsed torrent_info.
