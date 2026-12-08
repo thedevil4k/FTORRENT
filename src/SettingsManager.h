@@ -65,6 +65,9 @@ public:
     bool getUPnPEnabled() const;
     void setUPnPEnabled(bool enabled);
 
+    bool getNATPMPEnabled() const;
+    void setNATPMPEnabled(bool enabled);
+
     // UI settings
     int getWindowWidth() const;
     void setWindowWidth(int width);

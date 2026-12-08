@@ -215,8 +215,43 @@ int main() {
         }
     }
 
+    testsupport::section("the protocol switches reach the settings");
+    {
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        auto* pex = dynamic_cast<Fl_Check_Button*>(
+            byLabel(&dialog, "Enable PEX (Peer Exchange)"));
+        auto* natpmp =
+            dynamic_cast<Fl_Check_Button*>(byLabel(&dialog, "Enable NAT-PMP"));
+        auto* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(pex != nullptr && natpmp != nullptr && ok != nullptr,
+                        "PEX, NAT-PMP and OK are in the window");
+        if (pex && natpmp && ok) {
+            testsupport::ok(pex->value() == 1 && natpmp->value() == 1,
+                            "both start on, as a fresh install had them");
+            pex->value(0);
+            natpmp->value(0);
+            ok->do_callback();
+            testsupport::ok(!settings.getPEXEnabled(),
+                            "OK stored the PEX switch");
+            testsupport::ok(!settings.getNATPMPEnabled(),
+                            "OK stored the NAT-PMP switch");
+        }
+
+        // A switch that promises something the app does not do is worse than
+        // no switch at all; these two were removed until they are real.
+        testsupport::ok(byLabel(&dialog, "Anonymous mode (disable tracking)") ==
+                            nullptr,
+                        "the unimplemented anonymous mode is gone");
+        testsupport::ok(
+            byLabel(&dialog, "Apply rate limits to local network") == nullptr,
+            "the unimplemented local-network switch is gone");
+    }
+
     settings.setProtectedDownloadEnabled(false);
     settings.setProtectedDownloadFolder("");
+    settings.setPEXEnabled(true);
+    settings.setNATPMPEnabled(true);
     settings.save();
     fs::remove_all(root, ec);
     testsupport::removeScratchConfig("preferences_dialog");

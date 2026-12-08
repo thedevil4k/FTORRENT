@@ -31,6 +31,16 @@ std::string torrentNameOf(const lt::torrent_handle& handle) {
     return "torrent";
 }
 
+// PEX is a per-torrent flag in libtorrent 2.x, not a session setting, and it is
+// on unless the flag says otherwise. The Preference is applied to everything
+// added after it is read; a running torrent keeps its flag until restart, which
+// is what the Preferences window already says.
+void applyPeerExchange(lt::add_torrent_params& params) {
+    if (!SettingsManager::instance().getPEXEnabled()) {
+        params.flags |= lt::torrent_flags::disable_pex;
+    }
+}
+
 } // namespace
 
 TorrentSession::TorrentSession()
@@ -67,7 +77,8 @@ bool TorrentSession::initialize() {
                                  sm.getLSDEnabled());
         params.settings.set_bool(lt::settings_pack::enable_upnp,
                                  sm.getUPnPEnabled());
-        params.settings.set_bool(lt::settings_pack::enable_natpmp, true);
+        params.settings.set_bool(lt::settings_pack::enable_natpmp,
+                                 sm.getNATPMPEnabled());
 
         // Default trackers for bootstrapping if needed
         params.settings.set_str(
@@ -168,6 +179,7 @@ bool TorrentSession::addTorrentFile(const std::string& torrentFile,
         // Add flags for better handling
         params.flags |= lt::torrent_flags::auto_managed |
                         lt::torrent_flags::duplicate_is_error;
+        applyPeerExchange(params);
 
         m_session->async_add_torrent(params);
 
@@ -215,6 +227,7 @@ bool TorrentSession::addMagnetLink(const std::string& magnetLink,
 
         params.flags |= lt::torrent_flags::auto_managed |
                         lt::torrent_flags::duplicate_is_error;
+        applyPeerExchange(params);
 
         m_session->async_add_torrent(params);
 
@@ -566,6 +579,7 @@ void TorrentSession::loadResidentTorrents() {
                 }
 
                 params.flags |= lt::torrent_flags::auto_managed;
+                applyPeerExchange(params);
                 m_session->async_add_torrent(params);
                 loaded++;
             } catch (...) {

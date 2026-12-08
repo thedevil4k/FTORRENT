@@ -55,7 +55,6 @@ private:
     Fl_Int_Input* m_maxDownloadRate;
     Fl_Int_Input* m_maxUploadRate;
     Fl_Int_Input* m_maxConnections;
-    Fl_Check_Button* m_limitLocalNetwork;
 
     // BitTorrent tab widgets
     Fl_Group* m_bittorrentTab;
@@ -68,7 +67,6 @@ private:
     // Advanced tab widgets
     Fl_Group* m_advancedTab;
     Fl_Input* m_userAgent;
-    Fl_Check_Button* m_anonymousMode;
 
     // Buttons
     Fl_Button* m_okButton;

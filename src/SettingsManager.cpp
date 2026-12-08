@@ -107,6 +107,7 @@ void SettingsManager::setDefaults() {
     setPEXEnabled(true);
     setLSDEnabled(true);
     setUPnPEnabled(true);
+    setNATPMPEnabled(true);
 
     // UI
     setWindowWidth(1024);
@@ -303,6 +304,16 @@ bool SettingsManager::getUPnPEnabled() const {
 
 void SettingsManager::setUPnPEnabled(bool enabled) {
     setBool("UPnPEnabled", enabled);
+}
+
+bool SettingsManager::getNATPMPEnabled() const {
+    // Matches setDefaults(): a settings file that predates the key behaves
+    // like a fresh install, which had NAT-PMP on.
+    return getBool("NATPMPEnabled", true);
+}
+
+void SettingsManager::setNATPMPEnabled(bool enabled) {
+    setBool("NATPMPEnabled", enabled);
 }
 
 int SettingsManager::getWindowWidth() const {

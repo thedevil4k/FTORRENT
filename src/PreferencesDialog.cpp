@@ -146,10 +146,6 @@ void PreferencesDialog::createConnectionTab() {
     m_maxConnections = new Fl_Int_Input(180, 160, 100, 25);
     m_maxConnections->value("200");
 
-    // Limit local network
-    m_limitLocalNetwork = new Fl_Check_Button(
-        20, 200, 300, 25, "Apply rate limits to local network");
-
     m_connectionTab->end();
 }
 
@@ -206,10 +202,6 @@ void PreferencesDialog::createAdvancedTab() {
 
     m_userAgent = new Fl_Input(20, 75, 400, 30);
     m_userAgent->value(Version::defaultTrackerUserAgent().c_str());
-
-    // Anonymous mode
-    m_anonymousMode = new Fl_Check_Button(20, 120, 300, 25,
-                                          "Anonymous mode (disable tracking)");
 
     Fl_Box* warning = new Fl_Box(
         20, 160, 550, 60,
@@ -273,6 +265,7 @@ void PreferencesDialog::loadSettings() {
     m_enablePEX->value(settings.getPEXEnabled() ? 1 : 0);
     m_enableLSD->value(settings.getLSDEnabled() ? 1 : 0);
     m_enableUPnP->value(settings.getUPnPEnabled() ? 1 : 0);
+    m_enableNATPMP->value(settings.getNATPMPEnabled() ? 1 : 0);
 
     // Advanced
     m_userAgent->value(settings.getUserAgent().c_str());
@@ -378,6 +371,7 @@ void PreferencesDialog::saveSettings() {
     settings.setPEXEnabled(m_enablePEX->value() != 0);
     settings.setLSDEnabled(m_enableLSD->value() != 0);
     settings.setUPnPEnabled(m_enableUPnP->value() != 0);
+    settings.setNATPMPEnabled(m_enableNATPMP->value() != 0);
 
     // Advanced
     settings.setUserAgent(m_userAgent->value());
