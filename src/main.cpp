@@ -1,10 +1,13 @@
 #include <FL/Fl.H>
+#include <FL/fl_ask.H>
 #include "MainWindow.h"
 #include "TorrentManager.h"
 #include "SettingsManager.h"
+#include "SingleInstance.h"
 #include "Resources.h"
 #include <memory>
 #include <iostream>
+#include <string>
 
 int main(int, char**) {
     // Makes the FLTK toolkit usable from the worker threads below.
@@ -22,6 +25,14 @@ int main(int, char**) {
     // No Fl::mutex() is needed anywhere else: the callbacks registered with
     // Fl::awake() are already run on this thread by Fl::wait().
     Fl::lock();
+
+    // One instance per configuration directory: a second one would share
+    // settings and resume data with the first and overwrite its state.
+    std::string instanceError;
+    if (!SingleInstance::acquire(instanceError)) {
+        fl_alert("%s", instanceError.c_str());
+        return 0;
+    }
 
     // Initialize resources (icons, etc.)
     Resources::initialize();

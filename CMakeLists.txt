@@ -96,6 +96,7 @@ set(SOURCES
     src/AssetLoader.cpp
     src/FolderAccess.cpp
     src/PeerLatency.cpp
+    src/SingleInstance.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -167,6 +168,7 @@ set(HEADERS
     src/SettingsManager.h
     src/FolderAccess.h
     src/PeerLatency.h
+    src/SingleInstance.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h
