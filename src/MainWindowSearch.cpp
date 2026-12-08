@@ -37,7 +37,8 @@ void MainWindow::createSearchView() {
     m_choiceSearchEngine = new Fl_Choice(10, barY, 150, barH);
     m_choiceSearchEngine->box(FL_FLAT_BOX);
     m_choiceSearchEngine->tooltip("Search engine (green = reachable, red = "
-                                  "unreachable, gray = not checked yet)");
+                                  "unreachable, amber = checking, gray = not "
+                                  "checked yet)");
     m_choiceSearchEngine->callback(
         [](Fl_Widget*, void* data) {
             MainWindow* win = (MainWindow*)data;
@@ -272,12 +273,15 @@ MainWindow::engineStatusOf(const std::string& name) const {
 }
 
 Fl_Color MainWindow::engineColor(EngineStatus status) {
-    // Gray reads on both themes; green/red carry the verdict.
+    // Gray reads on both themes; green/red carry the verdict and amber says
+    // the answer is still on its way.
     switch (status) {
         case EngineStatus::Up:
             return fl_rgb_color(70, 190, 80);
         case EngineStatus::Down:
             return fl_rgb_color(220, 70, 70);
+        case EngineStatus::Checking:
+            return fl_rgb_color(225, 155, 30);
         default:
             return fl_rgb_color(150, 150, 150);
     }
@@ -298,9 +302,14 @@ std::string MainWindow::engineLabel(const std::string& name) {
 void MainWindow::startEngineStatusCheck() {
     if (m_engineStatusChecked) return; // once per session; also post-shutdown
     m_engineStatusChecked = true;
+    m_engineChecksPending = 0;
+    m_engineCheckFrame = 0;
     for (const auto& d : SearchManager::instance().engines()) {
         if (!d.enabled) continue;
         SearchEngine::Definition def = d; // the worker must not read the UI
+        // Amber from the first moment: the row is being asked, not ignored.
+        setEngineStatus(def.name, EngineStatus::Checking);
+        ++m_engineChecksPending;
         m_engineProbes.emplace_back([this, def] {
             if (!isAlive() || m_probesStop.load()) return;
             SearchEngine engine(def);
@@ -315,6 +324,38 @@ void MainWindow::startEngineStatusCheck() {
             Fl::awake(handleEngineStatus, delivery);
         });
     }
+    if (m_engineChecksPending > 0) {
+        m_engineCheckOwnsStatus = true;
+        updateEngineCheckStatus();
+    }
+}
+
+// The spinner frames are U+25D0..U+25D3, in the same geometric-shapes block as
+// the bullet the rows use, so a font that draws one draws the others.
+void MainWindow::updateEngineCheckStatus() {
+    if (!m_engineCheckOwnsStatus) return;
+    static const char* frames[] = {"\xE2\x97\x90", "\xE2\x97\x93",
+                                   "\xE2\x97\x91", "\xE2\x97\x92"};
+    setSearchStatus(std::string("Checking search engines ") +
+                    frames[m_engineCheckFrame % 4] + " ...");
+    if (m_searchStatus) {
+        m_searchStatus->labelcolor(fl_rgb_color(225, 155, 30));
+    }
+}
+
+void MainWindow::animateEngineCheck() {
+    if (m_engineChecksPending <= 0 || !m_engineCheckOwnsStatus) return;
+    ++m_engineCheckFrame;
+    updateEngineCheckStatus();
+}
+
+void MainWindow::stopEngineCheckAnimation() {
+    if (!m_engineCheckOwnsStatus) return;
+    m_engineCheckOwnsStatus = false;
+    setSearchStatus("Type something and press Enter");
+    if (m_searchStatus) {
+        m_searchStatus->labelcolor(fl_rgb_color(120, 120, 120));
+    }
 }
 
 void MainWindow::shutdownEngineProbes() {
@@ -327,6 +368,8 @@ void MainWindow::shutdownEngineProbes() {
         if (t.joinable()) t.join();
     }
     m_engineProbes.clear();
+    m_engineChecksPending = 0;
+    m_engineCheckOwnsStatus = false;
 }
 
 void MainWindow::handleEngineStatus(void* data) {
@@ -337,9 +380,17 @@ void MainWindow::handleEngineStatus(void* data) {
 }
 
 void MainWindow::applyEngineStatus(const std::string& name, bool up) {
-    m_engineStatus[name] = up ? EngineStatus::Up : EngineStatus::Down;
+    setEngineStatus(name, up ? EngineStatus::Up : EngineStatus::Down);
+    if (m_engineChecksPending > 0) {
+        --m_engineChecksPending;
+        if (m_engineChecksPending == 0) stopEngineCheckAnimation();
+    }
+}
+
+void MainWindow::setEngineStatus(const std::string& name, EngineStatus status) {
+    m_engineStatus[name] = status;
     if (!m_choiceSearchEngine) return;
-    int index = engineMenuIndex(name);
+    const int index = engineMenuIndex(name);
     if (index < 0) return;
     // Recolor in place: the text ("● Name", set at build time) is untouched,
     // so a status arrival can never blank a row.
@@ -405,6 +456,13 @@ void MainWindow::loadSearchEngines() {
 // thread through Fl::awake, since widgets may only be touched from there.
 
 void MainWindow::startSearch() {
+    // A search owns the status line from here on; the engine-check spinner
+    // must not overwrite it when a late probe answers, and its amber color
+    // belongs to the checking line only.
+    m_engineCheckOwnsStatus = false;
+    if (m_searchStatus) {
+        m_searchStatus->labelcolor(fl_rgb_color(120, 120, 120));
+    }
     if (m_searching) {
         // A new search replaces the previous one instead of piling up: the old
         // thread sees the flag and stops at its next checkpoint, and the new

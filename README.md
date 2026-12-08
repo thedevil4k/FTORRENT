@@ -209,6 +209,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **Checking engines is visible.** Opening search turns each engine dot amber while its probe is out and shows an animated "Checking search engines" line, instead of gray dots that could mean slow or broken.
 - **Quieter, more honest defaults.** Latency now comes from the peers already connected, only when you ask for it; a new torrent no longer receives extra trackers from `trackersadd.txt`; the PEX and NAT-PMP switches reach libtorrent; all state lives in one private configuration directory saved atomically; a second instance is refused; and resume data is written before the session closes.
 - **Preferences shows what the download folder allows.** The General tab prints the operating system's answer for read, write and execute on the path in the field, offers a button to switch to the protected folder from Security, and says before OK when saving another path would turn that protection off.
 - **A protected download folder, on request.** The Security window can create a new or empty folder, deny execution there and make it the default save path; Add Torrent still overrides it for one download. Files written there later inherit the rule, and a populated folder is refused rather than sealed.

@@ -134,9 +134,10 @@ private:
     TorrentListWidget* m_torrentList;
 
     // Reachability of each search engine, shown as a dot in the engine
-    // dropdown: green = answered, red = unreachable, gray = not checked yet.
-    // Green means the host answered, not that its results are good.
-    enum class EngineStatus { Unknown, Up, Down };
+    // dropdown: green = answered, red = unreachable, amber = being checked,
+    // gray = not checked yet. Green means the host answered, not that its
+    // results are good.
+    enum class EngineStatus { Unknown, Checking, Up, Down };
     // Search view (shown in place of the torrent list)
     Fl_Group* m_searchView;
     Fl_Input* m_searchInput;
@@ -250,6 +251,15 @@ private:
     // Tells in-flight probes to abort at once, so the join never waits out a
     // full timeout (matters for the test suite, where s_alive never falls).
     std::atomic<bool> m_probesStop;
+    // Probes still to answer. UI-thread only: startEngineStatusCheck() counts
+    // them, applyEngineStatus() retires them. While one is left the status
+    // line shows an animated "Checking search engines" instead of leaving the
+    // user to guess whether the gray dots mean "slow" or "broken".
+    int m_engineChecksPending = 0;
+    int m_engineCheckFrame = 0;
+    // True while the checking line owns the status box. A search takes it
+    // over and clears this, so a late probe answer cannot overwrite the search.
+    bool m_engineCheckOwnsStatus = false;
     // Display strings of the engine menu ("● Name"), in menu order. Owns the
     // text the rows show, so updates never dangle whatever copy semantics a
     // given FLTK release uses for add()/label(). Rebuilt with the menu.
@@ -300,6 +310,13 @@ private:
     // row, or -1 when it is not listed.
     void startEngineStatusCheck();
     void applyEngineStatus(const std::string& name, bool up);
+    // Recolors one row, keeping the label text owned by m_engineLabels.
+    void setEngineStatus(const std::string& name, EngineStatus status);
+    // The "Checking search engines" line: written when a probe starts,
+    // advanced by the UI timer, and removed when the last one answers.
+    void updateEngineCheckStatus();
+    void animateEngineCheck();
+    void stopEngineCheckAnimation();
     int engineMenuIndex(const std::string& name) const;
     // Status of an engine plus the row color carrying it. Unknown engines
     // render gray; the map simply has no entry for them yet.

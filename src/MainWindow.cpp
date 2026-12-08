@@ -697,6 +697,9 @@ void MainWindow::updateTimerCallback(void* data) {
                                  ? win->m_manager->samplePeerRtt()
                                  : -1;
         }
+
+        // Turns the checking line while the engine probes are still out.
+        win->animateEngineCheck();
     }
 
     Fl::repeat_timeout(UPDATE_INTERVAL_SECONDS, updateTimerCallback, data);
