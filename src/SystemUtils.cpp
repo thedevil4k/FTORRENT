@@ -73,15 +73,6 @@ std::string SystemUtils::getRamUsage() {
     return "0.0 MB";
 }
 
-void SystemUtils::releaseMemory() {
-#ifdef _WIN32
-    // Vaciar el "Working Set" del proceso. Esto obliga a Windows a liberar
-    // toda la RAM posible de los archivos mapeados que no se estén usando
-    // activamente.
-    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
-#endif
-}
-
 std::string SystemUtils::getConfigDir() {
     // An explicit directory wins on every platform. Tests use it so their key
     // store and settings can never touch the real profile; SHGetFolderPath()

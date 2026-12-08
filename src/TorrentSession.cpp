@@ -5,6 +5,8 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/load_torrent.hpp>
 #include <iostream>
+#include <chrono>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <libtorrent/write_resume_data.hpp>
@@ -41,6 +43,11 @@ void applyPeerExchange(lt::add_torrent_params& params) {
         params.flags |= lt::torrent_flags::disable_pex;
     }
 }
+
+// How long shutdown waits for libtorrent to hand back resume data. It is the
+// last chance to keep the progress made since the periodic save, but a stuck
+// disk thread must not keep the window from closing forever.
+const int SHUTDOWN_SAVE_SECONDS = 5;
 
 } // namespace
 
@@ -135,12 +142,39 @@ void TorrentSession::shutdown() {
     if (m_initialized && m_session) {
         std::cout << "Shutting down TorrentSession..." << std::endl;
 
-        // Pause all torrents
+        // Pause first, so no new piece arrives while the state is being
+        // written, then ask every torrent for its resume data and drain the
+        // alerts it produces. Without this the next start rechecks from the
+        // last periodic save (up to 30 seconds of work) or from scratch.
         std::vector<lt::torrent_handle> torrents = m_session->get_torrents();
+        int pending = 0;
         for (auto& handle : torrents) {
-            if (handle.is_valid()) {
-                handle.pause();
+            if (!handle.is_valid()) continue;
+            handle.pause();
+            try {
+                handle.save_resume_data();
+                ++pending;
+            } catch (...) {
+                // A handle that went stale has nothing to save.
             }
+        }
+
+        const auto deadline = std::chrono::steady_clock::now() +
+                              std::chrono::seconds(SHUTDOWN_SAVE_SECONDS);
+        while (pending > 0 && std::chrono::steady_clock::now() < deadline) {
+            std::vector<lt::alert*> alerts;
+            m_session->pop_alerts(&alerts);
+            for (lt::alert* alert : alerts) {
+                if (auto* saved =
+                        lt::alert_cast<lt::save_resume_data_alert>(alert)) {
+                    writeResumeData(saved);
+                    --pending;
+                } else if (lt::alert_cast<lt::save_resume_data_failed_alert>(
+                               alert)) {
+                    --pending;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
 
         m_session.reset();
