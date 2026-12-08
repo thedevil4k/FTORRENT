@@ -5,6 +5,7 @@
 #include "AssetLoader.h"
 #include "ToolbarLayout.h"
 #include "NetworkMonitorDialog.h"
+#include "PeerLatency.h"
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
@@ -13,7 +14,20 @@
 #include <FL/Fl_Shared_Image.H>
 #include <FL/x.H>
 #include <FL/fl_ask.H>
-#include <thread>
+
+namespace {
+
+// The UI tick. Fast enough for progress bars, slow enough that the engine is
+// not asked for a full status snapshot between frames.
+constexpr double UPDATE_INTERVAL_SECONDS = 0.1;
+constexpr int TICKS_PER_SECOND =
+    static_cast<int>(1.0 / UPDATE_INTERVAL_SECONDS);
+// Latency asks libtorrent for peer lists, which is far too expensive for every
+// tick; the interval lives in PeerLatency.
+constexpr int LATENCY_SAMPLE_TICKS =
+    PeerLatency::kSampleIntervalMs / 1000 * TICKS_PER_SECOND;
+
+} // namespace
 
 std::atomic<bool> MainWindow::s_alive{true};
 
@@ -122,9 +136,9 @@ MainWindow::MainWindow(int w, int h, const char* title)
     restoreWindowState();
 
     // Set up update timer (100ms for faster alert processing)
-    m_latency = -2;       // Initial state: "measuring..."
-    m_latencyTicker = 10; // Trigger measurement almost immediately
-    Fl::add_timeout(0.1, updateTimerCallback, this);
+    m_latency = -1;
+    m_latencyTicker = LATENCY_SAMPLE_TICKS; // sample on the first tick
+    Fl::add_timeout(UPDATE_INTERVAL_SECONDS, updateTimerCallback, this);
 
 #ifdef _WIN32
     Fl::add_handler(win_event_handler);
@@ -673,27 +687,19 @@ void MainWindow::updateTimerCallback(void* data) {
         win->updateToolbar(); // Keep toolbar updated as selection might change
                               // or items might disappear
 
-        // Latency update every second (10 * 0.1s)
+        // Latency is sampled on this thread, from libtorrent's own peer list,
+        // and only while the status bar shows it. No external host is asked,
+        // and no worker writes UI state.
         win->m_latencyTicker++;
-        if (win->m_latencyTicker >= 10) {
+        if (win->m_latencyTicker >= LATENCY_SAMPLE_TICKS) {
             win->m_latencyTicker = 0;
-            // Run latency measurement in a separate thread to avoid UI freeze
-            std::thread([win]() {
-                int lat = SystemUtils::measureLatency();
-                // Pass back to UI thread safely via Fl::awake
-                Fl::awake(&MainWindow::handleStatusRefresh, win);
-                win->m_latency = lat;
-            }).detach();
-        }
-
-        // En Modo ECO, forzamos la liberación de memoria de forma agresiva cada
-        // 100ms
-        if (SettingsManager::instance().getRamMode() == 0) {
-            SystemUtils::releaseMemory();
+            win->m_latency = SettingsManager::instance().getShowLatency()
+                                 ? win->m_manager->samplePeerRtt()
+                                 : -1;
         }
     }
 
-    Fl::repeat_timeout(0.1, updateTimerCallback, data);
+    Fl::repeat_timeout(UPDATE_INTERVAL_SECONDS, updateTimerCallback, data);
 }
 
 // Static callbacks

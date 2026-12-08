@@ -55,6 +55,9 @@ public:
     std::string getSessionStats() const;
     int getDownloadRate() const;
     int getUploadRate() const;
+    // Median round-trip time of connected peers, in milliseconds; -1 when no
+    // peer has an RTT yet. Bounded by PeerLatency's sample limits.
+    int samplePeerRtt() const;
 
     // Process alerts
     void processAlerts();

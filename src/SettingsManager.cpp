@@ -121,6 +121,7 @@ void SettingsManager::setDefaults() {
     // not contact anything until the user asks for it. The checkbox in
     // Preferences turns it on.
     setShowPublicIp(false);
+    setShowLatency(false);
 
     // Advanced
     setUserAgent(DEFAULT_USER_AGENT);
@@ -368,6 +369,16 @@ bool SettingsManager::getShowPublicIp() const {
 
 void SettingsManager::setShowPublicIp(bool show) {
     setBool("ShowPublicIp", show);
+}
+
+bool SettingsManager::getShowLatency() const {
+    // The fallback has to match setDefaults(), or a settings file missing the
+    // key would come up with a different answer than a fresh one.
+    return getBool("ShowLatency", false);
+}
+
+void SettingsManager::setShowLatency(bool show) {
+    setBool("ShowLatency", show);
 }
 
 std::string SettingsManager::getUserAgent() const {

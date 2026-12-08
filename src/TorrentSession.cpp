@@ -11,8 +11,10 @@
 #include <libtorrent/bencode.hpp>
 #include "SettingsManager.h"
 #include "PathUtils.h"
+#include "PeerLatency.h"
 #include "SecurityEvents.h"
 #include "TorrentItem.h"
+#include <libtorrent/peer_info.hpp>
 
 namespace fs = std::filesystem;
 
@@ -390,6 +392,39 @@ int TorrentSession::getUploadRate() const {
         }
     }
     return total;
+}
+
+int TorrentSession::samplePeerRtt() const {
+    if (!m_initialized || !m_session) return -1;
+
+    std::vector<int> samples;
+    samples.reserve(PeerLatency::kMaxPeersPerSample);
+    int torrents = 0;
+    for (const auto& handle : m_session->get_torrents()) {
+        if (!handle.is_valid()) continue;
+        if (torrents++ >= PeerLatency::kMaxTorrentsPerSample) break;
+
+        std::vector<lt::peer_info> peers;
+        try {
+            handle.get_peer_info(peers);
+        } catch (...) {
+            // A handle can go stale between get_torrents() and this call; its
+            // peer list is simply not part of the sample.
+            continue;
+        }
+        for (const lt::peer_info& peer : peers) {
+            if (peer.rtt > 0) samples.push_back(peer.rtt);
+            if (static_cast<int>(samples.size()) >=
+                PeerLatency::kMaxPeersPerSample) {
+                break;
+            }
+        }
+        if (static_cast<int>(samples.size()) >=
+            PeerLatency::kMaxPeersPerSample) {
+            break;
+        }
+    }
+    return PeerLatency::representative(samples);
 }
 
 void TorrentSession::removeResumeData(const std::string& hash) {

@@ -95,6 +95,7 @@ set(SOURCES
     src/SettingsManager.cpp
     src/AssetLoader.cpp
     src/FolderAccess.cpp
+    src/PeerLatency.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -165,6 +166,7 @@ set(HEADERS
     src/TorrentManager.h
     src/SettingsManager.h
     src/FolderAccess.h
+    src/PeerLatency.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h

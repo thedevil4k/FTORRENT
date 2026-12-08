@@ -298,10 +298,14 @@ std::string MainWindow::formatStatusBar() const {
         }
     }
 
-    if (m_latency >= 0) {
-        oss << "  |  LATENCY: " << m_latency << " ms";
-    } else if (m_latency == -2) {
-        oss << "  |  LATENCY: -- ms";
+    if (SettingsManager::instance().getShowLatency()) {
+        // Sampled from the peers of this session; "--" means no peer has a
+        // measured round-trip time yet, never a zero that would look instant.
+        if (m_latency >= 0) {
+            oss << "  |  LATENCY: " << m_latency << " ms";
+        } else {
+            oss << "  |  LATENCY: -- ms";
+        }
     }
 
     return oss.str();

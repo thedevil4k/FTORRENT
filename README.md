@@ -39,7 +39,7 @@ A lightweight, ad-free BitTorrent client for Windows and Linux, written in **C++
 
 **Network monitor** — the globe button opens what the engine is connected to: every peer link with its torrent, address, port, direction, encryption state, client, rates and progress, plus the events libtorrent reported (peers banned, invalid requests, torrent, file and tracker errors). It shows the connections FTorrent has, not packet contents: there is no capture in this build.
 
-**Preferences** — four tabs: General (download path with the permissions the OS reports for it, a button to switch to the protected folder, autostart, tray, public IP), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent, anonymous mode).
+**Preferences** — four tabs: General (download path with the permissions the OS reports for it, a button to switch to the protected folder, autostart, tray, public IP, opt-in latency), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent, anonymous mode).
 
 **Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`, and the window shows the full path of the file that holds each one, selectable so it can be copied. The window is the only place that writes them. It also offers a **protected download folder**: a new or empty folder that becomes the default save path for every torrent (Add Torrent can still pick another one for that download), with the files inside denied execute permission.
 
@@ -92,7 +92,7 @@ This flow is implemented on `experimental` and covered by offline/loopback tests
 **Interface**
 - Dark and light themes; dark is the default and theme choice is per session
 - Censorship toggle in the status bar, to hide sensitive fields from screenshots
-- Status bar with torrent counts, RAM, version, connection latency and — only if you ask for it — your public IP
+- Status bar with torrent counts, RAM, version, opt-in peer latency and — only if you ask for it — your public IP
 
 ---
 

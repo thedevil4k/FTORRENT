@@ -3,7 +3,6 @@
 #include <iostream>
 #include <libtorrent/hex.hpp>
 #include <chrono>
-#include <fstream>
 #include <filesystem>
 #include "SystemUtils.h"
 #include "SettingsManager.h"
@@ -286,6 +285,13 @@ std::string TorrentManager::getSessionStats() const {
     return m_session->getSessionStats();
 }
 
+int TorrentManager::samplePeerRtt() const {
+    if (!m_initialized.load()) {
+        return -1;
+    }
+    return m_session->samplePeerRtt();
+}
+
 std::string TorrentManager::getPublicIp() const {
     std::lock_guard<std::mutex> lock(m_ipMutex);
     return m_publicIp;
@@ -433,20 +439,6 @@ void TorrentManager::syncTorrentsInternal() {
         std::string hash = TorrentItem::toHex(handle.info_hashes().v1);
 
         if (!findTorrentInternal(hash)) {
-            // Add extra trackers for better connectivity
-            std::ifstream trackerFile("trackersadd.txt");
-            if (trackerFile.is_open()) {
-                std::string tracker;
-                while (std::getline(trackerFile, tracker)) {
-                    if (!tracker.empty() && tracker.length() > 5) {
-                        lt::announce_entry ae(tracker);
-                        handle.add_tracker(ae);
-                    }
-                }
-                trackerFile.close();
-                handle.force_reannounce();
-            }
-
             auto newTorrent = std::make_unique<TorrentItem>(handle);
             TorrentItem* ptr = newTorrent.get();
             m_torrents.push_back(std::move(newTorrent));
