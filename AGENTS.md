@@ -138,6 +138,7 @@ header.
 | Security window | `src/SecurityDialog.*` (the provider keys and the protected download folder, opened from the toolbar shield) |
 | Quarantine | `src/Quarantine.*` (the no-execute download folder), `src/QuarantineArchive.*` (what a RAR/ZIP in it holds, and the entries safe to extract and hash) |
 | No execute | `src/NoExecute.*` (the one folder-sealing rule quarantine and the protected download folder share) |
+| Process identity | `src/SingleInstance.*` (one instance per configuration directory) |
 | Protected download folder | `src/ProtectedDownload.*` (create/accept, seal, preferred save path) |
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
@@ -164,6 +165,7 @@ The owner of each rule:
 | Can a file in a sealed folder run? | `NoExecute` (the ACE/permission rule and the OS check; used by `Quarantine` and `ProtectedDownload`) |
 | What can this folder do? | `FolderAccess` (the OS's read/write/execute answer, shown in Preferences) |
 | How is peer latency summarised? | `PeerLatency` (sample limits and the median) |
+| Who may run at once? | `SingleInstance` (one process per configuration directory) |
 | Where do torrents land by default? | `ProtectedDownload::defaultSavePath()` (the Security window's folder, else the Preferences path) |
 | What does a quarantined archive hold? | `QuarantineArchive` (listing, safe extraction, hashes) |
 | What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |

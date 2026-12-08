@@ -156,6 +156,11 @@ ctest --test-dir build --output-on-failure
 | `protected_download` | the preferred download folder: a new or empty folder is accepted, a populated one is refused and keeps its permissions, files written later inherit the rule, and a deleted folder is recreated and sealed before use |
 | `folder_access` | the OS's answer for a path: a real folder is readable/writable/enterable, a sealed file stays readable but cannot run, a missing path claims nothing, and an ordinary executable is still reported as executable |
 | `preferences_dialog` | the General tab: the permissions line follows the path in the field, the protected folder is shown when it is on, the button switches to it, and OK either keeps it or turns it off with a warning |
+| `peer_latency` | how peer round-trip samples become one number: unusable samples dropped, the median chosen, and no sample reported as -1 |
+| `settings_manager` | one configuration directory, an atomic save that leaves no truncated file behind, and 0700/0600 permissions on POSIX |
+| `single_instance` | one process per configuration directory: the first acquires the lock, the second is refused with a reason |
+| `torrent_session` | a real session adds a torrent and writes its resume data on shutdown (no peers, no network) |
+| `open_folder` | the POSIX opener gets a path as one literal argument and no shell interprets it (skipped where the opener is not xdg-open) |
 | `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), and a RAR/ZIP read in place: runnable entries extracted and hashed, a traversal name kept inside the folder, a password-protected archive reported, and everything sealed (built when libarchive is found) |
 | `reputation` | provider parsing from canned answers, the service's states and wording, and the exact no-hash sentence |
 | `archive_preflight` | piece arithmetic, sparse head+tail assembly, and a real ZIP/RAR5 listing rebuilt from only its two ends |
@@ -204,6 +209,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **Quieter, more honest defaults.** Latency now comes from the peers already connected, only when you ask for it; a new torrent no longer receives extra trackers from `trackersadd.txt`; the PEX and NAT-PMP switches reach libtorrent; all state lives in one private configuration directory saved atomically; a second instance is refused; and resume data is written before the session closes.
 - **Preferences shows what the download folder allows.** The General tab prints the operating system's answer for read, write and execute on the path in the field, offers a button to switch to the protected folder from Security, and says before OK when saving another path would turn that protection off.
 - **A protected download folder, on request.** The Security window can create a new or empty folder, deny execution there and make it the default save path; Add Torrent still overrides it for one download. Files written there later inherit the rule, and a populated folder is refused rather than sealed.
 - **The file list answers before the download.** Every row of Add Torrent is drawn in its own risk colour (an executable at maximum risk) and carries the same content icons as a search row: compressed, encrypted lock, ISO, video and executable. It applies to a `.torrent` opened with Browse, dropped on the window, handed over by a search row or resolved from a magnet.

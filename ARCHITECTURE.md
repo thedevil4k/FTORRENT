@@ -158,6 +158,7 @@ State ownership for the toolbar button itself:
 | Centring margins | `MainWindow::layoutToolbar()` | written to both spacers from `ToolbarLayout::margin()`; a spacer is shown even at zero width, because a hidden one takes its gaps with it |
 | Last layout applied | `MainWindow::m_toolbarLevel` + `m_toolbarSlack` | the level alone is not enough: widening the window inside one level still has to re-centre |
 | Public IP in the status bar | `SettingsManager::ShowPublicIp` | **off by default**: showing it makes `TorrentManager::update()` ask an external service for the address, so a fresh install contacts nothing until Preferences turns it on. The default lives in `setDefaults()` *and* in the `getBool` fallback, which have to agree; once the key is in `settings.ini` the stored value wins, so changing the default never overrides a choice the user already made |
+| Latency in the status bar | `SettingsManager::ShowLatency` | **off by default**: `PeerLatency` summarises the round-trip time of connected peers, sampled at a bounded interval; no host is pinged. `MainWindow` samples it on the UI thread, never a worker |
 
 Data flow: window width → `ToolbarLayout::forWidth()` → `Spec` →
 `MainWindow::layoutToolbar()` moves widgets → `applyLimitStyle()` paints the
@@ -186,6 +187,11 @@ headless:
 | `archive_preflight` | piece arithmetic, the lazy RAR 1.5-4.x header walk over fixtures, and the partial/encrypted rulings |
 | `archive_preflight_network` | the same check against a seeder on 127.0.0.1: a RAR 1.5-4.x lists its entries from a swarm, and the seeder's upload counter is the witness that the archive was never downloaded. Labelled `network`, but nothing leaves the machine. Each scenario runs in a child process, because libtorrent itself crashes now and then |
 | `format` | the exact strings a size, a rate and a duration print as |
+| `peer_latency` | how peer RTT samples become one number: unusable samples dropped, the median chosen, no sample reported as -1 |
+| `settings_manager` | one configuration directory, an atomic save with no truncated file left, and 0700/0600 on POSIX |
+| `single_instance` | one process per configuration directory: the first gets the lock, the second is refused with a reason |
+| `torrent_session` | a real session adds a torrent and writes its resume data on shutdown (no peers, no network) |
+| `open_folder` | the POSIX opener receives a path as one argument and no shell interprets it (skipped where it is not xdg-open) |
 
 They link `ftorrent_core`, the same object library the app is built from, so a
 test exercises the objects that ship rather than a second copy that can drift.
@@ -205,10 +211,9 @@ Two things worth knowing if you write one:
   points the app at a scratch directory via `XDG_CONFIG_HOME` (or `APPDATA`) and
   removes it afterwards. The earlier out-of-tree probes ran
   `rm -rf ~/.config/ftorrent`, which is not something a test may do to the
-  machine it runs on. It also creates the directory the app *actually* uses —
-  `SystemUtils::getConfigDir()` appends a suffix to the variable, and
-  `SettingsManager::save()` opens the file without creating a directory, so a
-  missing one turns every save into a silent no-op.
+  machine it runs on. `SystemUtils::getConfigDir()` is now the one place that
+  resolves and creates that directory, so settings, resume data and the key
+  store all follow the same override.
 - **Let the container draw before reading positions.** `Fl_Pack` places its
   children while it draws, so `test_support.h`'s `forceLayout()` renders into an
   offscreen surface first. Reading coordinates without it gets you stale ones.
@@ -644,14 +649,16 @@ void update(); // Regular call from UI timer
 **Features:**
 - Singleton pattern
 - Load/save configuration in INI file
+- One configuration directory (`SystemUtils::getConfigDir()`), created and kept to the user
+- Atomic save: a temporary file renamed over `settings.ini`, so a crash never leaves a truncated file
 - Reasonable default values
 - Cross-platform configuration (Windows/Linux)
 
 **Settings Categories:**
-- **General:** download path, start with system
+- **General:** download path, protected download folder, start with system
 - **Network:** rate limits, port, connections
-- **BitTorrent:** DHT, PEX, LSD, UPnP
-- **UI:** window position and size
+- **BitTorrent:** DHT, PEX, LSD, UPnP, NAT-PMP
+- **UI:** window position and size, public IP, latency
 - **Advanced:** user agent, custom configurations
 
 **Main API:**
@@ -664,6 +671,12 @@ int getMaxDownloadRate();
 bool getDHTEnabled();
 // ... many more getters/setters
 ```
+
+`SingleInstance` (`src/SingleInstance.{h,cpp}`) makes the configuration directory a
+mutual-exclusion key: a named mutex on Windows, an exclusive `flock` on
+`ftorrent.lock` elsewhere. `main()` acquires it before creating the manager and
+reports the refusal instead of starting a second engine that would race the
+first over `settings.ini` and the `.fastresume` files.
 
 ---
 
