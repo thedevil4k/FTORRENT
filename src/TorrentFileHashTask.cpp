@@ -163,15 +163,21 @@ void TorrentFileHashTask::run() {
 
     // Use the quarantine folder when one was provided. It was created with
     // its no-execute rule before this point, and the caller owns it.
-    std::error_code ec;
     if (!m_quarantineDir.empty()) {
         m_tempDir = m_quarantineDir;
     } else {
-        m_tempDir = (std::filesystem::temp_directory_path() /
-                     "ftorrent-file-hash")
-                        .string();
-        std::filesystem::remove_all(m_tempDir, ec);
-        std::filesystem::create_directories(m_tempDir, ec);
+        // A fresh, sealed folder with a random name. The old fixed
+        // <temp>/ftorrent-file-hash could collide with another instance and
+        // a symlink planted there in a shared temp directory would redirect
+        // the download; Quarantine::create() makes that impossible and keeps
+        // the bytes from running while they are being hashed.
+        std::string error;
+        if (!Quarantine::create(m_tempDir, error)) {
+            result.error =
+                "could not create a folder for the download: " + error;
+            Fl::awake(&TorrentFileHashTask::deliverOnUiThread, delivery);
+            return;
+        }
     }
     m_params.save_path = m_tempDir;
     prepareForDownload(m_params);
@@ -404,6 +410,7 @@ void TorrentFileHashTask::run() {
     }
     if (!m_keepFile) {
         // The pieces were only borrowed to compute the digest.
+        std::error_code ec;
         std::filesystem::remove_all(m_tempDir, ec);
         result.diskPath.clear();
         result.fileSize = 0;

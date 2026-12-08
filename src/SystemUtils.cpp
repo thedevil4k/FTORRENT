@@ -22,11 +22,13 @@
 #include <mach/mach.h>
 #include <unistd.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <pwd.h>
 #else
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/param.h>
+#include <sys/wait.h>
 #include <pwd.h>
 #include <fstream>
 #endif
@@ -174,39 +176,48 @@ bool SystemUtils::isMacOS() {
 #endif
 }
 
+#ifndef _WIN32
+namespace {
+
+// Starts the system opener without a shell and without leaving a zombie. The
+// intermediate child exits at once and is reaped here; the grandchild execs
+// the opener and is reparented, so the UI thread never waits for a browser.
+void launchOpener(const char* program, const std::string& argument) {
+    const pid_t pid = fork();
+    if (pid == 0) {
+        const pid_t grandchild = fork();
+        if (grandchild != 0) _exit(grandchild < 0 ? 1 : 0);
+        execlp(program, program, argument.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    if (pid > 0) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+    }
+}
+
+} // namespace
+#endif
+
 void SystemUtils::openFolder(const std::string& path) {
 #ifdef _WIN32
     ShellExecuteA(NULL, "open", path.c_str(), NULL, NULL, SW_SHOWNORMAL);
 #elif __APPLE__
-    std::string cmd = "open \"" + path + "\"";
-    // The launchers are best effort: a desktop without the opener installed
-    // is not an error the caller can act on. system() declares its result
-    // warn_unused_result, so the status is captured and then deliberately
-    // ignored.
-    const int status = system(cmd.c_str());
-    (void)status;
+    launchOpener("open", path);
 #else
-    std::string cmd = "xdg-open \"" + path + "\"";
-    const int status = system(cmd.c_str());
-    (void)status;
+    launchOpener("xdg-open", path);
 #endif
 }
 
 void SystemUtils::openUrl(const std::string& url) {
-    // Only ever called with the address we ship, never with user input, so the
-    // quoting here is just belt and braces.
+    // Only ever called with the address we ship, never with user input, and
+    // the argument is passed to the opener directly: no shell sees it.
 #ifdef _WIN32
     ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 #elif __APPLE__
-    std::string cmd = "open \"" + url + "\"";
-    // Same best-effort launch as openFolder: the status is captured and
-    // deliberately ignored.
-    const int status = system(cmd.c_str());
-    (void)status;
+    launchOpener("open", url);
 #else
-    std::string cmd = "xdg-open \"" + url + "\"";
-    const int status = system(cmd.c_str());
-    (void)status;
+    launchOpener("xdg-open", url);
 #endif
 }
 
