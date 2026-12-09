@@ -14,6 +14,7 @@
 #include "test_support.h"
 
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Box.H>
 #include <FL/Fl_Check_Browser.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
@@ -59,6 +60,21 @@ void collectInputs(Fl_Widget* widget, std::vector<Fl_Input*>& out) {
             collectInputs(group->child(i), out);
         }
     }
+}
+
+Fl_Box* boxStartingWith(Fl_Widget* widget, const char* prefix) {
+    if (auto* box = dynamic_cast<Fl_Box*>(widget)) {
+        const char* label = box->label() ? box->label() : "";
+        if (std::strncmp(label, prefix, std::strlen(prefix)) == 0) return box;
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Box* found = boxStartingWith(group->child(i), prefix)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
 }
 
 // The path in the Save to field, wherever it sits among the dialog's inputs.
@@ -109,6 +125,24 @@ int main() {
         collectInputs(&dialog, inputs);
         testsupport::ok(showsSavePath(inputs, protectedFolder.string()),
                         "the Save to field starts in the protected folder");
+
+        // The user has to be able to see, before downloading, what the chosen
+        // folder allows and whether it is the sealed one.
+        Fl_Box* permissions = boxStartingWith(&dialog, "Permissions:");
+        testsupport::ok(permissions != nullptr,
+                        "the save folder's permissions are shown");
+        if (permissions) {
+            const std::string text =
+                permissions->label() ? permissions->label() : "";
+            testsupport::ok(text.find("read") != std::string::npos,
+                            "read access is reported for the save folder");
+            testsupport::ok(text.find("write") != std::string::npos,
+                            "write access is reported for the save folder");
+        }
+        Fl_Box* protection = boxStartingWith(&dialog, "Protected folder");
+        testsupport::ok(protection != nullptr,
+                        "the sealed folder is named as such");
+
         if (showsSavePath(inputs, protectedFolder.string())) {
             for (Fl_Input* input : inputs) {
                 if (input->value() &&
@@ -116,11 +150,16 @@ int main() {
                                                 protectedFolder.string())) {
                     input->value(
                         (protectedFolder / "one-download").string().c_str());
+                    input->do_callback();
                     break;
                 }
             }
             testsupport::ok(!showsSavePath(inputs, protectedFolder.string()),
                             "one download can still pick another folder");
+            Fl_Box* changed = boxStartingWith(&dialog, "Not the protected");
+            testsupport::ok(
+                changed != nullptr,
+                "leaving the protected folder is stated, not hidden");
             auto& settings = SettingsManager::instance();
             testsupport::ok(ProtectedDownload::samePath(
                                 settings.getProtectedDownloadFolder(),
@@ -135,7 +174,7 @@ int main() {
         testsupport::section("layout");
         testsupport::ok(dialog.w() == 520,
                         "the dialog is the width the panel was planned for");
-        testsupport::ok(dialog.h() == 866,
+        testsupport::ok(dialog.h() == 910,
                         "the dialog is tall enough for the whole panel");
         std::vector<Fl_Widget*> visible;
         for (int i = 0; i < dialog.children(); ++i) {

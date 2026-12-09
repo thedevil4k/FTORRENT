@@ -105,12 +105,15 @@ constexpr int kMagnetLabelY = 76;
 constexpr int kMagnetInputY = 98;
 constexpr int kSaveLabelY = 136;
 constexpr int kSaveInputY = 158;
-constexpr int kOptionsY = 198;
-constexpr int kFilesLabelY = 228;
-constexpr int kBrowserY = 250;
+// The OS's answer for the save folder, then whether it is the sealed one.
+constexpr int kSaveInfoY = 190;
+constexpr int kSaveProtectionY = 212;
+constexpr int kOptionsY = 242;
+constexpr int kFilesLabelY = 272;
+constexpr int kBrowserY = 294;
 constexpr int kBrowserHeight = 150;
 
-constexpr int kPanelTop = 410;
+constexpr int kPanelTop = 454;
 constexpr int kPanelHeight = 306;
 // Inside the panel, measured from its top edge.
 constexpr int kShieldOffset = 10;
@@ -129,9 +132,9 @@ constexpr int kReputationHeight = 60;
 constexpr int kQuarantineOffset = 258;
 constexpr int kProgressOffset = 288;
 
-constexpr int kArchiveTop = 720;
+constexpr int kArchiveTop = 764;
 constexpr int kArchiveHeight = 76;
-constexpr int kButtonsTop = 824;
+constexpr int kButtonsTop = 868;
 
 } // namespace
 
@@ -165,9 +168,27 @@ void AddTorrentDialog::createUI() {
     saveLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     m_savePathInput = new Fl_Input(kLeft, kSaveInputY, kFieldWidth, 28);
+    m_savePathInput->when(FL_WHEN_CHANGED);
+    m_savePathInput->callback(onSavePathChanged, this);
+    m_savePathInput->tooltip(
+        "Where this torrent is saved. It starts in the protected folder when "
+        "one is enabled, and can be changed for this download only.");
     m_browseSavePath = new Fl_Button(kBrowseX, kSaveInputY, kBrowseWidth, 28,
                                      "Browse...");
     m_browseSavePath->callback(onBrowseSavePath, this);
+
+    // What the operating system says the folder in the field allows, and
+    // whether it is the sealed one. Updated as the path changes: the point is
+    // to see, before the download starts, whether a program saved here could
+    // run afterwards.
+    m_savePathPermissions = new Fl_Box(kLeft, kSaveInfoY, kContentWidth, 20);
+    m_savePathPermissions->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_savePathPermissions->labelsize(11);
+
+    m_savePathProtection =
+        new Fl_Box(kLeft, kSaveProtectionY, kContentWidth, 20);
+    m_savePathProtection->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_savePathProtection->labelsize(11);
 
     m_startImmediately = new Fl_Check_Button(
         kLeft, kOptionsY, 210, 24, "Start download immediately");

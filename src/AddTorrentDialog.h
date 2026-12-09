@@ -93,6 +93,8 @@ private:
     // Common widgets
     Fl_Input* m_savePathInput;
     Fl_Button* m_browseSavePath;
+    Fl_Box* m_savePathPermissions;
+    Fl_Box* m_savePathProtection;
     Fl_Check_Button* m_startImmediately;
     Fl_Choice* m_priorityChoice;
 
@@ -225,6 +227,7 @@ private:
     // Callbacks
     static void onBrowseFile(Fl_Widget* w, void* data);
     static void onBrowseSavePath(Fl_Widget* w, void* data);
+    static void onSavePathChanged(Fl_Widget* w, void* data);
     static void onOK(Fl_Widget* w, void* data);
     static void onCancel(Fl_Widget* w, void* data);
     static void onMagnetFieldChanged(Fl_Widget* w, void* data);
@@ -233,6 +236,9 @@ private:
 
     // Helper
     void loadDefaults();
+    // Rewrites the permissions line and the protection note for the folder in
+    // the Save to field. Inspects only; creates nothing.
+    void updateSavePathStatus();
     void updateFileList(const std::string& torrentPath);
     // Fills the browser and the security panel from a resolved list. The
     // total count includes pad files, because file priorities are indexed by
