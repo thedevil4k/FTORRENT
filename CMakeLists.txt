@@ -110,6 +110,7 @@ set(SOURCES
     src/SecurityFileBrowser.cpp
     src/AddTorrentDialog.cpp
     src/AddTorrentDialogLayout.cpp
+    src/AddTorrentDialogPath.cpp
     src/CreateTorrentDialog.cpp
     src/TorrentDetailsDialog.cpp
     src/TorrentDetailsDialogSecurity.cpp
