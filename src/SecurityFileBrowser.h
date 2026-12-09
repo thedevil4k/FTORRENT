@@ -6,8 +6,8 @@
 #include <FL/Fl_Check_Browser.H>
 #include <FL/Fl_Image.H>
 
-#include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 /**
@@ -26,10 +26,12 @@ public:
                         const char* label = nullptr);
     ~SecurityFileBrowser() override;
 
-    // Adds one file and the style derived from its metadata. The label is the
-    // row text; the style is looked up by that text when the row is drawn.
+    // Adds one file and the style derived from its metadata. The assessment is
+    // the one the caller already computed for the label, so a row is analyzed
+    // once rather than three times. The style is keyed by the browser's own
+    // item pointer, not by a copy of the label text.
     int addFile(const std::string& label, const SecurityFile& file,
-                bool checked);
+                const FileAssessment& assessment, bool checked);
 
     // clear() plus the row styles. Use this instead of clear().
     void clearRows();
@@ -54,7 +56,7 @@ private:
     const RowStyle* styleFor(const void* item) const;
     void ensureBadgeImages() const;
 
-    std::map<std::string, RowStyle> m_styles;
+    std::unordered_map<const void*, RowStyle> m_styles;
     mutable Fl_Image* m_badgeImages[static_cast<int>(ContentBadge::Count)]{};
     mutable bool m_badgeDark = false;
     mutable bool m_badgeLoaded = false;

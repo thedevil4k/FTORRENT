@@ -254,7 +254,8 @@ private:
     static void onAutoUploadChanged(Fl_Widget* w, void* data);
     static void onUpload(Fl_Widget* w, void* data);
     bool confirmRiskySelection();
-    std::string fileRowLabel(const TorrentFileEntry& file) const;
+    std::string fileRowLabel(const TorrentFileEntry& file,
+                             const FileAssessment& assessment) const;
     // Hash the highlighted (or first checked) file's pieces, without touching
     // the rest of the torrent. Opt-in: the user must click this button.
     void calculateHash();

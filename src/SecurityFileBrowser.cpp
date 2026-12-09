@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace {
 
@@ -27,8 +28,9 @@ SecurityFileBrowser::~SecurityFileBrowser() {
 }
 
 int SecurityFileBrowser::addFile(const std::string& label,
-                                 const SecurityFile& file, bool checked) {
-    const FileAssessment assessment = SecurityAnalyzer::assessFile(file);
+                                 const SecurityFile& file,
+                                 const FileAssessment& assessment,
+                                 bool checked) {
     RowStyle style;
     style.runnable = SecurityAnalyzer::isRunnable(file);
     // An executable is the row that has to read as maximum risk, whatever the
@@ -37,35 +39,34 @@ int SecurityFileBrowser::addFile(const std::string& label,
     style.level =
         style.runnable ? RiskLevel::Critical : assessment.level;
     style.badges = SecurityBadge::contentBadgesFor(file);
-    m_styles[label] = style;
-    return add(label.c_str(), checked ? 1 : 0);
+    const int line = add(label.c_str(), checked ? 1 : 0);
+    if (line > 0) m_styles[item_at(line)] = std::move(style);
+    return line;
 }
 
 void SecurityFileBrowser::clearRows() {
-    clear();
+    // The keys are item pointers owned by the browser; drop them before the
+    // items are deleted.
     m_styles.clear();
+    clear();
 }
 
 RiskLevel SecurityFileBrowser::rowRisk(int item) const {
-    const char* text = this->text(item);
-    if (!text) return RiskLevel::Unknown;
-    const auto found = m_styles.find(text);
-    return found == m_styles.end() ? RiskLevel::Unknown : found->second.level;
+    if (item <= 0) return RiskLevel::Unknown;
+    const RowStyle* style = styleFor(item_at(item));
+    return style ? style->level : RiskLevel::Unknown;
 }
 
 std::vector<ContentBadge> SecurityFileBrowser::rowBadges(int item) const {
-    const char* text = this->text(item);
-    if (!text) return {};
-    const auto found = m_styles.find(text);
-    return found == m_styles.end() ? std::vector<ContentBadge>()
-                                   : found->second.badges;
+    if (item <= 0) return {};
+    const RowStyle* style = styleFor(item_at(item));
+    return style ? style->badges : std::vector<ContentBadge>();
 }
 
 const SecurityFileBrowser::RowStyle*
 SecurityFileBrowser::styleFor(const void* item) const {
-    const auto* row = static_cast<const Fl_Check_Browser::cb_item*>(item);
-    if (!row || !row->text) return nullptr;
-    const auto found = m_styles.find(row->text);
+    if (!item) return nullptr;
+    const auto found = m_styles.find(item);
     return found == m_styles.end() ? nullptr : &found->second;
 }
 
