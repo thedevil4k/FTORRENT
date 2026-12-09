@@ -1,5 +1,6 @@
 #include "ArchiveCheckTask.h"
 
+#include "ArchiveInspector.h"
 #include "ArchivePreflight.h"
 #include "SecurityReputation.h"
 
@@ -93,6 +94,48 @@ ArchiveCheckTask::startFromParams(lt::add_torrent_params params, int fileIndex,
     return start(std::move(archivePath), std::move(deliver), std::move(worker));
 }
 
+std::shared_ptr<ArchiveCheckTask>
+ArchiveCheckTask::startFromLocalFile(std::string archivePath, Deliver deliver) {
+    Worker worker = [archivePath](const std::atomic<bool>& cancelled,
+                                  std::vector<SecurityFile>& entries,
+                                  std::string& error, std::string& note,
+                                  bool& archiveNeedsPassword) {
+        const ArchiveInspector::ListingAll listing =
+            ArchiveInspector::listEntries(archivePath, &cancelled);
+        for (const ArchiveInspector::Entry& entry : listing.entries) {
+            SecurityFile file;
+            file.path = entry.path;
+            file.size = entry.size;
+            file.encrypted = entry.encrypted;
+            entries.push_back(std::move(file));
+        }
+        // The lock badge reads this archive-level flag: libarchive sometimes
+        // only notices the password while skipping data, when no entry carries
+        // the encryption flag itself.
+        archiveNeedsPassword = listing.passwordProtected();
+
+        if (!listing.ok) {
+            if (listing.passwordProtected()) {
+                if (!entries.empty()) {
+                    note = "It is password-protected, so only the names read "
+                           "so far are shown.";
+                    return true;
+                }
+                error = "the archive is password-protected";
+                return false;
+            }
+            error = listing.error.empty() ? "the archive could not be read"
+                                          : listing.error;
+            return false;
+        }
+        if (listing.passwordProtected()) {
+            note = "Some entries are password-protected and were not read.";
+        }
+        return true;
+    };
+    return start(std::move(archivePath), std::move(deliver), std::move(worker));
+}
+
 void ArchiveCheckTask::run(const Worker& worker) {
     Delivery* delivery = new Delivery;
     delivery->deliver = m_deliver;
@@ -116,6 +159,10 @@ void ArchiveCheckTask::run(const Worker& worker) {
     if (ok) {
         result.message = archiveCheckMessage(m_archivePath, entries, note);
         result.entries = std::move(entries);
+    } else if (encryptedHeaders) {
+        result.message =
+            "Archive: it is password-protected, so its contents cannot be "
+            "listed.";
     } else {
         result.message =
             "Archive: the index could not be read (" + error + ").";

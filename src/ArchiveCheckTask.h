@@ -55,6 +55,11 @@ public:
     startFromParams(lt::add_torrent_params params, int fileIndex,
                     std::string archivePath, Deliver deliver);
 
+    // An archive already on disk (Details, once its file is complete): read it
+    // in place, with no swarm and no pieces. Same result shape as the others.
+    static std::shared_ptr<ArchiveCheckTask>
+    startFromLocalFile(std::string archivePath, Deliver deliver);
+
     // Asks the worker to stop. The callback is not invoked afterwards.
     void cancel();
 

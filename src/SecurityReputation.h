@@ -52,6 +52,12 @@ std::string archiveCheckMessage(const std::string& archivePath,
                                 const std::vector<SecurityFile>& entries,
                                 const std::string& note);
 
+// True when 'path' is a plain relative path inside the torrent folder: it is
+// not absolute or drive-relative and has no ".." segment. Symlinks and paths
+// the metadata marks absolute are the caller's separate check. Used before
+// any path from a torrent is read from disk.
+bool staysInsideTorrentFolder(const std::string& path);
+
 // Picks the file a reputation lookup may hash on this machine when the torrent
 // metadata carries no whole-file hash: it must be complete, it must be able to
 // run, and its path must stay inside the torrent. The returned target has an

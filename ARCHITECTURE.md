@@ -185,6 +185,7 @@ headless:
 | `security_keys` | the key store: round trip, removal and the absence of the key from the stored bytes |
 | `reputation` | provider parsing from canned answers, the service's states, the choice of hash, and the exact no-hash sentence |
 | `archive_preflight` | piece arithmetic, the lazy RAR 1.5-4.x header walk over fixtures, and the partial/encrypted rulings |
+| `archive_local` | a downloaded archive read in place through `ArchiveCheckTask`: a plain ZIP lists, a password-protected RAR reports the lock instead of an empty listing |
 | `archive_preflight_network` | the same check against a seeder on 127.0.0.1: a RAR 1.5-4.x lists its entries from a swarm, and the seeder's upload counter is the witness that the archive was never downloaded. Labelled `network`, but nothing leaves the machine. Each scenario runs in a child process, because libtorrent itself crashes now and then |
 | `format` | the exact strings a size, a rate and a duration print as |
 | `peer_latency` | how peer RTT samples become one number: unusable samples dropped, the median chosen, no sample reported as -1 |
@@ -496,15 +497,19 @@ Two entry points, one body: `ArchivePreflight` accepts either a magnet or
 the metadata (Details). The second one means a torrent the app already knows
 does not exchange metadata with the swarm a second time.
 
-**`ArchiveCheckTask`** is what the three surfaces actually call. It owns the
+**`ArchiveCheckTask`** is what the surfaces actually call. It owns the
 worker thread, the cancellation flag and the hop back to the UI thread, and it
 is the only place that builds the answer line: a surface says which archive to
 check and what to do with the result, and cannot word it differently from the
 others. It reports through `Fl::awake()` behind the same `alive` flag the
 reputation lookups use, and the surfaces that own one keep it so their
-destructor can stop it. The three surfaces share `archiveSummary()` and
+destructor can stop it. The surfaces share `archiveSummary()` and
 `archiveCheckMessage()` for the wording and each keeps its own result line;
 the search-row line is hit-tested from the rectangle the draw recorded.
+`startFromLocalFile()` is the same task for a file already on disk, used by
+Details when the archive is complete: it lists the real archive in place
+through `ArchiveInspector`, with no swarm and no pieces, and reports a
+password-protected one instead of showing it as empty.
 
 **Local hashing.** When the metadata has no whole-file hash, Details asks
 `findLocalHashTarget()` for a file that is complete, can run, and whose recorded

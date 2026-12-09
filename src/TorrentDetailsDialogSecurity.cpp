@@ -37,9 +37,9 @@ void TorrentDetailsDialog::createSecurityTab() {
     m_checkArchiveButton = new Fl_Button(440, 48, 140, 26, "Check archive");
     m_checkArchiveButton->callback(onCheckArchiveClicked, this);
     m_checkArchiveButton->tooltip(
-        "Reads only the index of a RAR or ZIP (two pieces for ZIP/RAR5, a "
-        "bounded header walk for older RAR) to list what is "
-        "inside. The pieces go to a temporary folder and are deleted.");
+        "Reads only the index of a RAR or ZIP. A file already downloaded is "
+        "read in place; otherwise only the pieces at its ends are fetched. "
+        "Nothing is extracted or run.");
     m_checkArchiveButton->deactivate();
 
     m_securityBuffer = new Fl_Text_Buffer();
@@ -207,11 +207,16 @@ void TorrentDetailsDialog::onCheckArchiveClicked(Fl_Widget*, void* data) {
 void TorrentDetailsDialog::checkArchive() {
     if (m_archiveRunning || !m_torrent) return;
 
-    // The first archive in the torrent, so the answer names one file.
+    // The first archive in the torrent, so the answer names one file. A
+    // complete one is preferred: when it is already on disk the whole archive
+    // can be read in place instead of fetching pieces from the swarm.
     const std::vector<TorrentItem::FileInfo> files = m_torrent->getFiles();
     const TorrentItem::FileInfo* archive = nullptr;
     for (const TorrentItem::FileInfo& file : files) {
-        if (ArchiveInspector::canListBeforeDownload(file.path)) {
+        if (!ArchiveInspector::canListBeforeDownload(file.path)) continue;
+        if (!archive) archive = &file;
+        if (file.complete && !file.absolutePath && !file.symlink &&
+            staysInsideTorrentFolder(file.path)) {
             archive = &file;
             break;
         }
@@ -223,35 +228,22 @@ void TorrentDetailsDialog::checkArchive() {
         return;
     }
 
-    std::shared_ptr<const lt::torrent_info> info =
-        m_torrent->getHandle().torrent_file();
-    if (!info) {
-        m_archiveLine =
-            "Archive: the metadata is not here yet, so its pieces cannot be "
-            "located.";
-        m_archiveEntries.clear();
-        updateSecurity();
-        return;
+    // A path recorded in torrent metadata is attacker-controlled, so it is
+    // only turned into a disk path when it stays inside the torrent folder.
+    std::string localPath;
+    if (archive->complete && !archive->absolutePath && !archive->symlink &&
+        staysInsideTorrentFolder(archive->path)) {
+        const std::filesystem::path disk =
+            std::filesystem::path(m_torrent->getSavePath()) /
+            std::filesystem::path(archive->path);
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(disk, ec)) {
+            localPath = disk.string();
+        }
     }
-
-    // Handing the metadata over means no second exchange with the swarm. The
-    // shared_ptr is only read from here on, so dropping const is safe.
-    lt::add_torrent_params params;
-    params.ti = std::const_pointer_cast<lt::torrent_info>(info);
-
-    const int index = archive->fileIndex;
-    const std::string path = archive->path;
-    m_archiveRunning = true;
-    m_archiveLine.clear();
-    m_archiveEntries.clear();
-    updateSecurity();
 
     std::shared_ptr<bool> alive = m_alive;
     TorrentDetailsDialog* self = this;
-
-    // One task owns the worker thread, the cancellation and the hop back to the
-    // UI thread; this dialog only says what to check and what to do with the
-    // answer.
     auto deliver = [self, alive](ArchiveCheckTask::Result result) {
         if (!alive || !*alive) return;
         self->m_archiveRunning = false;
@@ -260,6 +252,42 @@ void TorrentDetailsDialog::checkArchive() {
         self->updateSecurity();
     };
 
+    std::shared_ptr<const lt::torrent_info> info;
+    if (localPath.empty()) {
+        info = m_torrent->getHandle().torrent_file();
+        if (!info) {
+            m_archiveLine =
+                "Archive: the metadata is not here yet, so its pieces cannot "
+                "be located.";
+            m_archiveEntries.clear();
+            updateSecurity();
+            return;
+        }
+    }
+
+    const int index = archive->fileIndex;
+    const std::string path = archive->path;
+    m_archiveRunning = true;
+    m_archiveLine.clear();
+    m_archiveEntries.clear();
+    updateSecurity();
+
+    if (!localPath.empty()) {
+        // Already downloaded: read the real file. No swarm, no pieces, and the
+        // whole index is available rather than its two ends.
+        m_archiveTask =
+            ArchiveCheckTask::startFromLocalFile(localPath, deliver);
+        return;
+    }
+
+    // Handing the metadata over means no second exchange with the swarm. The
+    // shared_ptr is only read from here on, so dropping const is safe.
+    lt::add_torrent_params params;
+    params.ti = std::const_pointer_cast<lt::torrent_info>(info);
+
+    // One task owns the worker thread, the cancellation and the hop back to the
+    // UI thread; this dialog only says what to check and what to do with the
+    // answer.
     m_archiveTask = ArchiveCheckTask::startFromParams(std::move(params), index,
                                                       path, deliver);
 }

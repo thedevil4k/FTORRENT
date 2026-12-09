@@ -122,19 +122,22 @@ bool hasParentSegment(const std::string& path) {
 }
 
 bool staysInsideTorrent(const SecurityFile& file) {
-    if (file.path.empty()) return false;
     if (file.symlink || file.absolutePath) return false;
-    const char first = file.path.front();
-    if (first == '/' || first == '\\') return false;
-    if (file.path.size() > 1 &&
-        std::isalpha(static_cast<unsigned char>(first)) &&
-        file.path[1] == ':') {
-        return false;
-    }
-    return !hasParentSegment(file.path);
+    return staysInsideTorrentFolder(file.path);
 }
 
 } // namespace
+
+bool staysInsideTorrentFolder(const std::string& path) {
+    if (path.empty()) return false;
+    const char first = path.front();
+    if (first == '/' || first == '\\') return false;
+    if (path.size() > 1 && std::isalpha(static_cast<unsigned char>(first)) &&
+        path[1] == ':') {
+        return false;
+    }
+    return !hasParentSegment(path);
+}
 
 ReputationTarget findLocalHashTarget(const std::vector<SecurityFile>& files,
                                      const std::vector<bool>& complete) {

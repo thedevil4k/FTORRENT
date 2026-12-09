@@ -17,6 +17,9 @@
 #                   read-only listing inside a generated ZIP, the RAR5/ZIP
 #                   fixtures and the refusals for bad input (only when
 #                   libarchive is found)
+#   archive_local   a downloaded archive read in place through
+#                   ArchiveCheckTask: a plain ZIP lists, a password-protected
+#                   RAR reports the lock instead of an empty listing
 #   security_analyzer
 #                   the metadata heuristics: file families, hostile names,
 #                   symlinks, torrent-level counts and the non-verdict wording
@@ -141,6 +144,7 @@ ftorrent_add_test(format format.cpp)
 # this test through ftorrent_core's PUBLIC compile definition.
 if(FTORRENT_HAVE_LIBARCHIVE)
     ftorrent_add_test(archive_inspector archive_inspector.cpp)
+    ftorrent_add_test(archive_local archive_local.cpp)
     ftorrent_add_test(quarantine_download quarantine_download.cpp)
     # The quarantine download of an archive, end to end: download the pieces,
     # hash the file, extract the runnable entries inside the quarantine
@@ -148,7 +152,7 @@ if(FTORRENT_HAVE_LIBARCHIVE)
     ftorrent_add_test(torrent_file_hash torrent_file_hash.cpp)
     # Real RAR5 and hostile-name ZIP fixtures. The paths are compiled in so the
     # tests can run from any working directory, including a multi-config IDE.
-    foreach(archive_test archive_inspector quarantine_download torrent_file_hash)
+    foreach(archive_test archive_inspector quarantine_download torrent_file_hash archive_local)
         target_compile_definitions(${archive_test} PRIVATE
             FTORRENT_ARCHIVE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/archives")
     endforeach()
@@ -250,9 +254,10 @@ if(FTORRENT_QUALITY_GATES)
 endif()
 if(FTORRENT_HAVE_LIBARCHIVE)
     add_test(NAME archive_inspector COMMAND archive_inspector)
+    add_test(NAME archive_local COMMAND archive_local)
     add_test(NAME quarantine_download COMMAND quarantine_download)
     add_test(NAME torrent_file_hash COMMAND torrent_file_hash)
-    list(APPEND FTORRENT_TESTS archive_inspector quarantine_download torrent_file_hash)
+    list(APPEND FTORRENT_TESTS archive_inspector archive_local quarantine_download torrent_file_hash)
 endif()
 
 foreach(t ${FTORRENT_TESTS})
@@ -303,6 +308,9 @@ set_tests_properties(flows PROPERTIES LABELS "network")
 if(FTORRENT_HAVE_LIBARCHIVE)
     set_tests_properties(archive_inspector quarantine_download
         PROPERTIES LABELS "unit")
+    # The local archive read is delivered through Fl::awake(), so it needs the
+    # FLTK event loop even though it opens no window.
+    set_tests_properties(archive_local PROPERTIES LABELS "ui")
 endif()
 
 # The assets-missing variant: a copy of the binary in a directory of its own, with
