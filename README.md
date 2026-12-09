@@ -98,7 +98,7 @@ This flow is implemented on `experimental` and covered by offline/loopback tests
 
 ## Building from source
 
-Requires **CMake 3.15+**, a C++20 compiler (GCC 11+, Clang 14+ or VS 2022), **FLTK**, **libtorrent-rasterbar**, **OpenSSL**, zlib, libpng and libjpeg. **libarchive** is optional and backs the internal read-only RAR/ZIP engine.
+Requires **CMake 3.15+**, a C++20 compiler (GCC 11+, Clang 14+ or VS 2022), **FLTK**, **libtorrent-rasterbar 2.0+**, **OpenSSL**, zlib, libpng and libjpeg. **libarchive** is optional and backs the internal read-only RAR/ZIP engine. The exact versions and the pinning policy are in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ```bash
 # Linux — installs every build and test dependency first

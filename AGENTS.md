@@ -1,9 +1,10 @@
 # AGENTS.md - working on FTorrent
 
 FTorrent is a BitTorrent client in C++20 (FLTK for the UI, libtorrent for the
-engine, libarchive for archives). Windows is the primary target, Linux and macOS
-build from the same sources. This file is the contract for any change: read it
-before editing, and update it when a rule changes.
+engine, libarchive for archives). Windows is the primary target and Linux is
+the other supported platform; macOS is not supported, because there is no Mac
+to test it on. This file is the contract for any change: read it before editing,
+and update it when a rule changes.
 
 ## Product invariants
 

@@ -74,11 +74,15 @@ else()
     message(STATUS "libarchive not found: internal RAR/ZIP engine disabled")
 endif()
 
-# Try to find Libtorrent via CMake config or pkg-config
-find_package(LibtorrentRasterbar QUIET)
+# Try to find Libtorrent via CMake config or pkg-config.
+#
+# 2.0 is the floor the code is written against: it uses the libtorrent 2.x API,
+# with #if guards for the 2.0/2.1 differences. Asking for it here turns an old
+# 1.2 install into a clear configure error instead of a wall of compile errors.
+find_package(LibtorrentRasterbar 2.0 QUIET)
 if(NOT LibtorrentRasterbar_FOUND)
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(LIBTORRENT libtorrent-rasterbar REQUIRED IMPORTED_TARGET)
+    pkg_check_modules(LIBTORRENT libtorrent-rasterbar>=2.0 REQUIRED IMPORTED_TARGET)
     add_library(LibtorrentRasterbar::torrent-rasterbar ALIAS PkgConfig::LIBTORRENT)
 endif()
 

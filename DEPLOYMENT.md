@@ -1,6 +1,6 @@
 # 📦 FTorrent Deployment Guide
 
-This guide provides instructions for building FTorrent as a distributable package for Windows, Linux, and macOS.
+This guide provides instructions for building FTorrent as a distributable package for Windows and Linux. macOS is not a supported target: there is no Mac hardware to test it on, so no artifact is published for it.
 
 ## 🚀 Unified Deployment Strategy
 
@@ -9,7 +9,7 @@ FTorrent uses **CMake** and **CPack** to generate native installers automaticall
 ### Prerequisites (All Platforms)
 - **CMake 3.15+**
 - **vcpkg** (Cross-platform package manager)
-- **Compiler** (MSVC on Windows, GCC/Clang on Linux/macOS)
+- **Compiler** (MSVC on Windows, GCC/Clang on Linux)
 
 ---
 
@@ -96,20 +96,11 @@ bash ./scripts/flatpak/test-flatpak.sh
 
 ---
 
-## 🍎 macOS Deployment
+## 🍎 macOS
 
-### 1. Build
-```bash
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-cmake --build .
-```
-
-### 2. Generate Disk Image (DMG)
-```bash
-cpack
-```
-This will generate `FTorrent-<version>-Darwin.dmg`.
+Not supported. The sources keep the usual `__APPLE__` branches, but there is no
+Mac to test on and no artifact is published. A volunteer with a Mac can try the
+CMake DragNDrop packaging, but it is not a supported build.
 
 ---
 
@@ -117,7 +108,6 @@ This will generate `FTorrent-<version>-Darwin.dmg`.
 
 ### Code Signing
 - **Windows**: Use `signtool.exe` with a certificate to avoid "SmartScreen" warnings.
-- **macOS**: Use `codesign` and `notarization` to allow running without gatekeeper issues.
 
 ### What the 0.6.0 binaries promise about data
 These are worth checking before a release, because a regression here is silent:
@@ -144,11 +134,11 @@ These are worth checking before a release, because a regression here is silent:
 | **Windows** | .zip | Portable | No installation required |
 | **Debian/Ubuntu** | .deb | dpkg | Native Linux Package |
 | **Fedora/SUSE** | .rpm | rpmbuild | Native Linux Package |
-| **macOS** | .dmg | DragNDrop | Application Bundle |
+| **macOS** | - | - | Not supported |
 | **Universal Linux** | Flatpak | Flatpak | Sandbox Distribution |
 
 ---
 
 ## 🔧 Automation (CI/CD)
 
-For automated builds, use **GitHub Actions**. A sample workflow is available in `.github/workflows/build-deploy.yml`.
+For automated builds, use **GitHub Actions**. The workflow is `.github/workflows/build.yml`.
