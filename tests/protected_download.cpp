@@ -96,6 +96,12 @@ int main() {
         out << "MZ new payload";
     }
     makeExecutable(setup);
+#ifndef _WIN32
+    // POSIX mode bits do not inherit; the app re-seals the stored folder before
+    // using it. Windows gets the deny ACE through inheritance instead.
+    ok(ProtectedDownload::reseal(fresh.string(), error),
+       "the folder is sealed again before reading");
+#endif
     ok(fs::is_regular_file(setup), "the file was written");
     ok(!NoExecute::executionAllowed(setup),
        "a file created after sealing cannot be opened for execution");
@@ -106,6 +112,10 @@ int main() {
         out << "MZ nested payload";
     }
     makeExecutable(nested);
+#ifndef _WIN32
+    ok(ProtectedDownload::reseal(fresh.string(), error),
+       "the tree is sealed again before reading");
+#endif
     ok(!NoExecute::executionAllowed(nested),
        "the rule reaches a file in a subdirectory made later");
 
@@ -171,6 +181,10 @@ int main() {
         out << "MZ recreated payload";
     }
     makeExecutable(recreated);
+#ifndef _WIN32
+    ok(ProtectedDownload::reseal(fresh.string(), error),
+       "the recreated folder is sealed again before reading");
+#endif
     ok(!NoExecute::executionAllowed(recreated),
        "the recreated folder is sealed before a torrent lands there");
 

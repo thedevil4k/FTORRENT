@@ -40,33 +40,42 @@ int SecurityFileBrowser::addFile(const std::string& label,
         style.runnable ? RiskLevel::Critical : assessment.level;
     style.badges = SecurityBadge::contentBadgesFor(file);
     const int line = add(label.c_str(), checked ? 1 : 0);
-    if (line > 0) m_styles[item_at(line)] = std::move(style);
+    if (line > 0) {
+        // The browser owns this text buffer and keeps it until the row is
+        // removed, so its pointer is a stable key: no copy of the label.
+        m_styles[text(line)] = std::move(style);
+    }
     return line;
 }
 
 void SecurityFileBrowser::clearRows() {
-    // The keys are item pointers owned by the browser; drop them before the
+    // The keys are text buffers owned by the browser; drop them before the
     // items are deleted.
     m_styles.clear();
     clear();
 }
 
 RiskLevel SecurityFileBrowser::rowRisk(int item) const {
-    if (item <= 0) return RiskLevel::Unknown;
-    const RowStyle* style = styleFor(item_at(item));
-    return style ? style->level : RiskLevel::Unknown;
+    const char* key = item > 0 ? text(item) : nullptr;
+    if (!key) return RiskLevel::Unknown;
+    const auto found = m_styles.find(key);
+    return found == m_styles.end() ? RiskLevel::Unknown : found->second.level;
 }
 
 std::vector<ContentBadge> SecurityFileBrowser::rowBadges(int item) const {
-    if (item <= 0) return {};
-    const RowStyle* style = styleFor(item_at(item));
-    return style ? style->badges : std::vector<ContentBadge>();
+    const char* key = item > 0 ? text(item) : nullptr;
+    if (!key) return {};
+    const auto found = m_styles.find(key);
+    return found == m_styles.end() ? std::vector<ContentBadge>()
+                                   : found->second.badges;
 }
 
 const SecurityFileBrowser::RowStyle*
 SecurityFileBrowser::styleFor(const void* item) const {
     if (!item) return nullptr;
-    const auto found = m_styles.find(item);
+    const auto* row = static_cast<const cb_item*>(item);
+    if (!row->text) return nullptr;
+    const auto found = m_styles.find(row->text);
     return found == m_styles.end() ? nullptr : &found->second;
 }
 
@@ -86,14 +95,23 @@ void SecurityFileBrowser::ensureBadgeImages() const {
     m_badgeLoaded = true;
 }
 
-int SecurityFileBrowser::item_height(void* item) const {
+int SecurityFileBrowser::item_height(void*) const {
     // The rows have to be at least as tall as a badge, or a 15 px icon would
-    // be clipped by (or bleed into) the line above.
-    return std::max(Fl_Check_Browser::item_height(item), kBadgeBox + 2);
+    // be clipped by (or bleed into) the line above. Fl_Check_Browser's own
+    // answer is textsize() + 2; it is private in FLTK 1.3, so the rule is
+    // written here instead of calling it.
+    return std::max(textsize() + 2, kBadgeBox + 2);
 }
 
 int SecurityFileBrowser::item_width(void* item) const {
-    int width = Fl_Check_Browser::item_width(item);
+    // Same arithmetic Fl_Check_Browser uses (text width plus the checkbox and
+    // its margins), plus the badges this subclass draws. Written here for the
+    // same reason as item_height().
+    const auto* row = static_cast<const Fl_Check_Browser::cb_item*>(item);
+    const char* text = row && row->text ? row->text : "";
+    const int checkSize = textsize() - 2;
+    fl_font(textfont(), textsize());
+    int width = static_cast<int>(fl_width(text)) + checkSize + 8;
     if (const RowStyle* style = styleFor(item)) {
         width += static_cast<int>(style->badges.size()) *
                  (kBadgeBox + kBadgeGap);

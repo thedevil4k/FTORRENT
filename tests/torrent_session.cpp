@@ -15,6 +15,7 @@
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/entry.hpp>
 #include <libtorrent/file_storage.hpp>
+#include <libtorrent/version.hpp>
 
 #include <chrono>
 #include <filesystem>
@@ -49,9 +50,15 @@ int main() {
         out << "data";
     }
 
+#if LIBTORRENT_VERSION_NUM >= 20100
     std::vector<lt::create_file_entry> files;
     files.emplace_back("data.bin", 4);
     lt::create_torrent creator(std::move(files));
+#else
+    lt::file_storage files;
+    files.add_file("data.bin", 4);
+    lt::create_torrent creator(files);
+#endif
     lt::set_piece_hashes(creator, (root / "payload").string());
     const lt::entry metadata = creator.generate();
     std::vector<char> encoded;

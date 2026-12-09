@@ -156,10 +156,7 @@ bool executionAllowedImpl(const fs::path& path) {
 
 bool applyPermissions(const fs::path& root, std::string& error) {
     std::error_code ec;
-    fs::permissions(root,
-                    fs::perms::owner_all | fs::perms::group_none |
-                        fs::perms::others_none,
-                    fs::perm_options::replace, ec);
+    fs::permissions(root, fs::perms::owner_all, fs::perm_options::replace, ec);
     if (ec) {
         error = "could not restrict the folder: " + ec.message();
         return false;
@@ -170,10 +167,8 @@ bool applyPermissions(const fs::path& root, std::string& error) {
         const bool directory = it->is_directory(ec);
         if (ec) break;
         const fs::perms mode =
-            directory ? (fs::perms::owner_all | fs::perms::group_none |
-                         fs::perms::others_none)
-                      : (fs::perms::owner_read | fs::perms::owner_write |
-                         fs::perms::group_none | fs::perms::others_none);
+            directory ? fs::perms::owner_all
+                      : (fs::perms::owner_read | fs::perms::owner_write);
         fs::permissions(it->path(), mode, fs::perm_options::replace, ec);
         if (ec) break;
     }

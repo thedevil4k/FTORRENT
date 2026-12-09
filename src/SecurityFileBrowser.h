@@ -56,7 +56,7 @@ private:
     const RowStyle* styleFor(const void* item) const;
     void ensureBadgeImages() const;
 
-    std::unordered_map<const void*, RowStyle> m_styles;
+    std::unordered_map<const char*, RowStyle> m_styles;
     mutable Fl_Image* m_badgeImages[static_cast<int>(ContentBadge::Count)]{};
     mutable bool m_badgeDark = false;
     mutable bool m_badgeLoaded = false;

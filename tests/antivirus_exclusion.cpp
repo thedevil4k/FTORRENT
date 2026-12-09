@@ -43,8 +43,9 @@ int main() {
                     "an empty path matches nothing");
 
     testsupport::section("the platform probe");
-    const AntivirusExclusion::Status status = AntivirusExclusion::forPath(
-        std::filesystem::temp_directory_path().string());
+    const AntivirusExclusion::ExclusionStatus status =
+        AntivirusExclusion::forPath(
+            std::filesystem::temp_directory_path().string());
 #ifdef _WIN32
     if (status.available) {
         testsupport::ok(status.product == "Windows Defender",

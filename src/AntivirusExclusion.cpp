@@ -94,9 +94,9 @@ bool AntivirusExclusion::matches(const std::string& path,
     return false;
 }
 
-AntivirusExclusion::Status
+AntivirusExclusion::ExclusionStatus
 AntivirusExclusion::forPath(const std::string& path) {
-    Status status;
+    ExclusionStatus status;
 #ifdef _WIN32
     status.product = "Windows Defender";
     std::vector<std::string> exclusions;

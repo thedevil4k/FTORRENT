@@ -71,6 +71,12 @@ int main() {
         std::ofstream out(control, std::ios::binary);
         out << "an ordinary file outside quarantine";
     }
+    // A freshly written file has no execute bit on POSIX; give it one so the
+    // probe is asked a question that can actually be answered "yes".
+    std::error_code controlPermEc;
+    std::filesystem::permissions(control, std::filesystem::perms::owner_exec,
+                                 std::filesystem::perm_options::add,
+                                 controlPermEc);
     ok(Quarantine::executionAllowed(control.string()),
        "a file outside quarantine can still be opened for execution");
     std::error_code controlEc;

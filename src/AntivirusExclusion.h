@@ -14,7 +14,7 @@
  */
 namespace AntivirusExclusion {
 
-struct Status {
+struct ExclusionStatus {
     bool available = false; // false: nothing on this platform can be asked
     bool excluded = false;
     std::string product; // "Windows Defender" when available
@@ -24,7 +24,7 @@ struct Status {
 
 // Asks the platform about 'path' (UTF-8). On Windows it reads Defender's
 // exclusion list from the registry; elsewhere it reports unavailable.
-Status forPath(const std::string& path);
+ExclusionStatus forPath(const std::string& path);
 
 // Pure helper, exposed for the test: true when 'path' is an exclusion or lies
 // below one. Matching is by whole path component, so "C:\Download" is not

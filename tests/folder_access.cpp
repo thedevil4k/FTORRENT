@@ -74,6 +74,12 @@ int main() {
         out << "MZ payload written after sealing";
     }
     makeExecutable(payload);
+#ifndef _WIN32
+    // POSIX mode bits are not inherited by files created later, so the app
+    // seals the folder again before reading anything in it. Do the same here.
+    ok(NoExecute::seal(vault, error),
+       "the folder can be sealed again before reading");
+#endif
     const FolderAccess::Permissions sealed =
         FolderAccess::inspect(payload.string());
     ok(sealed.exists, "the sealed file exists");

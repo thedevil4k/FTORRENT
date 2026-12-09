@@ -308,7 +308,7 @@ void PreferencesDialog::updatePathStatus() {
         } else if (!permissions.exists) {
             text = "Antivirus: the folder does not exist.";
         } else {
-            const AntivirusExclusion::Status av =
+            const AntivirusExclusion::ExclusionStatus av =
                 AntivirusExclusion::forPath(path);
             if (!av.available) {
                 text = "Antivirus: " + (av.reason.empty()

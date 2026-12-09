@@ -233,6 +233,12 @@ int main() {
                             fs::perms::owner_exec | fs::perms::owner_read |
                                 fs::perms::owner_write,
                             fs::perm_options::add, permEc);
+#ifndef _WIN32
+            // POSIX mode bits are not inherited by new files. The window's
+            // Create and protect button is the repair action, so use it the
+            // way a user would before reading the file.
+            create[0]->do_callback();
+#endif
             testsupport::ok(!NoExecute::executionAllowed(setup),
                             "a file written after the click cannot run");
         }

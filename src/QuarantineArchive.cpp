@@ -38,6 +38,7 @@ bool cancelled(const std::atomic<bool>* flag) {
 
 #ifdef FTORRENT_HAVE_LIBARCHIVE
 
+#ifdef _WIN32
 std::filesystem::path pathFromUtf8(const std::string& text) {
 #if defined(__cpp_char8_t)
     return std::filesystem::path(std::u8string(
@@ -46,6 +47,7 @@ std::filesystem::path pathFromUtf8(const std::string& text) {
     return std::filesystem::u8path(text);
 #endif
 }
+#endif // _WIN32
 
 struct ArchiveCloser {
     void operator()(archive* value) const {

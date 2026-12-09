@@ -22,10 +22,12 @@ compiles and the tests pass.
   written for hashing or uploading is a fresh folder under the system temp
   directory, sealed with `NoExecute` through `Quarantine::denyExecution()` (no
   execute permission) and deleted when its owner is done. Never the download
-  folder, never a file that can run. The rule is inherited by files in the
-  subdirectories a torrent creates, and sealing is verified by asking the
-  operating system whether a file can still be opened for execution; a file
-  that can is a failure.
+  folder, never a file that can run. On Windows the deny ACE is inherited by
+  files in the subdirectories a torrent creates; on POSIX mode bits are not
+  inherited, so the folder stays 0700 and the rule is applied again before any
+  bytes are read or uploaded. Sealing is verified by asking the operating
+  system whether a file can still be opened for execution; a file that can is a
+  failure.
 - **The protected download folder keeps its files from running.** When the user
   asks the Security window for one, only a new or empty folder is accepted
   (sealing a populated folder would stop programs the user already has from

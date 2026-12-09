@@ -125,10 +125,7 @@ std::string SystemUtils::getConfigDir() {
     // is the no-home fallback, where changing the current directory's mode
     // would touch something that is not ours.
     if (path != ".") {
-        std::filesystem::permissions(path,
-                                     std::filesystem::perms::owner_all |
-                                         std::filesystem::perms::group_none |
-                                         std::filesystem::perms::others_none,
+        std::filesystem::permissions(path, std::filesystem::perms::owner_all,
                                      std::filesystem::perm_options::replace,
                                      ec);
     }
