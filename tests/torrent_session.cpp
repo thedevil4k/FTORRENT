@@ -7,6 +7,7 @@
 // leaves resume data behind.
 #include "SettingsManager.h"
 #include "SystemUtils.h"
+#include "TorrentManager.h"
 #include "TorrentSession.h"
 #include "test_support.h"
 
@@ -90,6 +91,41 @@ int main() {
         }
     }
     testsupport::ok(saved, "a .fastresume file was written before the exit");
+
+    testsupport::section("the manager syncs one torrent and its totals");
+    // The resume file above would be restored by the manager as a pre-existing
+    // torrent; this section starts it from an empty state.
+    fs::remove_all(resumeDir, ec);
+    {
+        TorrentManager manager;
+        testsupport::ok(manager.initialize(), "the manager starts");
+        testsupport::ok(
+            manager.addTorrentFile(torrentPath.string(),
+                                   (root / "manager-download").string()),
+            "it accepts the torrent");
+
+        bool listed = false;
+        for (int i = 0; i < 100 && !listed; ++i) {
+            manager.update();
+            listed = manager.getTorrentCount() == 1;
+            if (!listed) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        }
+        testsupport::ok(listed, "the sync lists it exactly once");
+        testsupport::ok(manager.getTotalDownloadRate() == 0 &&
+                            manager.getTotalUploadRate() == 0,
+                        "the rates come from the same snapshot (no peers)");
+
+        if (listed) {
+            const std::string hash = manager.getAllTorrents()[0]->getHash();
+            manager.removeTorrent(hash, false);
+            manager.update();
+            testsupport::ok(manager.getTorrentCount() == 0,
+                            "a removal is reflected by the next sync");
+        }
+        manager.shutdown();
+    }
 
     fs::remove_all(root, ec);
     testsupport::removeScratchConfig("torrent_session");

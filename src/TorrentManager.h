@@ -108,6 +108,11 @@ private:
 
     std::chrono::steady_clock::time_point m_lastIpCheck;
 
+    // Totals from the last update()'s single status snapshot. The status bar
+    // reads them instead of iterating every handle again, twice.
+    std::atomic<int> m_lastDownloadRate{0};
+    std::atomic<int> m_lastUploadRate{0};
+
     // Thread synchronization
     mutable std::mutex m_torrentsMutex;
     mutable std::mutex m_callbacksMutex;

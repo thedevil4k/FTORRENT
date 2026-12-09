@@ -4,6 +4,8 @@
 #include <libtorrent/hex.hpp>
 #include <chrono>
 #include <filesystem>
+#include <unordered_map>
+#include <unordered_set>
 #include "SystemUtils.h"
 #include "SettingsManager.h"
 
@@ -255,17 +257,11 @@ int TorrentManager::getTorrentCount() const {
 }
 
 int TorrentManager::getTotalDownloadRate() const {
-    if (!m_initialized.load()) {
-        return 0;
-    }
-    return m_session->getDownloadRate();
+    return m_lastDownloadRate.load();
 }
 
 int TorrentManager::getTotalUploadRate() const {
-    if (!m_initialized.load()) {
-        return 0;
-    }
-    return m_session->getUploadRate();
+    return m_lastUploadRate.load();
 }
 
 int TorrentManager::getActiveTorrentsCount() const {
@@ -317,11 +313,19 @@ void TorrentManager::update() {
         // Sync with libtorrent session
         syncTorrentsInternal();
 
-        // Update all torrent items
+        // Update all torrent items once, and take the totals from the same
+        // status snapshot instead of asking every handle again for the status
+        // bar.
+        int totalDown = 0;
+        int totalUp = 0;
         for (auto& torrent : m_torrents) {
             torrent->update();
+            totalDown += torrent->getDownloadRate();
+            totalUp += torrent->getUploadRate();
             notifyTorrentUpdated(torrent.get());
         }
+        m_lastDownloadRate.store(totalDown);
+        m_lastUploadRate.store(totalUp);
     }
 
     // IP Address Check (every 15 minutes)
@@ -401,49 +405,41 @@ void TorrentManager::syncTorrentsInternal() {
 
     auto handles = m_session->getTorrents();
 
-    // 1. Identify torrents to remove
-    std::vector<std::string> toRemove;
-    for (const auto& item : m_torrents) {
-        if (!item) continue;
-
-        std::string hash = item->getHash();
-        auto it = std::find_if(handles.begin(), handles.end(),
-                               [&hash](const lt::torrent_handle& h) {
-                                   return h.is_valid() &&
-                                          TorrentItem::toHex(
-                                              h.info_hashes().v1) == hash;
-                               });
-
-        if (it == handles.end()) {
-            toRemove.push_back(hash);
-        }
-    }
-
-    // 2. Remove identified torrents
-    for (const auto& hash : toRemove) {
-        notifyTorrentRemoved(hash);
-        m_torrents.erase(
-            std::remove_if(m_torrents.begin(), m_torrents.end(),
-                           [&hash](const std::unique_ptr<TorrentItem>& item) {
-                               return item && item->getHash() == hash;
-                           }),
-            m_torrents.end());
-    }
-
-    // 3. Add new torrents
+    // One hash per handle, once. The old nested find_if compared every item
+    // with every handle on every tick, which is quadratic in the number of
+    // torrents; this is linear.
+    std::unordered_map<std::string, lt::torrent_handle> byHash;
+    byHash.reserve(handles.size());
     for (const auto& handle : handles) {
-        if (!handle.is_valid()) {
+        if (!handle.is_valid()) continue;
+        byHash[TorrentItem::toHex(handle.info_hashes().v1)] = handle;
+    }
+
+    // 1. Remove the items the session no longer has.
+    std::unordered_set<std::string> known;
+    known.reserve(m_torrents.size());
+    for (auto it = m_torrents.begin(); it != m_torrents.end();) {
+        if (!*it) {
+            it = m_torrents.erase(it);
             continue;
         }
-
-        std::string hash = TorrentItem::toHex(handle.info_hashes().v1);
-
-        if (!findTorrentInternal(hash)) {
-            auto newTorrent = std::make_unique<TorrentItem>(handle);
-            TorrentItem* ptr = newTorrent.get();
-            m_torrents.push_back(std::move(newTorrent));
-            notifyTorrentAdded(ptr);
+        const std::string hash = (*it)->getHash();
+        if (byHash.find(hash) == byHash.end()) {
+            notifyTorrentRemoved(hash);
+            it = m_torrents.erase(it);
+        } else {
+            known.insert(hash);
+            ++it;
         }
+    }
+
+    // 2. Add the handles no item represents yet.
+    for (const auto& [hash, handle] : byHash) {
+        if (known.count(hash) != 0) continue;
+        auto newTorrent = std::make_unique<TorrentItem>(handle);
+        TorrentItem* ptr = newTorrent.get();
+        m_torrents.push_back(std::move(newTorrent));
+        notifyTorrentAdded(ptr);
     }
 }
 

@@ -284,6 +284,8 @@ private:
     // Latency measurement
     int m_latency = -1;
     int m_latencyTicker = 0;
+    // Counts 100 ms ticks; the engine snapshot runs every other one.
+    int m_engineTicker = 0;
 
     // Layout constants
     static constexpr int MENU_HEIGHT = 0;

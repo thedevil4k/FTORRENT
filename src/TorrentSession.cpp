@@ -414,34 +414,6 @@ void TorrentSession::setRamMode(int mode) {
     m_session->apply_settings(pack);
 }
 
-int TorrentSession::getDownloadRate() const {
-    if (!m_initialized || !m_session) {
-        return 0;
-    }
-    int total = 0;
-    auto handles = m_session->get_torrents();
-    for (const auto& h : handles) {
-        if (h.is_valid()) {
-            total += h.status().download_rate;
-        }
-    }
-    return total;
-}
-
-int TorrentSession::getUploadRate() const {
-    if (!m_initialized || !m_session) {
-        return 0;
-    }
-    int total = 0;
-    auto handles = m_session->get_torrents();
-    for (const auto& h : handles) {
-        if (h.is_valid()) {
-            total += h.status().upload_rate;
-        }
-    }
-    return total;
-}
-
 int TorrentSession::samplePeerRtt() const {
     if (!m_initialized || !m_session) return -1;
 

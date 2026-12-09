@@ -22,6 +22,11 @@ namespace {
 constexpr double UPDATE_INTERVAL_SECONDS = 0.1;
 constexpr int TICKS_PER_SECOND =
     static_cast<int>(1.0 / UPDATE_INTERVAL_SECONDS);
+// The engine snapshot (alerts, per-torrent status, table repaint) runs every
+// other tick, 5 times a second. That is still smooth for progress bars, and it
+// halves the status() calls and repaints without delaying anything a user can
+// notice. The timer itself keeps running at 10 Hz for the spinner.
+constexpr int ENGINE_UPDATE_TICKS = 2;
 // Latency asks libtorrent for peer lists, which is far too expensive for every
 // tick; the interval lives in PeerLatency.
 constexpr int LATENCY_SAMPLE_TICKS =
@@ -683,9 +688,13 @@ void MainWindow::updateTimerCallback(void* data) {
     MainWindow* win = (MainWindow*)data;
 
     if (win && win->m_manager) {
-        win->m_manager->update();
-        win->updateToolbar(); // Keep toolbar updated as selection might change
-                              // or items might disappear
+        win->m_engineTicker++;
+        if (win->m_engineTicker >= ENGINE_UPDATE_TICKS) {
+            win->m_engineTicker = 0;
+            win->m_manager->update();
+            win->updateToolbar(); // Keep toolbar updated as selection might
+                                  // change or items might disappear
+        }
 
         // Latency is sampled on this thread, from libtorrent's own peer list.
         // No external host is asked, and no worker writes UI state.

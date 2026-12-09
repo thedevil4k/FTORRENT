@@ -211,6 +211,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **Less work per tick.** The engine snapshot now runs at 5 Hz instead of 10, synchronising the torrent list is linear instead of quadratic, and the status bar takes its rates from the one status snapshot already taken for the table instead of asking every handle twice more.
 - **A downloaded archive can be read from Details.** Once the file is complete, **Check archive** lists the real archive in place instead of fetching pieces, and a password-protected one is reported rather than opened.
 - **The download folder is inspected, not assumed.** Preferences shows read, write and execute as three separate green/red answers and reports whether Windows Defender excludes the folder; Add Torrent shows the same permissions before a download starts.
 - **Checking engines is visible.** Opening search turns each engine dot amber while its probe is out and shows an animated "Checking search engines" line, instead of gray dots that could mean slow or broken.

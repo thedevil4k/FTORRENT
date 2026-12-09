@@ -46,7 +46,10 @@ void TorrentItem::update() {
         // identity. That broke TorrentManager's duplicate detection (it matches
         // on this hash), which threw the whole list away and rebuilt it on
         // every sync. handle.info_hashes() returns the real value.
-        m_hash = toHex(m_handle.info_hashes().v1);
+        //
+        // It never changes, so it is computed once per torrent instead of
+        // allocating a 40-character string on every tick.
+        if (m_hash.empty()) m_hash = toHex(m_handle.info_hashes().v1);
 
         // Size info
         m_totalSize = status.total_wanted;

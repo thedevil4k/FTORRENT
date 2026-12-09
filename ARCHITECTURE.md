@@ -709,13 +709,20 @@ UI → TorrentManager::addTorrentFile()
 
 ### Periodic Update:
 ```
-Timer → TorrentManager::update()
+Timer (10 Hz) → every other tick (5 Hz): TorrentManager::update()
       → TorrentSession::processAlerts()
-      → TorrentManager::syncTorrents()
-      → For each TorrentItem::update()
+      → TorrentManager::syncTorrents()   (hash map, linear in torrents)
+      → For each TorrentItem::update()   (one status() snapshot)
+      → Sum the rates from that same snapshot
       → Callback: onTorrentUpdated(item)
       → UI updates speeds/progress
+      → Status bar reads the cached totals, not the handles again
 ```
+
+The timer stays at 10 Hz for the engine-check spinner, but the engine snapshot
+and repaint run at 5 Hz: progress bars are still smooth and the work per second
+is halved. `TorrentManager::getTotalDownloadRate()`/`getTotalUploadRate()`
+return the totals of the last snapshot.
 
 ### Configuration:
 ```
