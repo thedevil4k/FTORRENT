@@ -107,7 +107,7 @@ bool AddTorrentDialog::validate() {
     if (!m_files.empty() && m_totalFileCount > 0) {
         m_filePriorities.assign(static_cast<std::size_t>(m_totalFileCount), 0);
         for (int row = 0; row < static_cast<int>(m_files.size()); ++row) {
-            if (!m_fileBrowser->checked(row + 1)) continue;
+            if (!isFileSelected(row)) continue;
             anySelected = true;
             int index = m_files[static_cast<std::size_t>(row)].fileIndex;
             if (index < 0) index = row;

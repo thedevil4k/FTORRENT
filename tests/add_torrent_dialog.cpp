@@ -305,6 +305,35 @@ int main() {
         testsupport::forceLayout(&dialog);
         testsupport::ok(!check->active(),
                         "a list without .zip/.rar disables the button");
+
+        testsupport::section(
+            "a huge list is capped and the rest is on request");
+        std::vector<TorrentFileEntry> many;
+        many.reserve(AddTorrentDialog::FILE_ROW_CAP + 3);
+        for (int i = 0; i < AddTorrentDialog::FILE_ROW_CAP + 3; ++i) {
+            const std::string path = "data/file" + std::to_string(i) + ".bin";
+            many.push_back(file(i, path.c_str()));
+        }
+        dialog.setFileList(many);
+        testsupport::forceLayout(&dialog);
+        testsupport::ok(browser->nitems() == AddTorrentDialog::FILE_ROW_CAP,
+                        "only the first rows are added to the browser");
+        auto* showAll = dynamic_cast<Fl_Button*>(byLabel(&dialog, "Show all"));
+        testsupport::ok(showAll != nullptr && showAll->visible(),
+                        "the remaining rows have a button");
+
+        // Uncheck a shown row, let the dialog copy the browser state into the
+        // model, then add the rest: the choice must survive the expansion.
+        browser->checked(2, 0);
+        browser->do_callback();
+        if (showAll) showAll->do_callback();
+        testsupport::forceLayout(&dialog);
+        testsupport::ok(browser->nitems() == static_cast<int>(many.size()),
+                        "showing all adds every row");
+        testsupport::ok(browser->checked(2) == 0,
+                        "the row unchecked before is still unchecked");
+        testsupport::ok(browser->checked(3) == 1,
+                        "a row that was not shown stayed selected");
     }
 
     {

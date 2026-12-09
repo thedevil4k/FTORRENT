@@ -56,6 +56,12 @@ class AddTorrentDialog : public Fl_Window {
 public:
     enum class Priority { Normal = 0, High = 1, Low = 2 };
 
+    // How many file rows are put in the browser at once. A torrent can list
+    // hundreds of thousands of files; adding them all before the window is
+    // usable is what made a huge one freeze. The rest are one button away, and
+    // they stay selected in the model while they are not shown.
+    static constexpr int FILE_ROW_CAP = 5000;
+
     AddTorrentDialog();
     ~AddTorrentDialog();
 
@@ -111,6 +117,8 @@ private:
 
     // Files display
     SecurityFileBrowser* m_fileBrowser;
+    Fl_Box* m_filesLabel;
+    Fl_Button* m_showAllFiles;
     Fl_Button* m_selectNonExecutables;
     Fl_Box* m_securityPanel;
     SecurityShieldBox* m_securityShield;
@@ -184,6 +192,11 @@ private:
     // row (row 1 is m_files[0]); fileIndex is the libtorrent index and may
     // contain gaps for pad files.
     std::vector<TorrentFileEntry> m_files;
+    // One selection per m_files entry, including rows not yet added to the
+    // browser. The browser is only a view of the first m_shownRows entries,
+    // so a capped list can still download (or skip) every file.
+    std::vector<char> m_fileSelected;
+    int m_shownRows = 0;
     int m_totalFileCount = 0;
     SecurityReport m_selectedReport;
     // Reputation of the hash the user asked about. Never starts on its own:
@@ -245,6 +258,11 @@ private:
     // the libtorrent file index, not by visible row.
     void showFiles(const std::vector<TorrentFileEntry>& files,
                    int totalFileCount);
+    // Adds the rows the cap held back and hides the button. Every selection in
+    // the model is applied to the new rows.
+    void ensureAllFileRows();
+    bool isFileSelected(int row) const;
+    static void onShowAllFiles(Fl_Widget* w, void* data);
     std::vector<TorrentFileEntry> selectedFiles() const;
     void updateSecurityPanel();
     void checkReputation();

@@ -203,10 +203,19 @@ void AddTorrentDialog::createUI() {
     m_priorityChoice->add("Low");
     m_priorityChoice->value(0); // Normal
 
-    Fl_Box* filesLabel =
-        new Fl_Box(kLeft, kFilesLabelY, 460, 20,
-                   "Files to download (uncheck to skip):");
-    filesLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    // Only visible when the file list was capped: the rest of the rows are
+    // added on request, because adding a hundred thousand rows is what made
+    // the dialog freeze.
+    m_showAllFiles = new Fl_Button(420, kOptionsY, 80, 24, "Show all");
+    m_showAllFiles->callback(onShowAllFiles, this);
+    m_showAllFiles->tooltip(
+        "Adds the remaining file rows to the list. They are already selected "
+        "for download; this only lets you see and uncheck them.");
+    m_showAllFiles->hide();
+
+    m_filesLabel = new Fl_Box(kLeft, kFilesLabelY, kContentWidth, 20,
+                              "Files to download (uncheck to skip):");
+    m_filesLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     m_fileBrowser = new SecurityFileBrowser(kLeft, kBrowserY, kContentWidth,
                                             kBrowserHeight);

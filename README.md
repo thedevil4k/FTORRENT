@@ -211,6 +211,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **A huge file list no longer freezes Add Torrent.** The first 5000 rows are drawn, every file stays selected in a model, and **Show all** adds the rest; the same model feeds the priority list, the hash and archive targets, so nothing hidden is silently skipped.
 - **Less work per tick.** The engine snapshot now runs at 5 Hz instead of 10, synchronising the torrent list is linear instead of quadratic, and the status bar takes its rates from the one status snapshot already taken for the table instead of asking every handle twice more.
 - **A downloaded archive can be read from Details.** Once the file is complete, **Check archive** lists the real archive in place instead of fetching pieces, and a password-protected one is reported rather than opened.
 - **The download folder is inspected, not assumed.** Preferences shows read, write and execute as three separate green/red answers and reports whether Windows Defender excludes the folder; Add Torrent shows the same permissions before a download starts.

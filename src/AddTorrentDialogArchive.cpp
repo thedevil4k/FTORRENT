@@ -25,8 +25,9 @@ const TorrentFileEntry* AddTorrentDialogArchive::target() const {
     }
 
     for (int row = 0; row < static_cast<int>(dlg->m_files.size()); ++row) {
-        if (!dlg->m_fileBrowser->checked(row + 1)) continue;
-        const TorrentFileEntry& file = dlg->m_files[static_cast<std::size_t>(row)];
+        if (!dlg->isFileSelected(row)) continue;
+        const TorrentFileEntry& file =
+            dlg->m_files[static_cast<std::size_t>(row)];
         if (ArchiveInspector::canListBeforeDownload(file.path)) return &file;
     }
 

@@ -57,7 +57,7 @@ bool AddTorrentDialogFileHash::calculateHash() {
     }
     if (!target) {
         for (int row = 0; row < static_cast<int>(dlg->m_files.size()); ++row) {
-            if (dlg->m_fileBrowser->checked(row + 1)) {
+            if (dlg->isFileSelected(row)) {
                 target = &dlg->m_files[static_cast<std::size_t>(row)];
                 break;
             }
