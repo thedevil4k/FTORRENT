@@ -74,7 +74,11 @@ sudo pacman -U build_linux/ftorrent-*.pkg.tar.zst
 
 ---
 
-## 📦 3. Building the Flatpak Bundle
+## 📦 3. Building the Flatpak Bundle (parked)
+
+Flathub declined the app, so this bundle is not published and CI does not build
+it. The instructions below still work for a self-hosted bundle or a future
+submission.
 
 The Flathub manifest lives at the repo root (`io.github.thedevil4k.FTorrent.json`),
 and the bundle CI publishes is built straight from it. Both can be reproduced

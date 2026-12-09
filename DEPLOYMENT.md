@@ -84,10 +84,11 @@ This will generate (version from `CMakeLists.txt`, as above):
 - `FTorrent-<version>-Linux.rpm`
 - `FTorrent-<version>-Linux.tar.gz`
 
-### 3. Flatpak
-The Flathub manifest is `io.github.thedevil4k.FTorrent.json` at the repo root, and
-CI builds `io.github.thedevil4k.FTorrent.flatpak` from it. Both are reproducible
-locally, and the bundle can be checked before it is uploaded:
+### 3. Flatpak (parked)
+Flathub declined the app, so the Flatpak is not a release artifact and CI no
+longer builds it. The manifest (`io.github.thedevil4k.FTorrent.json`) and the
+scripts stay in the tree for a future submission or a self-hosted bundle; the
+job can be turned back on in `.github/workflows/build.yml`. For a local check:
 
 ```bash
 bash ./scripts/flatpak/build-flatpak.sh
@@ -122,9 +123,8 @@ These are worth checking before a release, because a regression here is silent:
 
 1. Bump `project(FTorrent VERSION ...)` in `CMakeLists.txt`. That number becomes the user agents through `src/Version.h`; nothing else needs editing. `security_events` fails if the definition did not reach the source.
 2. `ctest --test-dir build --output-on-failure -LE network` must be green. That is every suite except `flows`, which talks to trackers and search engines.
-3. Build the Flatpak from the manifest and check it reports libarchive: `libarchive found: internal RAR/ZIP engine enabled`.
-4. Check the packaged binary shows the right version: Preferences ▸ Advanced shows the tracker user agent, and it should read `FTORRENT <version>`.
-5. Update "What changed recently" in `README.md` and the version line in the docs that quote it.
+3. Check the packaged binary shows the right version: Preferences ▸ Advanced shows the tracker user agent, and it should read `FTORRENT <version>`.
+4. Update "What changed recently" in `README.md` and the version line in the docs that quote it.
 
 ## 📊 Summary of Packages
 
@@ -135,7 +135,7 @@ These are worth checking before a release, because a regression here is silent:
 | **Debian/Ubuntu** | .deb | dpkg | Native Linux Package |
 | **Fedora/SUSE** | .rpm | rpmbuild | Native Linux Package |
 | **macOS** | - | - | Not supported |
-| **Universal Linux** | Flatpak | Flatpak | Sandbox Distribution |
+| **Universal Linux** | Flatpak | Flatpak | Parked (Flathub declined) |
 
 ---
 

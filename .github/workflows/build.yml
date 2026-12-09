@@ -17,7 +17,7 @@ on:
 
 jobs:
   release:
-    needs: [build-windows, build-linux, build-arch, build-flatpak, quality]
+    needs: [build-windows, build-linux, build-arch, quality]
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
@@ -39,7 +39,6 @@ jobs:
             ./artifacts/*.deb
             ./artifacts/*.rpm
             ./artifacts/*.pkg.tar.zst
-            ./artifacts/*.flatpak
           generate_release_notes: true
           draft: false
           prerelease: false
@@ -56,7 +55,6 @@ jobs:
             ./artifacts/*.deb
             ./artifacts/*.rpm
             ./artifacts/*.pkg.tar.zst
-            ./artifacts/*.flatpak
           generate_release_notes: false
           draft: false
           prerelease: true
@@ -297,6 +295,11 @@ jobs:
         path: build_linux_x86_64/*.pkg.tar.zst
 
   build-flatpak:
+    # Parked: Flathub declined the app. The manifest and scripts stay in the
+    # tree for a future submission or a self-hosted bundle, but the job no
+    # longer gates anything. Remove this line (and add the job back to the
+    # release needs) when it returns.
+    if: false
     runs-on: ubuntu-24.04
     # flatpak-builder needs a real flatpak installation with the target
     # runtime preinstalled, so the job must run inside the action's own

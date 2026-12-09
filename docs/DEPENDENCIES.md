@@ -5,7 +5,7 @@ FTorrent is C++20 and builds with CMake 3.15 or newer.
 ## Supported platforms
 
 - **Windows** - the primary target (MSYS2/MinGW locally, MSVC + vcpkg in CI).
-- **Linux** - supported (distribution packages, Flatpak).
+- **Linux** - supported (distribution packages).
 - **macOS** - not supported. The sources contain the usual `__APPLE__`
   branches, but there is no Mac hardware to test on and no artifact is
   published.
@@ -31,8 +31,7 @@ the application builds and the archive reader reports that it is unavailable.
 - **Windows CI:** vcpkg, installing `fltk zlib libpng libjpeg-turbo libarchive`
   and `libtorrent[core]`. The `[core]` feature matters: without it libtorrent
   builds WebTorrent support and the installer needs `datachannel.dll`.
-- **Linux CI and packages:** the distribution's packages (Ubuntu/Debian, Arch)
-  or the Flatpak SDK.
+- **Linux CI and packages:** the distribution's packages (Ubuntu/Debian, Arch).
 
 ## Pinning policy
 
