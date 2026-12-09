@@ -233,11 +233,17 @@ change has to follow — invariants, module boundaries, test commands and recipe
 - **Network monitor.** The toolbar globe shows every peer link and the events the engine reported, with no packet capture and no claim to one.
 - **One version, one place.** `project(FTorrent VERSION ...)` feeds the user agents through `src/Version.h`; a release bumps one number, and the `security_events` suite fails if the definition stops reaching the code.
 - **Both checks reach every surface.** Search rows offer the archive check under the expanded file list, Details has a **Check archive** button on its Security tab, and a completed file with no metadata hash is hashed on this machine and looked up only when the user asks. The local hash is described as local in the answer.
-- **Search engines report their reachability.** A green, red or gray dot next to each engine in the dropdown, probed once per session with no new dependencies.
+- **Search engines report their reachability.** A green, red, amber or gray dot next to each engine in the dropdown (amber while it is being checked), probed once per session with no new dependencies.
 - **Magnets can be picked file by file.** The Add dialog lists a magnet's already-resolved files with one checkbox each; the file rows under each result are separated so multi-file torrents read clearly.
 - **Search results survive small windows and use wide ones.** Names ellipsize by pixels (full name when it fits), double-click and Enter both download, and cancelling the dialog keeps the results.
 - **Probe threads shut down cleanly.** Engine checks are joinable workers instead of detached threads, which fixes an exit segfault the suite caught; `FUTURE_UPDATES_IDEAS.md` parks what we evaluated and deferred.
 - **Expanding a result finds the file list again.** The generic parser was rebuilding every magnet from its info hash, which threw away the trackers the site published and left live swarms looking dead; the link is now kept as published. Nyaa.si, BitSearch and SolidTorrents also publish a `.torrent` button, which is now used first and accepted only when its info hash matches the magnet. The probe adds public trackers for trackerless magnets, bootstraps the DHT against nodes that actually answer, queues expansions beyond the four that can run at once instead of dropping the click, and names what the trackers and DHT did when nobody answers.
+
+## Security
+
+How to report a problem privately is in [SECURITY.md](SECURITY.md). What
+FTorrent protects, from whom, and where the protection stops is in
+[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ## License
 

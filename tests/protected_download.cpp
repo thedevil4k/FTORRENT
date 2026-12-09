@@ -79,10 +79,15 @@ int main() {
        "a new folder can be protected");
     ok(!path.empty() && fs::is_directory(path),
        "the returned path names the folder");
+    const fs::path marker = fresh / ".ftorrent-protected";
+    ok(fs::is_regular_file(marker),
+       "the protection marker is written inside the folder");
+    ok(!NoExecute::executionAllowed(marker),
+       "and the marker itself is covered by the no-execute rule");
 
     error.clear();
-    ok(ProtectedDownload::create(fresh.string(), path, error),
-       "an empty folder can be protected again");
+    ok(ProtectedDownload::reseal(fresh.string(), error),
+       "the protected folder can be repaired in place");
 
     std::cout << "\n== a file written afterwards inherits the rule ==\n";
     const fs::path setup = fresh / "setup.exe";
@@ -126,6 +131,25 @@ int main() {
        "enabled: the protected folder is the save path");
     ok(error.empty(), "no error was reported");
 
+    std::cout
+        << "\n== a populated folder without the marker is not trusted ==\n";
+    const fs::path unmarked = testRoot() / "unmarked";
+    fs::create_directories(unmarked, ec);
+    const fs::path unmarkedFile = unmarked / "kept.exe";
+    {
+        std::ofstream out(unmarkedFile, std::ios::binary);
+        out << "MZ the user's own file";
+    }
+    makeExecutable(unmarkedFile);
+    settings.setProtectedDownloadFolder(unmarked.string());
+    error.clear();
+    ok(ProtectedDownload::defaultSavePath(error) == normal.string(),
+       "an unmarked populated folder falls back to the normal path");
+    ok(!error.empty(), "and the refusal is explained");
+    ok(NoExecute::executionAllowed(unmarkedFile),
+       "its files keep their execute permission: nothing was sealed");
+
+    settings.setProtectedDownloadFolder(fresh.string());
     settings.setProtectedDownloadEnabled(false);
     error.clear();
     ok(ProtectedDownload::defaultSavePath(error) == normal.string(),
@@ -139,6 +163,8 @@ int main() {
        "the protected path is handed back");
     ok(error.empty(), "and it could be recreated without an error");
     ok(fs::is_directory(fresh), "the folder exists again");
+    ok(fs::is_regular_file(fresh / ".ftorrent-protected"),
+       "the recreated folder carries the protection marker");
     const fs::path recreated = fresh / "game.exe";
     {
         std::ofstream out(recreated, std::ios::binary);

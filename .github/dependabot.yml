@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Actions are pinned by tag in the workflows; a moved tag is a supply-chain
+  # risk. Dependabot proposes the new version as a reviewed pull request.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

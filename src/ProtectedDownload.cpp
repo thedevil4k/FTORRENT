@@ -4,6 +4,7 @@
 
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -11,11 +12,56 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// A marker written when the folder is sealed and checked before it is trusted
+// again. Without it, a populated folder that merely happens to be stored in
+// settings (copied profile, folder recreated by hand) would be handed out as
+// "protected" although nothing ever denied execution there.
+const char* const kMarkerName = ".ftorrent-protected";
+
 std::string trim(const std::string& text) {
     const std::size_t first = text.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) return {};
     const std::size_t last = text.find_last_not_of(" \t\r\n");
     return text.substr(first, last - first + 1);
+}
+
+fs::path markerPath(const fs::path& folder) {
+    return folder / kMarkerName;
+}
+
+// True only when the marker exists AND the operating system refuses to open it
+// for execution. The second half is the point: a marker left in a folder whose
+// deny rule was removed proves nothing.
+bool markerIsProtected(const fs::path& folder) {
+    std::error_code ec;
+    const fs::path marker = markerPath(folder);
+    if (!fs::is_regular_file(marker, ec)) return false;
+    return !NoExecute::executionAllowed(marker);
+}
+
+bool writeMarker(const fs::path& folder, std::string& error) {
+    const fs::path marker = markerPath(folder);
+    {
+        std::ofstream out(marker, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            error =
+                "Could not write the protection marker in " + folder.string();
+            return false;
+        }
+        out << "FTorrent protected download folder\n";
+        out << "Files here are denied execute permission.\n";
+    }
+#ifndef _WIN32
+    std::error_code ec;
+    fs::permissions(marker, fs::perms::owner_read | fs::perms::owner_write,
+                    fs::perm_options::replace, ec);
+#endif
+    return true;
+}
+
+void discardMarker(const fs::path& folder) {
+    std::error_code ignored;
+    fs::remove(markerPath(folder), ignored);
 }
 
 std::string toUtf8(const fs::path& path) {
@@ -97,6 +143,14 @@ bool ProtectedDownload::create(const std::string& requested, std::string& path,
         if (!existed) removeIfEmpty(target);
         return false;
     }
+    // The marker is written inside the sealed folder and then the rule is
+    // applied once more, so the file proving the promise is itself covered by
+    // it. A failure leaves nothing that could later be mistaken for protection.
+    if (!writeMarker(target, error) || !NoExecute::seal(target, error)) {
+        discardMarker(target);
+        if (!existed) removeIfEmpty(target);
+        return false;
+    }
 
     const fs::path resolved = fs::weakly_canonical(target, ec);
     path = toUtf8(ec ? target : resolved);
@@ -118,7 +172,13 @@ bool ProtectedDownload::reseal(const std::string& path, std::string& error) {
         error = "The protected folder no longer exists. Create it again.";
         return false;
     }
-    return NoExecute::seal(target, error);
+    // Repair path: re-establish the marker and the rule together.
+    if (!writeMarker(target, error)) return false;
+    if (!NoExecute::seal(target, error)) {
+        discardMarker(target);
+        return false;
+    }
+    return true;
 }
 
 std::string ProtectedDownload::defaultSavePath(std::string& error) {
@@ -144,17 +204,31 @@ std::string ProtectedDownload::defaultSavePath(std::string& error) {
         created = true;
     } else if (fs::is_empty(target, ec) && !ec) {
         // A folder someone recreated by hand has no inherited rule yet. An
-        // empty one takes no time to seal; a populated one was sealed when it
-        // was created and its files inherit the rule.
+        // empty one takes no time to seal.
         needsSeal = true;
+    } else if (!markerIsProtected(target)) {
+        // Populated and not provably sealed. Sealing it here could strip the
+        // execute permission from programs the user already has, so it is
+        // refused and the explicit repair in the Security window is the way
+        // out.
+        error = "The protected folder " + folder +
+                " is not sealed. Open the Security window and press Create "
+                "and protect to repair it.";
+        return settings.getDefaultSavePath();
     }
 
-    if (needsSeal && !NoExecute::seal(target, error)) {
-        error = "Could not protect " + folder + ": " + error;
-        // Do not leave an unsealed folder under the name the Security window
-        // promised was protected.
-        if (created) removeIfEmpty(target);
-        return settings.getDefaultSavePath();
+    if (needsSeal) {
+        if (!NoExecute::seal(target, error)) {
+            error = "Could not protect " + folder + ": " + error;
+            if (created) removeIfEmpty(target);
+            return settings.getDefaultSavePath();
+        }
+        if (!writeMarker(target, error) || !NoExecute::seal(target, error)) {
+            error = "Could not protect " + folder + ": " + error;
+            discardMarker(target);
+            if (created) removeIfEmpty(target);
+            return settings.getDefaultSavePath();
+        }
     }
     return folder;
 }

@@ -29,9 +29,11 @@ compiles and the tests pass.
   asks the Security window for one, only a new or empty folder is accepted
   (sealing a populated folder would stop programs the user already has from
   running), it is sealed with `NoExecute`, and Add Torrent offers it as the save
-  path. A per-download path in Add Torrent still wins. The folder is not
-  quarantine: files stay there after the download, so the rule is prevention,
-  and copying a file out is how the user chooses to run it.
+  path. A per-download path in Add Torrent still wins. A folder is trusted again
+  only when the marker written at seal time is still refused execution by the
+  OS; a populated folder without it is refused, never silently sealed. The
+  folder is not quarantine: files stay there after the download, so the rule is
+  prevention, and copying a file out is how the user chooses to run it.
 - **A quarantined archive is read where it cannot run.** When the kept file is
   a RAR/ZIP, `QuarantineArchive` lists it in place, extracts its runnable
   entries into `<quarantine>/extracted` under sanitised base names, hashes the

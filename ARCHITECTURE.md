@@ -368,13 +368,19 @@ path. `create()` accepts only a new or empty folder: sealing a populated one
 would stop programs the user already has from running, and deleting them is not
 this module's business. It then calls `NoExecute::seal()` and returns the
 absolute path, which `SecurityDialog` stores as `ProtectedDownloadFolder` with
-`ProtectedDownloadEnabled`. `defaultSavePath()` returns that folder while it is
-enabled, recreates and seals it if it disappeared, and falls back to
-`DefaultSavePath` with a reason when the rule cannot be applied - a folder is
-never handed out unprotected. `AddTorrentDialog::loadDefaults()` is its only
-consumer; the Save to field stays editable, so a per-download path still wins.
-Unlike quarantine, the folder is not deleted: its files stay there until the
-user moves or deletes them.
+`ProtectedDownloadEnabled`. A marker (`.ftorrent-protected`) is written inside
+the sealed folder and covered by the rule; a populated folder is trusted on a
+later start only when that marker still cannot be opened for execution. A
+missing marker means the folder is refused with a reason and the ordinary path
+is used, because sealing it automatically could strip permissions from the
+user's own programs; the Security window is the explicit repair. `defaultSavePath()`
+returns the protected folder while it is enabled, recreates and seals it if it
+disappeared, and falls back to `DefaultSavePath` with a reason when the rule
+cannot be applied - a folder is never handed out unprotected.
+`AddTorrentDialog::loadDefaults()` is its only consumer; the Save to field
+stays editable, so a per-download path still wins. Unlike quarantine, the
+folder is not deleted: its files stay there until the user moves or deletes
+them.
 
 `FolderAccess` (`src/FolderAccess.{h,cpp}`) answers one question for the
 Preferences window: what can this user do with this path? On Windows it opens
