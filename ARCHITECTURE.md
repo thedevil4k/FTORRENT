@@ -189,6 +189,7 @@ headless:
 | `format` | the exact strings a size, a rate and a duration print as |
 | `peer_latency` | how peer RTT samples become one number: unusable samples dropped, the median chosen, no sample reported as -1 |
 | `settings_manager` | one configuration directory, an atomic save with no truncated file left, and 0700/0600 on POSIX |
+| `antivirus_exclusion` | the exclusion match by whole path component, separators and case, and the platform probe's honest "not available" |
 | `single_instance` | one process per configuration directory: the first gets the lock, the second is refused with a reason |
 | `torrent_session` | a real session adds a torrent and writes its resume data on shutdown (no peers, no network) |
 | `open_folder` | the POSIX opener receives a path as one argument and no shell interprets it (skipped where it is not xdg-open) |
@@ -384,6 +385,14 @@ rather than an inference from mode bits. The same tab shows the protected
 folder as the path in effect when it is on, and its button reseals and selects
 it; pressing OK with another path turns the protection off, which the note
 beside the field says first.
+
+`AntivirusExclusion` (`src/AntivirusExclusion.{h,cpp}`) answers whether an
+antivirus would skip the folder. It is display-only: it reads the value names
+of Windows Defender's `Exclusions\Paths` registry key and matches them by whole
+path component (case-insensitively on Windows), and it never writes an
+exclusion. A missing key means no exclusions; an unreadable one means the
+answer needs administrator access, which the window says instead of guessing.
+Other platforms have no query this app can trust, so they report unavailable.
 
 ### How a row's file list is obtained
 

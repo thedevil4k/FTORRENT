@@ -113,17 +113,24 @@ int main() {
                 "use");
         }
 
-        Fl_Box* permissions =
-            general ? boxStartingWith(general, "Permissions:") : nullptr;
-        testsupport::ok(permissions != nullptr,
-                        "the folder permissions are shown");
-        if (permissions) {
-            const std::string text = labelOf(permissions);
-            testsupport::ok(text.find("read") != std::string::npos,
-                            "read access is reported");
-            testsupport::ok(text.find("write") != std::string::npos,
-                            "write access is reported");
+        Fl_Box* read = general ? boxStartingWith(general, "Read:") : nullptr;
+        Fl_Box* write = general ? boxStartingWith(general, "Write:") : nullptr;
+        Fl_Box* execute =
+            general ? boxStartingWith(general, "Execute:") : nullptr;
+        testsupport::ok(read && write && execute,
+                        "read, write and execute are shown separately");
+        if (read && write && execute) {
+            testsupport::ok(labelOf(read).find("yes") != std::string::npos,
+                            "the folder is reported as readable");
+            testsupport::ok(labelOf(write).find("yes") != std::string::npos,
+                            "the folder is reported as writable");
+            testsupport::ok(labelOf(execute).find("yes") != std::string::npos,
+                            "the folder is reported as enterable");
         }
+        Fl_Box* antivirus =
+            general ? boxStartingWith(general, "Antivirus:") : nullptr;
+        testsupport::ok(antivirus != nullptr,
+                        "the antivirus exclusion status is shown");
 
         if (general) {
             // The tab grew a permissions line, a button and a note; none of
@@ -155,11 +162,15 @@ int main() {
         if (path) {
             path->value((root / "missing").string().c_str());
             path->do_callback();
-            Fl_Box* missing = boxStartingWith(general, "Permissions:");
+            Fl_Box* missingRead = boxStartingWith(general, "Read:");
+            Fl_Box* missingWrite = boxStartingWith(general, "Write:");
+            Fl_Box* missingExecute = boxStartingWith(general, "Execute:");
             testsupport::ok(
-                missing && labelOf(missing).find("does not exist") !=
-                               std::string::npos,
-                "a missing folder is reported as missing, not guessed");
+                missingRead && missingWrite && missingExecute &&
+                    labelOf(missingRead).find("no") != std::string::npos &&
+                    labelOf(missingWrite).find("no") != std::string::npos &&
+                    labelOf(missingExecute).find("no") != std::string::npos,
+                "a missing folder claims no permission");
         }
     }
 

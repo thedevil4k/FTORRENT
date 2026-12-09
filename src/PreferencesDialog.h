@@ -40,7 +40,10 @@ private:
     Fl_Group* m_generalTab;
     Fl_Input* m_downloadPath;
     Fl_Button* m_browsePath;
-    Fl_Box* m_pathPermissions;
+    Fl_Box* m_readAccess;
+    Fl_Box* m_writeAccess;
+    Fl_Box* m_executeAccess;
+    Fl_Box* m_antivirusStatus;
     Fl_Button* m_useProtectedPath;
     Fl_Box* m_pathProtection;
     Fl_Check_Button* m_startWithSystem;

@@ -1,4 +1,5 @@
 #include "PreferencesDialog.h"
+#include "AntivirusExclusion.h"
 #include "FolderAccess.h"
 #include "ProtectedDownload.h"
 #include "SettingsManager.h"
@@ -57,12 +58,19 @@ void PreferencesDialog::createGeneralTab() {
     m_browsePath = new Fl_Button(480, 75, 100, 30, "Browse...");
     m_browsePath->callback(onBrowsePath, this);
 
-    // What the operating system says this folder allows, updated as the path
-    // is typed: the point is to see whether a download could be read back or
-    // run from there before trusting it.
-    m_pathPermissions = new Fl_Box(20, 110, 450, 20);
-    m_pathPermissions->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    m_pathPermissions->labelsize(11);
+    // What the operating system says this folder allows, one word per
+    // permission and colored by the answer: the point is to see whether a
+    // download could be read back or run from there before trusting it.
+    m_readAccess = new Fl_Box(20, 110, 110, 20);
+    m_writeAccess = new Fl_Box(135, 110, 110, 20);
+    m_executeAccess = new Fl_Box(250, 110, 130, 20);
+    for (Fl_Box* box : {m_readAccess, m_writeAccess, m_executeAccess}) {
+        box->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+        box->labelsize(11);
+    }
+    m_executeAccess->tooltip(
+        "On a folder, execute is the right to enter it. Whether files inside "
+        "can run is the protection line below.");
 
     m_useProtectedPath =
         new Fl_Button(20, 136, 180, 26, "Use protected folder");
@@ -75,17 +83,26 @@ void PreferencesDialog::createGeneralTab() {
     m_pathProtection->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
     m_pathProtection->labelsize(11);
 
+    // Whether an antivirus would skip this folder. Display only: nothing here
+    // changes the product's configuration or the exclusion list.
+    m_antivirusStatus = new Fl_Box(20, 180, 520, 20);
+    m_antivirusStatus->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_antivirusStatus->labelsize(11);
+    m_antivirusStatus->tooltip(
+        "Read from Windows Defender's exclusion list when available. FTorrent "
+        "only reports it; it never adds or removes an exclusion.");
+
     // Start with system
-    m_startWithSystem = new Fl_Check_Button(20, 190, 250, 25,
+    m_startWithSystem = new Fl_Check_Button(20, 210, 250, 25,
                                             "Start FTorrent on system startup");
 
     // Minimize to tray
     m_minimizeToTray =
-        new Fl_Check_Button(20, 220, 250, 25, "Minimize to system tray");
+        new Fl_Check_Button(20, 240, 250, 25, "Minimize to system tray");
 
     // Show public IP in the status bar (privacy)
     m_showPublicIp =
-        new Fl_Check_Button(20, 250, 300, 25, "Show public IP in status bar");
+        new Fl_Check_Button(20, 270, 300, 25, "Show public IP in status bar");
     m_showPublicIp->tooltip(
         "When off, the public IP is not displayed and is not looked up "
         "online.\n"
@@ -262,36 +279,53 @@ void PreferencesDialog::loadSettings() {
 }
 
 void PreferencesDialog::updatePathStatus() {
-    if (!m_downloadPath || !m_pathPermissions) return;
+    if (!m_downloadPath || !m_readAccess) return;
 
     const std::string path =
         m_downloadPath->value() ? m_downloadPath->value() : "";
     const FolderAccess::Permissions permissions = FolderAccess::inspect(path);
 
-    std::string line;
-    if (path.empty()) {
-        line = "Permissions: no folder selected.";
-    } else if (!permissions.exists) {
-        line = "Permissions: the folder does not exist.";
-    } else {
-        std::string allowed;
-        const auto add = [&allowed](const char* name) {
-            if (!allowed.empty()) allowed += ", ";
-            allowed += name;
-        };
-        if (permissions.readable) add("read");
-        if (permissions.writable) add("write");
-        if (permissions.executable) add("execute");
-        if (allowed.empty()) allowed = "none";
-        line = "Permissions: " + allowed;
-        line += permissions.isDirectory ? " (folder)" : " (file)";
-        if (!permissions.executable) line += " - execute denied";
+    // One word per permission, colored by the OS answer. The labels carry the
+    // answer too, so the colors are not the only signal.
+    const auto setAccess = [](Fl_Box* box, const char* name, bool allowed) {
+        if (!box) return;
+        const std::string text =
+            std::string(name) + (allowed ? ": yes" : ": no");
+        box->copy_label(text.c_str());
+        box->labelcolor(allowed ? fl_rgb_color(0, 130, 0)
+                                : fl_rgb_color(200, 50, 50));
+        box->redraw();
+    };
+    setAccess(m_readAccess, "Read", permissions.readable);
+    setAccess(m_writeAccess, "Write", permissions.writable);
+    setAccess(m_executeAccess, "Execute", permissions.executable);
+
+    if (m_antivirusStatus) {
+        std::string text;
+        Fl_Color color = fl_rgb_color(110, 110, 110);
+        if (path.empty()) {
+            text = "Antivirus: no folder selected.";
+        } else if (!permissions.exists) {
+            text = "Antivirus: the folder does not exist.";
+        } else {
+            const AntivirusExclusion::Status av =
+                AntivirusExclusion::forPath(path);
+            if (!av.available) {
+                text = "Antivirus: " + (av.reason.empty()
+                                            ? "exclusion status not available."
+                                            : av.reason);
+            } else if (av.excluded) {
+                text = "Antivirus: excluded from " + av.product + ".";
+                color = fl_rgb_color(200, 50, 50);
+            } else {
+                text = "Antivirus: not excluded from " + av.product + ".";
+                color = fl_rgb_color(0, 130, 0);
+            }
+        }
+        m_antivirusStatus->copy_label(text.c_str());
+        m_antivirusStatus->labelcolor(color);
+        m_antivirusStatus->redraw();
     }
-    m_pathPermissions->copy_label(line.c_str());
-    m_pathPermissions->labelcolor(permissions.exists || path.empty()
-                                      ? FL_FOREGROUND_COLOR
-                                      : fl_rgb_color(200, 100, 0));
-    m_pathPermissions->redraw();
 
     if (!m_pathProtection) return;
     auto& settings = SettingsManager::instance();

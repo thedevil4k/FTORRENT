@@ -39,7 +39,7 @@ A lightweight, ad-free BitTorrent client for Windows and Linux, written in **C++
 
 **Network monitor** — the globe button opens what the engine is connected to: every peer link with its torrent, address, port, direction, encryption state, client, rates and progress, plus the events libtorrent reported (peers banned, invalid requests, torrent, file and tracker errors). It shows the connections FTorrent has, not packet contents: there is no capture in this build.
 
-**Preferences** — four tabs: General (download path with the permissions the OS reports for it, a button to switch to the protected folder, autostart, tray, public IP, opt-in latency), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent, anonymous mode).
+**Preferences** — four tabs: General (download path with separate read/write/execute permissions the OS reports for it, a button to switch to the protected folder, antivirus exclusion status, autostart, tray, public IP), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP) and Advanced (user agent).
 
 **Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`, and the window shows the full path of the file that holds each one, selectable so it can be copied. The window is the only place that writes them. It also offers a **protected download folder**: a new or empty folder that becomes the default save path for every torrent (Add Torrent can still pick another one for that download), with the files inside denied execute permission.
 
@@ -155,9 +155,10 @@ ctest --test-dir build --output-on-failure
 | `quarantine` | the no-execute download folder: creation under the temp directory, a file still readable for hashing after sealing, a nested file inheriting the rule, and complete removal |
 | `protected_download` | the preferred download folder: a new or empty folder is accepted, a populated one is refused and keeps its permissions, files written later inherit the rule, and a deleted folder is recreated and sealed before use |
 | `folder_access` | the OS's answer for a path: a real folder is readable/writable/enterable, a sealed file stays readable but cannot run, a missing path claims nothing, and an ordinary executable is still reported as executable |
-| `preferences_dialog` | the General tab: the permissions line follows the path in the field, the protected folder is shown when it is on, the button switches to it, and OK either keeps it or turns it off with a warning |
+| `preferences_dialog` | the General tab: read/write/execute shown and colored separately, the antivirus line present, the protected folder shown when it is on, the button switching to it, and OK either keeping it or turning it off with a warning |
 | `peer_latency` | how peer round-trip samples become one number: unusable samples dropped, the median chosen, and no sample reported as -1 |
 | `settings_manager` | one configuration directory, an atomic save that leaves no truncated file behind, and 0700/0600 permissions on POSIX |
+| `antivirus_exclusion` | the exclusion match by whole path component, separators and case, and the platform probe's honest "not available" |
 | `single_instance` | one process per configuration directory: the first acquires the lock, the second is refused with a reason |
 | `torrent_session` | a real session adds a torrent and writes its resume data on shutdown (no peers, no network) |
 | `open_folder` | the POSIX opener gets a path as one literal argument and no shell interprets it (skipped where the opener is not xdg-open) |
@@ -209,6 +210,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **The download folder is inspected, not assumed.** Preferences shows read, write and execute as three separate green/red answers and reports whether Windows Defender excludes the folder; Add Torrent shows the same permissions before a download starts.
 - **Checking engines is visible.** Opening search turns each engine dot amber while its probe is out and shows an animated "Checking search engines" line, instead of gray dots that could mean slow or broken.
 - **Quieter, more honest defaults.** Latency now comes from the peers already connected, displayed without pinging an external host; a new torrent no longer receives extra trackers from `trackersadd.txt`; the PEX and NAT-PMP switches reach libtorrent; all state lives in one private configuration directory saved atomically; a second instance is refused; and resume data is written before the session closes.
 - **Preferences shows what the download folder allows.** The General tab prints the operating system's answer for read, write and execute on the path in the field, offers a button to switch to the protected folder from Security, and says before OK when saving another path would turn that protection off.

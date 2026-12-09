@@ -36,6 +36,9 @@
 #   settings_manager
 #                   one configuration directory, an atomic save that leaves no
 #                   truncated file, and 0700/0600 permissions on POSIX
+#   antivirus_exclusion
+#                   the exclusion match (whole components, separators, case)
+#                   and the platform probe's honest "not available"
 #   single_instance one process per configuration directory: the first gets
 #                   the lock, the second is refused with a reason
 #   torrent_session a real session adds a torrent and saves its resume data
@@ -111,6 +114,7 @@ ftorrent_add_test(protected_download protected_download.cpp)
 ftorrent_add_test(folder_access folder_access.cpp)
 ftorrent_add_test(peer_latency peer_latency.cpp)
 ftorrent_add_test(settings_manager settings_manager.cpp)
+ftorrent_add_test(antivirus_exclusion antivirus_exclusion.cpp)
 ftorrent_add_test(single_instance single_instance.cpp)
 ftorrent_add_test(torrent_session torrent_session.cpp)
 ftorrent_add_test(open_folder open_folder.cpp)
@@ -181,6 +185,7 @@ add_test(NAME protected_download COMMAND protected_download)
 add_test(NAME folder_access COMMAND folder_access)
 add_test(NAME peer_latency COMMAND peer_latency)
 add_test(NAME settings_manager COMMAND settings_manager)
+add_test(NAME antivirus_exclusion COMMAND antivirus_exclusion)
 add_test(NAME single_instance COMMAND single_instance)
 add_test(NAME torrent_session COMMAND torrent_session)
 add_test(NAME open_folder COMMAND open_folder)
@@ -235,8 +240,8 @@ endif()
 set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
     protected_download folder_access peer_latency settings_manager
-    single_instance torrent_session open_folder preferences_dialog
-    icons_full flows file_hash
+    antivirus_exclusion single_instance torrent_session open_folder
+    preferences_dialog icons_full flows file_hash
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
     search_parse filelist filelist_network format)
@@ -269,7 +274,8 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     PROPERTIES LABELS "ui")
 set_tests_properties(file_hash security_analyzer security_keys quarantine
     protected_download folder_access peer_latency settings_manager
-    single_instance torrent_session open_folder PROPERTIES LABELS "unit")
+    antivirus_exclusion single_instance torrent_session open_folder
+    PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")

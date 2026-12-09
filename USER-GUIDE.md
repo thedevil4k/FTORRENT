@@ -90,7 +90,9 @@ The **Security** window can create a protected place for torrents. Press **Choos
 
 Only a new or empty folder is accepted. Sealing a folder that already holds your programs would stop them from running, and FTorrent will not touch them. Add Torrent still lets you type another folder for one download; that choice wins for that torrent only. Downloaded files stay in the protected folder: copy one somewhere else if you decide to run it. Nothing is run by FTorrent.
 
-**Preferences** shows the same thing from the other side. The General tab prints what the operating system allows for the download path in the field (read, write, execute), updates it as you type, and has a **Use protected folder** button that switches the field to the folder from Security. When the protected folder is on, Preferences opens on it; choosing another path there and pressing OK turns the protection off, and the note beside the field says so before you do.
+**Preferences** shows the same thing from the other side. The General tab prints what the operating system allows for the download path in the field as three separate answers (read, write, execute, each green or red), updates it as you type, and has a **Use protected folder** button that switches the field to the folder from Security. When the protected folder is on, Preferences opens on it; choosing another path there and pressing OK turns the protection off, and the note beside the field says so before you do.
+
+It also reports whether the folder is excluded from antivirus scanning, without changing anything: on Windows it reads the Windows Defender exclusion list when the account is allowed to, and says so when it needs administrator access; on other systems it says the status is not available. An excluded download folder is a real gap in the first barrier, so it is shown in red.
 
 ### Downloading a file into quarantine
 
