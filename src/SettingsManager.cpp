@@ -42,16 +42,20 @@ bool SettingsManager::load() {
 
     file.close();
 
-    // The theme is not a setting any more, but parseLine() keeps every key it
-    // reads, so a DarkMode left by an older build would be written back on
-    // every save and the file would keep advertising something the app ignores.
-    // Match the key case-insensitively: the retired name survives in any
-    // spelling, so an exact erase only removed the one spelling this app wrote.
+    // Keys the app no longer has. The theme is not a setting any more, and
+    // latency has no switch any more, but parseLine() keeps every key it
+    // reads, so a retired one would be written back on every save and the file
+    // would keep advertising something the app ignores. Match the key
+    // case-insensitively: a retired name survives in any spelling, so an exact
+    // erase only removed the one spelling this app wrote.
     for (auto it = m_settings.begin(); it != m_settings.end();) {
         std::string key = it->first;
         for (char& c : key) c = (char)std::tolower((unsigned char)c);
-        if (key == "darkmode") it = m_settings.erase(it);
-        else ++it;
+        if (key == "darkmode" || key == "showlatency") {
+            it = m_settings.erase(it);
+        } else {
+            ++it;
+        }
     }
 
     migrateUserAgent();
@@ -154,7 +158,6 @@ void SettingsManager::setDefaults() {
     // not contact anything until the user asks for it. The checkbox in
     // Preferences turns it on.
     setShowPublicIp(false);
-    setShowLatency(false);
 
     // Advanced
     setUserAgent(DEFAULT_USER_AGENT);
@@ -412,16 +415,6 @@ bool SettingsManager::getShowPublicIp() const {
 
 void SettingsManager::setShowPublicIp(bool show) {
     setBool("ShowPublicIp", show);
-}
-
-bool SettingsManager::getShowLatency() const {
-    // The fallback has to match setDefaults(), or a settings file missing the
-    // key would come up with a different answer than a fresh one.
-    return getBool("ShowLatency", false);
-}
-
-void SettingsManager::setShowLatency(bool show) {
-    setBool("ShowLatency", show);
 }
 
 std::string SettingsManager::getUserAgent() const {

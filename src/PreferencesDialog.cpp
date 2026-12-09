@@ -91,15 +91,6 @@ void PreferencesDialog::createGeneralTab() {
         "online.\n"
         "The eye button in the status bar censors the IP while this is on.");
 
-    // Off by default: sampling peer round-trip times costs more than the
-    // number is worth until the user asks for it. It never contacts a host of
-    // its own; the samples come from the peers already connected.
-    m_showLatency =
-        new Fl_Check_Button(20, 280, 300, 25, "Show latency in status bar");
-    m_showLatency->tooltip(
-        "Median round-trip time of the connected peers. No external host is "
-        "contacted to measure it.");
-
     m_generalTab->end();
 }
 
@@ -245,7 +236,6 @@ void PreferencesDialog::loadSettings() {
     m_startWithSystem->value(settings.getStartWithSystem() ? 1 : 0);
     m_minimizeToTray->value(settings.getMinimizeToTray() ? 1 : 0);
     m_showPublicIp->value(settings.getShowPublicIp() ? 1 : 0);
-    m_showLatency->value(settings.getShowLatency() ? 1 : 0);
     updatePathStatus();
 
     // Connection
@@ -358,7 +348,6 @@ void PreferencesDialog::saveSettings() {
     settings.setStartWithSystem(m_startWithSystem->value() != 0);
     settings.setMinimizeToTray(m_minimizeToTray->value() != 0);
     settings.setShowPublicIp(m_showPublicIp->value() != 0);
-    settings.setShowLatency(m_showLatency->value() != 0);
 
     // Connection
     settings.setListenPort(atoi(m_listenPort->value()));

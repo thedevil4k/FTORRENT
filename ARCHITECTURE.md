@@ -158,7 +158,7 @@ State ownership for the toolbar button itself:
 | Centring margins | `MainWindow::layoutToolbar()` | written to both spacers from `ToolbarLayout::margin()`; a spacer is shown even at zero width, because a hidden one takes its gaps with it |
 | Last layout applied | `MainWindow::m_toolbarLevel` + `m_toolbarSlack` | the level alone is not enough: widening the window inside one level still has to re-centre |
 | Public IP in the status bar | `SettingsManager::ShowPublicIp` | **off by default**: showing it makes `TorrentManager::update()` ask an external service for the address, so a fresh install contacts nothing until Preferences turns it on. The default lives in `setDefaults()` *and* in the `getBool` fallback, which have to agree; once the key is in `settings.ini` the stored value wins, so changing the default never overrides a choice the user already made |
-| Latency in the status bar | `SettingsManager::ShowLatency` | **off by default**: `PeerLatency` summarises the round-trip time of connected peers, sampled at a bounded interval; no host is pinged. `MainWindow` samples it on the UI thread, never a worker |
+| Latency in the status bar | `MainWindow::m_latency` | `PeerLatency` summarises the round-trip time of connected peers, sampled at a bounded interval; no host is pinged and no setting gates it. `MainWindow` samples it on the UI thread, never a worker |
 
 Data flow: window width → `ToolbarLayout::forWidth()` → `Spec` →
 `MainWindow::layoutToolbar()` moves widgets → `applyLimitStyle()` paints the

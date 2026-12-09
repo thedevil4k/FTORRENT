@@ -93,12 +93,6 @@ public:
     bool getShowPublicIp() const;
     void setShowPublicIp(bool show);
 
-    // Whether the status bar shows the round-trip time of the connected
-    // peers. Off by default: sampling the peer list costs more than the
-    // number is worth until the user asks for it.
-    bool getShowLatency() const;
-    void setShowLatency(bool show);
-
     // Advanced settings
     std::string getUserAgent() const;
     void setUserAgent(const std::string& agent);

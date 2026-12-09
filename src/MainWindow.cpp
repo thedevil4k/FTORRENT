@@ -687,15 +687,12 @@ void MainWindow::updateTimerCallback(void* data) {
         win->updateToolbar(); // Keep toolbar updated as selection might change
                               // or items might disappear
 
-        // Latency is sampled on this thread, from libtorrent's own peer list,
-        // and only while the status bar shows it. No external host is asked,
-        // and no worker writes UI state.
+        // Latency is sampled on this thread, from libtorrent's own peer list.
+        // No external host is asked, and no worker writes UI state.
         win->m_latencyTicker++;
         if (win->m_latencyTicker >= LATENCY_SAMPLE_TICKS) {
             win->m_latencyTicker = 0;
-            win->m_latency = SettingsManager::instance().getShowLatency()
-                                 ? win->m_manager->samplePeerRtt()
-                                 : -1;
+            win->m_latency = win->m_manager->samplePeerRtt();
         }
 
         // Turns the checking line while the engine probes are still out.

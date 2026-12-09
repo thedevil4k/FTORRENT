@@ -46,7 +46,6 @@ private:
     Fl_Check_Button* m_startWithSystem;
     Fl_Check_Button* m_minimizeToTray;
     Fl_Check_Button* m_showPublicIp;
-    Fl_Check_Button* m_showLatency;
 
     // Connection tab widgets
     Fl_Group* m_connectionTab;
