@@ -403,6 +403,15 @@ if(FTORRENT_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+# The libFuzzer harnesses for the parsers. Clang only, and they want the
+# sanitizer runtime as well:
+#   cmake -S . -B build_fuzz -DFTORRENT_BUILD_FUZZERS=ON \
+#         -DFTORRENT_SANITIZE=address,undefined
+option(FTORRENT_BUILD_FUZZERS "Build the libFuzzer harnesses (Clang only)" OFF)
+if(FTORRENT_BUILD_FUZZERS)
+    add_subdirectory(fuzz)
+endif()
+
 # Installation Rules
 include(GNUInstallDirs)
 

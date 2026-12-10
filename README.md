@@ -147,6 +147,13 @@ cmake --build build_asan
 ctest --test-dir build_asan --output-on-failure -LE network
 ```
 
+The parsers also have libFuzzer harnesses (Clang), run for a bounded time each:
+
+```bash
+bash scripts/linux/tests/fuzz.sh              # 60 s per target
+FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
+```
+
 | test | what it covers |
 | :--- | :--- |
 | `toolbar_layout` | toolbar geometry and the level thresholds across every width from 400 to 1920 px |
