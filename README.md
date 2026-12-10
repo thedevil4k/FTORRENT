@@ -138,6 +138,15 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+For memory errors and undefined behaviour, build with the sanitizers CI also uses (GCC/Clang, Linux):
+
+```bash
+cmake -S . -B build_asan -DCMAKE_BUILD_TYPE=Debug \
+    -DFTORRENT_BUILD_TESTS=ON -DFTORRENT_SANITIZE=address,undefined
+cmake --build build_asan
+ctest --test-dir build_asan --output-on-failure -LE network
+```
+
 | test | what it covers |
 | :--- | :--- |
 | `toolbar_layout` | toolbar geometry and the level thresholds across every width from 400 to 1920 px |
@@ -211,6 +220,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **The suite can run under sanitizers.** A CMake option builds the tests with ASan and UBSan (GCC/Clang), and a CI job runs the headless half with leak detection and the UI half under xvfb. The first run is clean: 35/35 offline tests, with only FLTK/fontconfig leaks at exit.
 - **More search engines.** LimeTorrents, YTS Movies and EliteTorrent join the catalogue: the first two turn the info hash the listing publishes into a magnet, and EliteTorrent's magnet is decoded from the ad shortener on each result's detail page.
 - **A huge file list no longer freezes Add Torrent.** The first 5000 rows are drawn, every file stays selected in a model, and **Show all** adds the rest; the same model feeds the priority list, the hash and archive targets, so nothing hidden is silently skipped.
 - **Less work per tick.** The engine snapshot now runs at 5 Hz instead of 10, synchronising the torrent list is linear instead of quadratic, and the status bar takes its rates from the one status snapshot already taken for the table instead of asking every handle twice more.

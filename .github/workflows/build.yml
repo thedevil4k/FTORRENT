@@ -202,6 +202,47 @@ jobs:
       # widget state or offscreen pixels, but FLTK still opens a window.
       run: xvfb-run -a ctest --test-dir build_tests --output-on-failure -LE network
 
+  sanitizers:
+    # Runtime instrumentation for memory errors and undefined behaviour, which
+    # the ordinary suite cannot see. Leak detection runs on the headless half;
+    # the FLTK UI leaks fontconfig descriptors at exit, so that half runs with
+    # it off (memory errors and UB are still checked).
+    #
+    # Not in release's needs yet: it runs on every push and reports, but a new
+    # finding should not stop a release until the job has a green history.
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb
+        bash scripts/linux/setup/setup-linux.sh
+
+    - name: Configure with ASan and UBSan
+      # Debug, not Release: GCC's optimizer plus sanitizers trips false
+      # -Wmaybe-uninitialized warnings inside libstdc++'s <regex>.
+      run: |
+        cmake -S . -B build_asan -DCMAKE_BUILD_TYPE=Debug \
+          -DFTORRENT_BUILD_TESTS=ON -DFTORRENT_WARNINGS_AS_ERRORS=ON \
+          -DFTORRENT_SANITIZE=address,undefined
+
+    - name: Build
+      run: cmake --build build_asan -j"$(nproc)"
+
+    - name: Headless tests with leak detection
+      run: |
+        env ASAN_OPTIONS=detect_leaks=1 \
+            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ctest --test-dir build_asan --output-on-failure -L unit
+
+    - name: UI tests under a virtual display
+      run: |
+        xvfb-run -a env ASAN_OPTIONS=detect_leaks=0 \
+            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ctest --test-dir build_asan --output-on-failure -L ui
+
   quality:
     # The gates that are not behaviour. The compiler is asked to fail on its
     # own warnings, and the product invariants are checked against the source

@@ -4,6 +4,25 @@ project(FTorrent VERSION 0.6.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Optional runtime instrumentation for tests and debugging. Off by default: a
+# release binary must not carry the sanitizer runtime.
+#
+#   -DFTORRENT_SANITIZE=address,undefined   # memory errors and undefined behaviour
+#   -DFTORRENT_SANITIZE=thread              # data races
+#
+# GCC/Clang only. MSVC has its own /fsanitize=address and is not wired here.
+set(FTORRENT_SANITIZE "" CACHE STRING
+    "Comma-separated sanitizers (address,undefined,thread); empty for none")
+if(FTORRENT_SANITIZE)
+    if(MSVC)
+        message(FATAL_ERROR
+            "FTORRENT_SANITIZE is for GCC/Clang builds, not MSVC")
+    endif()
+    add_compile_options(-fsanitize=${FTORRENT_SANITIZE}
+                        -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=${FTORRENT_SANITIZE})
+endif()
+
 if(WIN32)
     add_compile_definitions(NOMINMAX)
     # Automatically copy dependency DLLs to the install folder for CPack
