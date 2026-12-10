@@ -66,6 +66,11 @@ void MainWindow::createSearchView() {
     m_btnSearchGo = new Fl_Button(480, barY, 80, barH, "Search");
     m_btnSearchGo->callback(onSearchGo, this);
 
+    // Shown in its place while a multi selection is active.
+    m_btnAddChecked = new Fl_Button(480, barY, 80, barH, "Add");
+    m_btnAddChecked->callback(onAddChecked, this);
+    m_btnAddChecked->hide();
+
     // Cancel, in red because it aborts the running search
     m_btnSearchCancel = new Fl_Button(795, barY, 100, barH, "Cancel");
     m_btnSearchCancel->box(FL_DOWN_BOX);
@@ -106,6 +111,28 @@ void MainWindow::createSearchView() {
                 switchView(false);
             }
         });
+
+    // A checked selection opens one Add dialog per torrent, in the order the
+    // rows are shown. Each one is reviewed like a single add; cancelling one
+    // stops the batch instead of silently adding the rest.
+    m_searchResults->setOnMultiDownload(
+        [this](
+            const std::vector<SearchResultsWidget::DownloadRequest>& requests) {
+            bool addedAny = false;
+            for (const auto& request : requests) {
+                if (!showAddTorrentDialog(
+                        "", request.result.magnet, request.files,
+                        request.result.torrentUrl, request.torrentBody)) {
+                    break;
+                }
+                addedAny = true;
+            }
+            if (addedAny) switchView(false);
+        });
+
+    m_searchResults->setOnSelectionChanged([this](bool active, int count) {
+        onSearchSelectionChanged(active, count);
+    });
 
     m_searchView->hide(); // Torrent list is what you see first
 
@@ -181,6 +208,7 @@ void MainWindow::layoutSearchViewContents(int available) {
 
     int bx = cx + wInput + GAP;
     m_btnSearchGo->resize(bx, barY, wGo, barH);
+    if (m_btnAddChecked) m_btnAddChecked->resize(bx, barY, wGo, barH);
     bx += wGo + GAP;
     if (m_btnSearchCancel) m_btnSearchCancel->resize(bx, barY, wCancel, barH);
 
@@ -455,6 +483,13 @@ void MainWindow::startSearch() {
         } else {
             ++it;
         }
+    }
+
+    // A new query ends a selection: the rows it was made of are about to be
+    // replaced. The callback restores the status line here, before the search
+    // takes it over below.
+    if (m_searchResults && m_searchResults->isSelectionMode()) {
+        m_searchResults->exitSelectionMode();
     }
 
     // A search owns the status line from here on; the engine-check spinner
@@ -788,6 +823,40 @@ void MainWindow::onSearchCancelClick(Fl_Widget*, void* data) {
         win->m_pendingEvents.clear();
     }
     win->m_engineStates.clear();
+}
+
+void MainWindow::onSearchSelectionChanged(bool active, int count) {
+    if (active) {
+        // Remember what the line said so leaving the mode does not erase a
+        // search result or an error.
+        if (m_selectionStatusBackup.empty() && m_searchStatus) {
+            m_selectionStatusBackup =
+                m_searchStatus->label() ? m_searchStatus->label() : "";
+        }
+        if (m_btnSearchGo) m_btnSearchGo->hide();
+        if (m_btnAddChecked) {
+            const std::string label = "Add (" + std::to_string(count) + ")";
+            m_btnAddChecked->copy_label(label.c_str());
+            m_btnAddChecked->show();
+        }
+        setSearchStatus(
+            "Selection: click rows to check them, Enter adds, Esc cancels");
+    } else {
+        if (m_btnAddChecked) m_btnAddChecked->hide();
+        if (m_btnSearchGo) m_btnSearchGo->show();
+        // A running search owns the line; do not put an old message over it.
+        if (!m_searching) {
+            setSearchStatus(m_selectionStatusBackup.empty()
+                                ? "Type something and press Enter"
+                                : m_selectionStatusBackup);
+        }
+        m_selectionStatusBackup.clear();
+    }
+}
+
+void MainWindow::onAddChecked(Fl_Widget*, void* data) {
+    auto* win = static_cast<MainWindow*>(data);
+    if (win && win->m_searchResults) win->m_searchResults->addChecked();
 }
 
 // Repaints the status bar after the latency measurement finishes.

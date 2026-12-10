@@ -88,6 +88,51 @@ int main() {
         ok(table.rowCount() == 1, "a new search starts from one row, not two");
     }
 
+    section("selection mode checks rows and adds them together");
+    {
+        SearchResultsWidget table(0, 0, 800, 400);
+        table.setResults(
+            {result("alpha", 10), result("beta", 5), result("gamma", 20)});
+        draw(table);
+
+        int active = -1;
+        int count = -1;
+        table.setOnSelectionChanged([&](bool a, int c) {
+            active = a ? 1 : 0;
+            count = c;
+        });
+        std::vector<SearchResultsWidget::DownloadRequest> got;
+        table.setOnMultiDownload(
+            [&](const std::vector<SearchResultsWidget::DownloadRequest>&
+                    requests) { got = requests; });
+
+        table.enterSelectionMode();
+        ok(table.isSelectionMode(), "selection mode turns on");
+        ok(active == 1 && count == 0, "the window is told it started");
+
+        // Default order is seeders descending: gamma, alpha, beta.
+        table.toggleChecked(0);
+        table.toggleChecked(1);
+        ok(table.checkedCount() == 2, "two rows are checked");
+        ok(table.isRowChecked(0) && table.isRowChecked(1) &&
+               !table.isRowChecked(2),
+           "the checked rows are the ones clicked");
+        ok(active == 1 && count == 2, "the count is reported as it changes");
+
+        // Sorting must move a check with its torrent, not leave it on the row.
+        table.appendResults({result("mega", 100)});
+        draw(table);
+        ok(table.isRowChecked(1) && !table.isRowChecked(0),
+           "a check follows its torrent when the order changes");
+
+        table.addChecked();
+        ok(got.size() == 2, "both checked torrents are handed over at once");
+        ok(got.size() == 2 && got[0].result.name == "gamma" &&
+               got[1].result.name == "alpha",
+           "they arrive in the order the rows are shown");
+        ok(!table.isSelectionMode(), "adding leaves selection mode");
+    }
+
     std::printf("\nsearch_results checks=%d failures=%d\n", testsupport::checks,
                 testsupport::failures);
     return testsupport::failures ? 1 : 0;

@@ -75,6 +75,40 @@ public:
         const std::string& torrentBody)>;
     void setOnDownloadCallback(DownloadCallback cb) { m_onDownload = cb; }
 
+    // One checked result, with whatever its row already resolved.
+    struct DownloadRequest {
+        SearchResult result;
+        std::vector<TorrentFileEntry> files;
+        std::string torrentBody;
+    };
+    // Handed every checked row at once when the user adds a selection.
+    using MultiDownloadCallback =
+        std::function<void(const std::vector<DownloadRequest>&)>;
+    void setOnMultiDownload(MultiDownloadCallback cb) {
+        m_onMultiDownload = std::move(cb);
+    }
+
+    // Told when selection mode starts or ends, and how many rows are checked,
+    // so the window can swap the Search button for Add (N) and explain the
+    // mode.
+    using SelectionChangedCallback =
+        std::function<void(bool active, int count)>;
+    void setOnSelectionChanged(SelectionChangedCallback cb) {
+        m_onSelectionChanged = std::move(cb);
+    }
+
+    // Mobile-style selection: a long press turns it on; while it is on a click
+    // toggles a row's check box instead of selecting or downloading it.
+    // Enter (or addChecked()) hands every checked row to the callback above;
+    // Esc leaves the mode. Public so the tests can drive it without a mouse.
+    void enterSelectionMode();
+    void exitSelectionMode();
+    bool isSelectionMode() const { return m_selectMode; }
+    int checkedCount() const;
+    void toggleChecked(int row);
+    bool isRowChecked(int row) const;
+    void addChecked();
+
 protected:
     void draw_cell(TableContext context, int row, int col, int x, int y, int w,
                    int h) override;
@@ -151,6 +185,20 @@ private:
     Fl_Color m_oddRowColor;
 
     DownloadCallback m_onDownload;
+    MultiDownloadCallback m_onMultiDownload;
+    SelectionChangedCallback m_onSelectionChanged;
+
+    // Long-press selection state. m_checked is one flag per m_results entry
+    // (model order), so sorting the view never moves a check to a different
+    // torrent. m_pressRow is the view row under the held mouse button.
+    static constexpr double LONG_PRESS_SECONDS = 0.45;
+    bool m_selectMode = false;
+    std::vector<char> m_checked;
+    int m_pressRow = -1;
+    bool m_longPressFired = false;
+    static void longPressCallback(void* data);
+    void cancelLongPress();
+    void notifySelectionChanged();
 
     // File-list fetches: the cache, the concurrency limit and the threads all
     // belong to the service, not to a table that only has to draw them.

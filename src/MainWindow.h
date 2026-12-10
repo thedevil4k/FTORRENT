@@ -144,6 +144,9 @@ private:
     Fl_Input* m_searchInput;
     Fl_Button* m_btnSearchGo;
     Fl_Button* m_btnSearchCancel;
+    // Takes the Search button's place while a mobile-style multi selection is
+    // active: adds every checked result at once.
+    Fl_Button* m_btnAddChecked;
     Fl_Choice* m_choiceSearchEngine;
     // Category for the selected engine (only visible when it declares more
     // than one). Width is reclaimed by the query field when hidden.
@@ -161,6 +164,8 @@ private:
     // rest are waited for at shutdown, so none can touch FLTK after teardown.
     // UI thread only.
     std::vector<std::future<void>> m_searchWorkers;
+    // Status line text saved when selection mode starts, restored when it ends.
+    std::string m_selectionStatusBackup;
 
     // Which view is currently visible
     bool m_showSearchView;
@@ -350,6 +355,9 @@ private:
     // UI side: one line describing how the whole search is going.
     void updateSearchProgressStatus();
     static void onSearchCancelClick(Fl_Widget* w, void* data);
+    // Swaps Search for Add (N) and explains the mode in the status line.
+    void onSearchSelectionChanged(bool active, int count);
+    static void onAddChecked(Fl_Widget* w, void* data);
     void loadSearchEngines();
 
     // Responsive layout

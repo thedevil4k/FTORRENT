@@ -47,6 +47,8 @@ The first row, **All engines**, is an explicit choice: select it and every enabl
 
 With **All engines**, each site runs on its own, so results appear as they answer rather than all at the end: a fast site fills the table while a slow one is still connecting, and a site that fails is named in the status line (`Searching 4/7 engines · 120 results · failed: Nyaa`) without stopping the others. The table is repainted once per burst of arrivals, which is what keeps the window responsive while thousands of rows are landing. **Cancel** stops every engine at once and keeps the rows already shown.
 
+In the results table, press and hold a row to start a multi selection: a check box appears on every row, a click marks or unmarks it, and **Add (N)** opens the usual Add Torrent window for each marked torrent, one after another. Enter adds the selection and Esc cancels it.
+
 ## 📊 Understanding the Interface
 
 -   **Torrent List:** Shows the name, size, progress, speed, and status of each download.

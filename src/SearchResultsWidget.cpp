@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 const SearchResultsWidget::ColumnInfo
@@ -95,7 +96,9 @@ void SearchResultsWidget::resize(int X, int Y, int W, int H) {
 }
 
 void SearchResultsWidget::setResults(const std::vector<SearchResult>& results) {
+    if (m_selectMode) exitSelectionMode();
     m_results = results;
+    m_checked.assign(m_results.size(), 0);
     updateSortedIndices();
     rows(m_results.size());
     row_height_all(BASE_ROW_HEIGHT);
@@ -107,6 +110,7 @@ void SearchResultsWidget::appendResults(
     if (results.empty()) return;
 
     m_results.insert(m_results.end(), results.begin(), results.end());
+    m_checked.resize(m_results.size(), 0);
     updateSortedIndices();
     rows(m_results.size());
     // Do not scroll: the user may be reading an earlier row.
@@ -114,6 +118,8 @@ void SearchResultsWidget::appendResults(
 }
 
 void SearchResultsWidget::clear() {
+    if (m_selectMode) exitSelectionMode();
+    m_checked.clear();
     m_results.clear();
     m_sortedIndices.clear();
     m_files.clear();
@@ -139,6 +145,102 @@ int SearchResultsWidget::selectedRow() {
         if (is_selected(r, 0)) return r;
     }
     return -1;
+}
+
+void SearchResultsWidget::notifySelectionChanged() {
+    if (m_onSelectionChanged) {
+        m_onSelectionChanged(m_selectMode, checkedCount());
+    }
+}
+
+void SearchResultsWidget::enterSelectionMode() {
+    if (m_selectMode) return;
+    m_selectMode = true;
+    m_checked.assign(m_results.size(), 0);
+    redraw();
+    notifySelectionChanged();
+}
+
+void SearchResultsWidget::exitSelectionMode() {
+    if (!m_selectMode) return;
+    m_selectMode = false;
+    m_checked.clear();
+    redraw();
+    notifySelectionChanged();
+}
+
+int SearchResultsWidget::checkedCount() const {
+    int count = 0;
+    for (const char checked : m_checked) {
+        if (checked) ++count;
+    }
+    return count;
+}
+
+bool SearchResultsWidget::isRowChecked(int row) const {
+    if (row < 0 || row >= static_cast<int>(m_sortedIndices.size())) {
+        return false;
+    }
+    const int index = m_sortedIndices[static_cast<std::size_t>(row)];
+    if (index < 0 || index >= static_cast<int>(m_checked.size())) return false;
+    return m_checked[static_cast<std::size_t>(index)] != 0;
+}
+
+void SearchResultsWidget::toggleChecked(int row) {
+    if (!m_selectMode || row < 0 ||
+        row >= static_cast<int>(m_sortedIndices.size())) {
+        return;
+    }
+    const int index = m_sortedIndices[static_cast<std::size_t>(row)];
+    if (index < 0 || index >= static_cast<int>(m_checked.size())) return;
+    m_checked[static_cast<std::size_t>(index)] =
+        m_checked[static_cast<std::size_t>(index)] ? 0 : 1;
+    redraw();
+    notifySelectionChanged();
+}
+
+void SearchResultsWidget::addChecked() {
+    if (!m_selectMode || !m_onMultiDownload) return;
+
+    std::vector<DownloadRequest> requests;
+    for (int row = 0; row < rows(); ++row) {
+        if (!isRowChecked(row)) continue;
+        const SearchResult* result = getResultAt(row);
+        if (!result) continue;
+
+        DownloadRequest request;
+        request.result = *result;
+        const FileListService::Entry files = filesForRow(row);
+        if (files.state == FileListState::Loaded) {
+            request.files = files.files;
+            request.torrentBody = files.torrentBody;
+        }
+        requests.push_back(std::move(request));
+    }
+    if (requests.empty()) return;
+
+    // Leave the mode before the modal dialogs: the table behind them is no
+    // longer in a state the user can act on.
+    exitSelectionMode();
+    m_onMultiDownload(requests);
+}
+
+void SearchResultsWidget::cancelLongPress() {
+    Fl::remove_timeout(longPressCallback, this);
+    m_pressRow = -1;
+}
+
+// Runs on the UI thread after the button has been held still for
+// LONG_PRESS_SECONDS. It is the mobile gesture: the row under the finger
+// becomes the first checked one and the check boxes appear.
+void SearchResultsWidget::longPressCallback(void* data) {
+    auto* self = static_cast<SearchResultsWidget*>(data);
+    if (!self || self->m_pressRow < 0) return;
+    const int row = self->m_pressRow;
+    self->m_pressRow = -1;
+    self->m_longPressFired = true;
+    self->enterSelectionMode();
+    self->toggleChecked(row);
 }
 
 void SearchResultsWidget::applyTheme(bool darkMode) {
@@ -248,6 +350,25 @@ void SearchResultsWidget::updateRowHeight(int row) {
 void SearchResultsWidget::drawExpandCell(int row, int x, int y, int w, int) {
     const SearchResult* r = getResultAt(row);
     if (!r) return;
+
+    // In selection mode this column is the check box: the file-list triangle
+    // would compete with it, and the row's files are not the question then.
+    if (m_selectMode) {
+        const bool checked = isRowChecked(row);
+        const int box = 13;
+        const int bx = x + (w - box) / 2;
+        const int by = y + (BASE_ROW_HEIGHT - box) / 2;
+        if (checked) {
+            fl_color(fl_rgb_color(70, 130, 200));
+            fl_rectf(bx + 1, by + 1, box - 1, box - 1);
+            fl_color(FL_WHITE);
+            fl_line(bx + 3, by + box / 2, bx + box / 2, by + box - 3);
+            fl_line(bx + box / 2, by + box - 3, bx + box - 3, by + 3);
+        }
+        fl_color(FL_FOREGROUND_COLOR);
+        fl_rect(bx, by, box, box);
+        return;
+    }
 
     bool expanded = isExpanded(cacheKey(*r));
     FileListService::Entry rf = filesForRow(row);
@@ -484,6 +605,34 @@ int SearchResultsWidget::handle(int event) {
         }
     }
 
+    // Long press starts selection; while it is on, a click only toggles that
+    // row's check box. Handled before the table so the row is not also
+    // selected, expanded or downloaded. A drag cancels the timer: it is a
+    // scroll or a drag, not a hold.
+    if (event == FL_PUSH) {
+        int R = 0, C = 0;
+        ResizeFlag resizeFlag = RESIZE_NONE;
+        if (cursor2rowcol(R, C, resizeFlag) == CONTEXT_CELL && R >= 0) {
+            if (m_selectMode) {
+                toggleChecked(R);
+                return 1;
+            }
+            m_pressRow = R;
+            m_longPressFired = false;
+            Fl::add_timeout(LONG_PRESS_SECONDS, longPressCallback, this);
+        }
+    } else if (event == FL_DRAG) {
+        cancelLongPress();
+    } else if (event == FL_RELEASE) {
+        cancelLongPress();
+        if (m_longPressFired) {
+            // The release belongs to the gesture that already opened the
+            // selection; it must not also count as a click.
+            m_longPressFired = false;
+            return 1;
+        }
+    }
+
     if (event == FL_MOUSEWHEEL) {
         int dy = Fl::event_dy();
         int dx = Fl::event_dx();
@@ -567,6 +716,18 @@ int SearchResultsWidget::handle(int event) {
     // 0 and the block above never fires, notably on Windows).
     if (event == FL_KEYBOARD) {
         int key = Fl::event_key();
+        // In selection mode the keyboard belongs to the selection: Enter adds
+        // every checked row, Esc leaves the mode.
+        if (m_selectMode) {
+            if (key == FL_Escape) {
+                exitSelectionMode();
+                return 1;
+            }
+            if (key == FL_Enter || key == FL_KP_Enter) {
+                addChecked();
+                return 1;
+            }
+        }
         if (key == FL_Enter || key == FL_KP_Enter) {
             int sel = selectedRow();
             if (sel < 0 && rows() > 0) sel = 0;
