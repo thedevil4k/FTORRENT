@@ -90,9 +90,6 @@ public:
 // starts below the previous one's height, which is what keeps two labels from
 // being drawn on top of each other - the failure a hand-placed offset makes
 // silently. The security panel has its own block below.
-constexpr int kDialogWidth = 520;
-constexpr int kDialogHeight = 866;
-
 constexpr int kLeft = 20;
 constexpr int kFieldWidth = 370;
 constexpr int kBrowseX = 400;

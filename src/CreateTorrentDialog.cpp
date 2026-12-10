@@ -362,7 +362,7 @@ void CreateTorrentDialog::processCreate() {
         lt::error_code ec;
         lt::set_piece_hashes(
             ct, parentPathStr,
-            [this](lt::piece_index_t) {
+            [](lt::piece_index_t) {
                 // Update progress if we were in a thread, but here we just keep
                 // it blocking
             },

@@ -46,7 +46,7 @@ public:
     void addTorrent(TorrentItem* torrent);
     void removeTorrent(const std::string& hash);
     void updateTorrent(TorrentItem* torrent);
-    void clear();
+    void clear() override;
 
     // Selection
     std::vector<TorrentItem*> getSelectedTorrents();

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <random>
 #include <string>
 #include <utility>
@@ -57,16 +58,24 @@ std::string oneLine(const std::string& text, std::size_t maxLength = 120) {
 struct Json {
     enum class Type { Null, Bool, Number, String, Array, Object };
 
+    // A member owns its value through a pointer: a std::pair<std::string, Json>
+    // would need Json to be complete while Json is still being defined, which
+    // GCC tolerates and Clang does not.
+    struct Member {
+        std::string key;
+        std::unique_ptr<Json> value;
+    };
+
     Type type = Type::Null;
     bool boolean = false;
     double number = 0;
     std::string text;
     std::vector<Json> items;
-    std::vector<std::pair<std::string, Json>> members;
+    std::vector<Member> members;
 
     const Json* member(const char* key) const {
-        for (const auto& entry : members) {
-            if (entry.first == key) return &entry.second;
+        for (const Member& entry : members) {
+            if (entry.key == key) return entry.value.get();
         }
         return nullptr;
     }
@@ -157,7 +166,8 @@ private:
             ++m_pos;
             Json child;
             if (!value(child, depth + 1)) return false;
-            out.members.emplace_back(std::move(key), std::move(child));
+            out.members.push_back(
+                {std::move(key), std::make_unique<Json>(std::move(child))});
             skipSpace();
             if (m_pos >= m_text.size()) return false;
             if (m_text[m_pos] == ',') {

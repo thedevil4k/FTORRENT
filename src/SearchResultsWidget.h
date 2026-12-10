@@ -43,7 +43,7 @@ public:
     // Adds rows without re-sorting the whole table: used while results stream
     // in
     void appendResults(const std::vector<SearchResult>& results);
-    void clear();
+    void clear() override;
 
     // Result under the given row, or nullptr
     const SearchResult* getResultAt(int row) const;

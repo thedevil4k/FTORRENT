@@ -49,7 +49,7 @@ public:
     static bool isAlive() { return s_alive; }
 
     // Window management
-    void show();
+    void show() override;
     int handle(int event) override;
     void resize(int x, int y, int w, int h) override;
 
