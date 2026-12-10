@@ -125,6 +125,7 @@ set(SOURCES
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
+    src/MainWindowEngineCheck.cpp
     src/MainWindowTheme.cpp
     src/MainWindowActions.cpp
     src/MainWindowTray.cpp

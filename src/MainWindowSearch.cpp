@@ -8,7 +8,9 @@
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Menu.H>
+#include <chrono>
 #include <deque>
+#include <future>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -330,34 +332,6 @@ void MainWindow::startEngineStatusCheck() {
     }
 }
 
-// The spinner frames are U+25D0..U+25D3, in the same geometric-shapes block as
-// the bullet the rows use, so a font that draws one draws the others.
-void MainWindow::updateEngineCheckStatus() {
-    if (!m_engineCheckOwnsStatus) return;
-    static const char* frames[] = {"\xE2\x97\x90", "\xE2\x97\x93",
-                                   "\xE2\x97\x91", "\xE2\x97\x92"};
-    setSearchStatus(std::string("Checking search engines ") +
-                    frames[m_engineCheckFrame % 4] + " ...");
-    if (m_searchStatus) {
-        m_searchStatus->labelcolor(fl_rgb_color(225, 155, 30));
-    }
-}
-
-void MainWindow::animateEngineCheck() {
-    if (m_engineChecksPending <= 0 || !m_engineCheckOwnsStatus) return;
-    ++m_engineCheckFrame;
-    updateEngineCheckStatus();
-}
-
-void MainWindow::stopEngineCheckAnimation() {
-    if (!m_engineCheckOwnsStatus) return;
-    m_engineCheckOwnsStatus = false;
-    setSearchStatus("Type something and press Enter");
-    if (m_searchStatus) {
-        m_searchStatus->labelcolor(fl_rgb_color(120, 120, 120));
-    }
-}
-
 void MainWindow::shutdownEngineProbes() {
     // No new probes after this: a late switchView(true) must not resurrect
     // workers nobody will join. The flag aborts in-flight GETs at once so the
@@ -370,6 +344,21 @@ void MainWindow::shutdownEngineProbes() {
     m_engineProbes.clear();
     m_engineChecksPending = 0;
     m_engineCheckOwnsStatus = false;
+
+    // Search workers are owned too; stop and wait for them before FLTK and the
+    // HTTP backend go away.
+    shutdownSearchWorkers();
+}
+
+void MainWindow::shutdownSearchWorkers() {
+    // A newer generation and the cancel flag are what the workers check while
+    // an HTTP transfer is in flight, so waiting here is short.
+    ++m_searchGeneration;
+    m_searchCancelled = true;
+    for (auto& worker : m_searchWorkers) {
+        if (worker.valid()) worker.wait();
+    }
+    m_searchWorkers.clear();
 }
 
 void MainWindow::handleEngineStatus(void* data) {
@@ -456,6 +445,18 @@ void MainWindow::loadSearchEngines() {
 // thread through Fl::awake, since widgets may only be touched from there.
 
 void MainWindow::startSearch() {
+    // Reap the workers of earlier searches. Their futures are owned, so a
+    // finished one is destroyed (and its thread joined) here instead of
+    // accumulating for the whole session.
+    for (auto it = m_searchWorkers.begin(); it != m_searchWorkers.end();) {
+        if (it->wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+            it = m_searchWorkers.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
     // A search owns the status line from here on; the engine-check spinner
     // must not overwrite it when a late probe answers, and its amber color
     // belongs to the checking line only.
@@ -533,7 +534,10 @@ void MainWindow::startSearch() {
     // own row in the status line and nothing else: the others keep filling the
     // table while it times out.
     for (const SearchEngine::Definition& def : engines) {
-        std::thread([this, query, def, generation, category]() {
+        m_searchWorkers.push_back(std::async(std::launch::async, [this, query,
+                                                                  def,
+                                                                  generation,
+                                                                  category]() {
             SearchEngine engine(def);
 
             auto isCurrent = [this, generation]() {
@@ -589,7 +593,7 @@ void MainWindow::startSearch() {
             done.text = error;
             done.ok = ok;
             postSearchEvent(std::move(done), generation);
-        }).detach();
+        }));
     }
 }
 

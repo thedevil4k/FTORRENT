@@ -6,6 +6,7 @@
 #include <FL/Fl_Pack.H>
 #include <FL/Fl_Box.H>
 #include <memory>
+#include <future>
 #include "ToolbarLayout.h"
 #include "TorrentManager.h"
 #include "TorrentListWidget.h"
@@ -97,10 +98,10 @@ public:
     // deleteFiles argument: a caller cannot pre-answer the user's question.
     void removeSelectedTorrents();
 
-    // Waits for every engine-probe worker to finish (in-flight GETs abort at
-    // once: s_alive is already false, which is their stop condition).
-    // Idempotent: safe to call twice, and the destructor calls it too. main()
-    // and the tests call it because neither deletes the window.
+    // Waits for every engine-probe and search worker to finish (in-flight
+    // requests abort at once: s_alive is already false, which is their stop
+    // condition). Idempotent: safe to call twice, and the destructor calls it
+    // too. main() and the tests call it because neither deletes the window.
     void shutdownEngineProbes();
 
 private:
@@ -155,6 +156,11 @@ private:
     // Incremented on every search. A thread whose number is no longer the
     // current one has been superseded and must not touch the UI state.
     std::atomic<unsigned long> m_searchGeneration;
+    // One future per engine per search. Unlike a detached thread, these are
+    // owned: finished ones are reaped at the start of the next search and the
+    // rest are waited for at shutdown, so none can touch FLTK after teardown.
+    // UI thread only.
+    std::vector<std::future<void>> m_searchWorkers;
 
     // Which view is currently visible
     bool m_showSearchView;
@@ -304,6 +310,9 @@ private:
     void layoutSearchViewContents(int available);
     void switchView(bool showSearch);
     void startSearch();
+    // Cancels the running search and waits for its workers. Called by
+    // shutdownEngineProbes(), so main() and the destructor already reach it.
+    void shutdownSearchWorkers();
     void updateEngineChoice();
     // Engine reachability dots. startEngineStatusCheck() launches one joinable
     // probe per enabled engine (HttpClient only, no new libraries) and each
