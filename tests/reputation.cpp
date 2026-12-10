@@ -382,9 +382,12 @@ int main() {
     section("service: bad input and limits");
     {
         std::vector<std::shared_ptr<ReputationProvider>> providers;
+        // The delay keeps the first lookup in flight while the duplicate is
+        // requested. Without it the worker can finish between the two calls
+        // and the test would be measuring timing, not the in-flight guard.
         providers.push_back(std::make_shared<FakeProvider>(
             "VirusTotal", false,
-            verdictOf("VirusTotal", true, false, 0, 0, "No record.")));
+            verdictOf("VirusTotal", true, false, 0, 0, "No record."), 100));
         ReputationService service(providers);
 
         ok(service.request("", nullptr) == ReputationService::Start::Rejected,
