@@ -39,8 +39,10 @@ import sys
 # ---------------------------------------------------------------------------
 
 # No file in the tree grows past this. A file that outgrew it is split by
-# topic, moving whole functions unchanged into a new file.
-MAX_FILE_LINES = 800
+# topic, moving whole functions unchanged into a new file. The ceiling is 1000
+# rather than 800: the project owner preferred keeping a topic together over
+# splitting a working UI file for a few dozen lines.
+MAX_FILE_LINES = 1000
 
 # The exact sentence the product requires when there is no whole-file hash
 # before the download. It is product copy and it is not paraphrased.

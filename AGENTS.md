@@ -126,7 +126,7 @@ python scripts/quality/check_invariants.py --root .
 ## Where things live
 
 The code in `src/` is flat - one directory, the only exception being
-`src/assets/`, where the images live - and no file grows past roughly 800
+`src/assets/`, where the images live - and no file grows past roughly 1000
 lines. A file that outgrew that is split by topic: whole functions move
 unchanged into a new file that answers one question, and the class stays one
 class with one header. The private members the new files touch stay in that
