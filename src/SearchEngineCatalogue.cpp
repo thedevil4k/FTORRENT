@@ -41,6 +41,9 @@ SearchEngine::parseDefinition(const std::string& iniText) {
         else if (key == "semillas") def.seedersSelector = val;
         else if (key == "descargas") def.leechersSelector = val;
         else if (key == "linea") def.linePattern = val;
+        else if (key == "detalle") def.detailIdSelector = val;
+        else if (key == "ficha") def.detailUrlTemplate = val;
+        else if (key == "decoder") def.magnetDecoder = val;
         else if (key == "categorias") {
             // "All=0;Movies=201": entries split on ';', name from code on '='.
             std::istringstream cats(val);
@@ -77,6 +80,12 @@ std::string SearchEngine::serializeDefinition(const Definition& def) {
     if (!def.leechersSelector.empty())
         ss << "descargas=" << def.leechersSelector << "\n";
     if (!def.linePattern.empty()) ss << "linea=" << def.linePattern << "\n";
+    if (!def.detailIdSelector.empty())
+        ss << "detalle=" << def.detailIdSelector << "\n";
+    if (!def.detailUrlTemplate.empty())
+        ss << "ficha=" << def.detailUrlTemplate << "\n";
+    if (!def.magnetDecoder.empty())
+        ss << "decoder=" << def.magnetDecoder << "\n";
     if (!def.categories.empty()) {
         ss << "categorias=";
         bool first = true;
@@ -162,6 +171,32 @@ std::vector<SearchEngine::Definition> SearchEngine::builtinEngines() {
         engines.push_back(d);
     }
 
+    // LimeTorrents: the listing publishes no magnet, but every real result row
+    // carries an itorrents.net link whose URL holds the 40-character info hash.
+    // The parser turns that hash into a magnet (the same rule the JSON engines
+    // use). The row selector requires the link, so the sponsored rows above and
+    // below the results are not rows.
+    {
+        Definition d;
+        d.name = "LimeTorrents";
+        d.type = "html";
+        d.urlTemplate = "https://www.limetorrents.fun/search/all/%s/";
+        d.rowSelector =
+            "<tr[^>]*>(?:(?!</tr>)[\\s\\S])*?itorrents\\.net/torrent/"
+            "(?:(?!</tr>)[\\s\\S])*?</tr>";
+        d.magnetSelector =
+            "itorrents\\.net/torrent/([0-9A-Fa-f]{40})\\.torrent";
+        d.titleSelector =
+            "<div class=\"tt-name\">[\\s\\S]*?<a[^>]*>([^<]+)</a>";
+        d.sizeSelector =
+            "<td class=\"tdnormal\">([0-9][0-9.,]*\\s?[KMGTP]i?B)</td>";
+        d.seedersSelector = "<td class=\"tdseed\">([0-9]+)</td>";
+        d.leechersSelector = "<td class=\"tdleech\">([0-9]+)</td>";
+        d.maxPages = 1;
+        d.enabled = true;
+        engines.push_back(d);
+    }
+
     // The Pirate Bay through a proxy serving its classic markup. Rows are
     // fully structured (<tr> with detLink title, magnet href, Size cell and
     // seeder/leecher cells), so explicit selectors beat the generic harvest
@@ -231,6 +266,51 @@ std::vector<SearchEngine::Definition> SearchEngine::builtinEngines() {
         d.sizeSelector = "size";
         d.seedersSelector = "seeders";
         d.leechersSelector = "leechers";
+        d.maxPages = 1;
+        d.enabled = true;
+        engines.push_back(d);
+    }
+
+    // YTS: a public JSON API, one movie object per entry with a torrents array.
+    // The small JSON splitter keeps one flat object, so title_long is the
+    // marker and the fields come from the first torrent inside that object:
+    // one row per movie, with its first quality. The hash becomes a magnet by
+    // the same rule as Apibay.
+    {
+        Definition d;
+        d.name = "YTS Movies";
+        d.type = "json";
+        d.urlTemplate = "https://yts.pw/api/v2/list_movies.json?query_term=%s"
+                        "&limit=20&page=%p";
+        d.rowSelector = "\"title_long\"";
+        d.titleSelector = "title_long";
+        d.magnetSelector = "hash";
+        d.sizeSelector = "size_bytes";
+        d.seedersSelector = "seeds";
+        d.leechersSelector = "peers";
+        d.maxPages = 3;
+        d.enabled = true;
+        engines.push_back(d);
+    }
+
+    // EliteTorrent (Spanish): the results page has no magnet at all. Each row
+    // links to a detail page, and the magnet there is hidden behind an ad
+    // shortener: its i= parameter is base64 several times and then ROT13.
+    // MagnetDecoder undoes that; resolveDetails fetches one page per row, with
+    // its own request cap. The detail id is already an absolute URL, which the
+    // resolver fetches as it is instead of putting it through %i encoding.
+    {
+        Definition d;
+        d.name = "EliteTorrent";
+        d.type = "html";
+        d.urlTemplate = "https://www.elitetorrent.com/?s=%s&x=0&y=0";
+        d.rowSelector = "<li>(?:(?!</li>)[\\s\\S])*?class=nombre"
+                        "(?:(?!</li>)[\\s\\S])*?</li>";
+        d.titleSelector = "class=nombre[^>]*>([^<]+)<";
+        d.sizeSelector = "class=dig1>([^<]*)<";
+        d.detailIdSelector = "class=nombre href=\"([^\"]+)\"";
+        d.detailUrlTemplate = "%i";
+        d.magnetDecoder = "elitetorrent";
         d.maxPages = 1;
         d.enabled = true;
         engines.push_back(d);

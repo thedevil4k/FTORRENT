@@ -102,6 +102,7 @@ set(SOURCES
     src/PeerLatency.cpp
     src/SingleInstance.cpp
     src/AntivirusExclusion.cpp
+    src/MagnetDecoder.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -177,6 +178,7 @@ set(HEADERS
     src/PeerLatency.h
     src/SingleInstance.h
     src/AntivirusExclusion.h
+    src/MagnetDecoder.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h

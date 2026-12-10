@@ -1,5 +1,6 @@
 #include "SearchEngine.h"
 #include "HttpClient.h"
+#include "MagnetDecoder.h"
 
 #include <algorithm>
 #include <atomic>
@@ -204,15 +205,33 @@ void SearchEngine::resolveDetails(std::vector<SearchResult>& rows,
             if (n >= pending.size()) return;
             SearchResult& r = rows[pending[n]];
 
-            std::string url = m_def.detailUrlTemplate;
-            size_t at;
-            while ((at = url.find("%i")) != std::string::npos) {
-                url.replace(at, 2, urlEncode(r.detailId));
+            std::string url;
+            // A detail id that is already a URL is fetched as it is: URL
+            // encoding it into %i would turn the whole address into one
+            // opaque path segment.
+            if (r.detailId.rfind("http://", 0) == 0 ||
+                r.detailId.rfind("https://", 0) == 0) {
+                url = r.detailId;
+            } else {
+                url = m_def.detailUrlTemplate;
+                size_t at;
+                while ((at = url.find("%i")) != std::string::npos) {
+                    url.replace(at, 2, urlEncode(r.detailId));
+                }
             }
             HttpClient::Response res = HttpClient::get(url, ua, 10, shouldStop);
             std::string magnet;
-            if (res.ok && jsonField(res.body, "magnet", magnet) &&
-                !magnet.empty()) {
+            bool found = false;
+            if (res.ok) {
+                if (m_def.magnetDecoder == "elitetorrent") {
+                    magnet = MagnetDecoder::eliteTorrentPage(res.body);
+                    found = !magnet.empty();
+                } else {
+                    found = jsonField(res.body, "magnet", magnet) &&
+                            !magnet.empty();
+                }
+            }
+            if (found) {
                 std::lock_guard<std::mutex> lock(writeLock);
                 r.magnet = magnet;
                 normalizeResult(r);

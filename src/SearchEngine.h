@@ -90,6 +90,10 @@ public:
         // the extra step a no-op.
         std::string detailIdSelector;
         std::string detailUrlTemplate;
+        // How a detail page becomes a magnet when it does not carry one in a
+        // JSON "magnet" field. Empty keeps the old behaviour; "elitetorrent"
+        // runs MagnetDecoder over the page's shortener links.
+        std::string magnetDecoder;
         // Site categories as shown in the dropdown ("Movies") to the code the
         // site expects ("201"). Empty when the site has no categories.
         std::map<std::string, std::string> categories;

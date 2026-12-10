@@ -610,8 +610,21 @@ bool SearchEngine::parse(const std::string& body,
             std::string v;
             if (applySelector(chunk, m_def.titleSelector, v)) r.name = v;
             if (applySelector(chunk, m_def.magnetSelector, v)) r.magnet = v;
+            // Some listings print the info hash instead of a magnet
+            // (LimeTorrents puts it in the .torrent link). Build the link with
+            // the same rule the JSON engines use, once the title is known.
+            if (isInfoHash(r.magnet)) {
+                r.magnet = "magnet:?xt=urn:btih:" + r.magnet;
+                if (!r.name.empty()) {
+                    r.magnet += "&dn=" + urlEncode(r.name);
+                }
+            }
             if (applySelector(chunk, m_def.torrentSelector, v)) {
                 r.torrentUrl = absoluteUrl(origin, v);
+            }
+            if (!m_def.detailIdSelector.empty() &&
+                applySelector(chunk, m_def.detailIdSelector, v)) {
+                r.detailId = v;
             }
             if (applySelector(chunk, m_def.sizeSelector, v))
                 r.size = parseSize(v);
@@ -621,7 +634,11 @@ bool SearchEngine::parse(const std::string& body,
                 r.leechers = parseCount(v);
 
             normalizeResult(r);
-            if (!r.magnet.empty() && !r.name.empty()) {
+            // A row is worth keeping when it already carries a magnet, or when
+            // this engine says the magnet can be asked for separately.
+            const bool needsDetail = !m_def.detailUrlTemplate.empty() &&
+                                     !r.detailId.empty() && !r.name.empty();
+            if ((!r.magnet.empty() || needsDetail) && !r.name.empty()) {
                 out.push_back(r);
                 if (out.size() > 200) break;
             }

@@ -226,6 +226,93 @@ int main() {
            "a root-relative link with no known host is dropped, not guessed");
     }
 
+    section("LimeTorrents: a hash in the torrent link becomes a magnet");
+    {
+        // One sponsored row and one real row, with the site's own markup.
+        const char* body = R"HTML(
+<table>
+<tr bgcolor="#FFFFFF"><td class="tdleft"><div class="tt-name"><a href="/leet2/?search=1&keyword=csi" rel="nofollow"><b>csi</b> Download</a></div></td><td class="tdseed">3852 KB/Sec</td><td class="tdnormal">7 hours ago</td><td class="tdright">1144</td></tr>
+<tr bgcolor="#F4F4F4"><td class="tdleft"><div class="tt-name"><a href="http://itorrents.net/torrent/E22CDB1400B67F4D2C182D004068DEF091935E46.torrent?title=x" rel="nofollow" class="csprite_dl14"></a><a href="/Casey-Hill-torrent-8090474.html">Casey Hill: CSI Reilly Steel</a></div></td><td class="tdnormal">1 Year+ - in Other</td><td class="tdnormal">3.15 MB</td><td class="tdseed">12</td><td class="tdleech">3</td></tr>
+</table>
+)HTML";
+        const std::vector<SearchResult> rows =
+            parse(builtin("LimeTorrents"), body);
+        ok(rows.size() == 1, "the sponsored row is not a result");
+        if (rows.size() == 1) {
+            ok(rows[0].name == "Casey Hill: CSI Reilly Steel",
+               "the row title is read from the second link");
+            ok(rows[0].magnet == "magnet:?xt=urn:btih:"
+                                 "E22CDB1400B67F4D2C182D004068DEF091935E46"
+                                 "&dn=Casey%20Hill%3A%20CSI%20Reilly%20Steel",
+               "the info hash becomes a magnet named after the row");
+            ok(rows[0].size > 0, "the size is read");
+            ok(rows[0].seeders == 12 && rows[0].leechers == 3,
+               "seeders and leechers are read");
+            ok(rows[0].torrentUrl.empty(),
+               "the http .torrent link is not kept as a fetch target");
+        }
+    }
+
+    section("YTS: the JSON API's hash becomes a magnet");
+    {
+        const char* body =
+            R"JSON({"status":"ok","data":{"movie_count":1,"movies":[{"id":1,"title":"CSI: Immortality","title_long":"CSI: Immortality (2015)","torrents":[{"url":"https://yts.pw/torrent/download/11B95AC6428E0B544EADCF71873F57D46F6D1061","hash":"11B95AC6428E0B544EADCF71873F57D46F6D1061","quality":"720p","seeds":4,"peers":0,"size":"795.75 MB","size_bytes":834404352}]}]}})JSON";
+        const std::vector<SearchResult> rows =
+            parse(builtin("YTS Movies"), body);
+        ok(rows.size() == 1, "one movie row");
+        if (rows.size() == 1) {
+            ok(rows[0].name == "CSI: Immortality (2015)",
+               "title_long is the row name");
+            ok(rows[0].magnet == "magnet:?xt=urn:btih:"
+                                 "11B95AC6428E0B544EADCF71873F57D46F6D1061"
+                                 "&dn=CSI%3A%20Immortality%20%282015%29",
+               "the first torrent's hash becomes a magnet");
+            ok(rows[0].size == 834404352, "size_bytes is read as bytes");
+            ok(rows[0].seeders == 4 && rows[0].leechers == 0,
+               "seeds and peers are read");
+        }
+    }
+
+    section("EliteTorrent: a detail row survives until its magnet is fetched");
+    {
+        const char* body = R"HTML(
+<ul class="miniboxs">
+<li>
+<div class=imagen><a href="https://www.elitetorrent.com/series/csi-vegas-310/"><img src="poster.jpg"></a></div>
+<div class=meta><a class=nombre href="https://www.elitetorrent.com/series/csi-vegas-310/" title="CSI: Vegas 3&#215;10">CSI: Vegas 3&#215;10</a></div>
+<div class=voto1><span class=dig1>0.43GB</span></div>
+</li>
+</ul>
+)HTML";
+        const std::vector<SearchResult> rows =
+            parse(builtin("EliteTorrent"), body);
+        ok(rows.size() == 1, "the detail-only row is kept");
+        if (rows.size() == 1) {
+            ok(rows[0].magnet.empty(), "it has no magnet yet");
+            ok(rows[0].detailId ==
+                   "https://www.elitetorrent.com/series/csi-vegas-310/",
+               "the detail URL is carried");
+            ok(rows[0].size > 0, "the size is read");
+        }
+    }
+
+    section("the detail fields survive the plugin file");
+    {
+        const SearchEngine::Definition original = builtin("EliteTorrent");
+        const std::string ini = SearchEngine::serializeDefinition(original);
+        ok(ini.find("detalle=") != std::string::npos &&
+               ini.find("ficha=") != std::string::npos &&
+               ini.find("decoder=") != std::string::npos,
+           "detail id, detail URL and decoder are written");
+        const SearchEngine::Definition back =
+            SearchEngine::parseDefinition(ini);
+        ok(back.detailIdSelector == original.detailIdSelector,
+           "the detail id selector is read back");
+        ok(back.detailUrlTemplate == original.detailUrlTemplate,
+           "the detail URL template is read back");
+        ok(back.magnetDecoder == "elitetorrent", "the decoder is read back");
+    }
+
     std::cout << "\nsearch_parse checks=" << checks << " failures=" << failures
               << "\n";
     return failures ? 1 : 0;
