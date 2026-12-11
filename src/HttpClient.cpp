@@ -73,6 +73,18 @@ std::string headerBlock(const std::vector<HttpClient::Header>& headers) {
     return block;
 }
 
+// True when the request ended on an https URL. INTERNET_OPTION_URL reports the
+// URL actually downloaded, which differs from the original after a redirect;
+// a redirect to http would send the query in the clear.
+bool finalUrlIsSecure(HINTERNET request) {
+    char url[2048] = {0};
+    DWORD length = sizeof(url);
+    if (!InternetQueryOptionA(request, INTERNET_OPTION_URL, url, &length)) {
+        return true; // cannot tell; the request started as https
+    }
+    return HttpClient::isSecure(url);
+}
+
 } // namespace
 
 HttpClient::Response
@@ -249,6 +261,15 @@ HttpClient::get(const std::string& url, const std::string& userAgent,
     if (onProgress)
         onProgress(static_cast<int64_t>(res.body.size()), totalSize);
 
+    if (followRedirects && !finalUrlIsSecure(hRequest)) {
+        res.body.clear();
+        res.error = "The site redirected to a non-https address";
+        InternetCloseHandle(hRequest);
+        InternetCloseHandle(hConnect);
+        InternetCloseHandle(hInternet);
+        return res;
+    }
+
     InternetCloseHandle(hRequest);
     InternetCloseHandle(hConnect);
     InternetCloseHandle(hInternet);
@@ -396,6 +417,15 @@ HttpClient::postForm(const std::string& url, const std::string& userAgent,
         res.body.append(buffer, bytesRead);
     }
 
+    if (followRedirects && !finalUrlIsSecure(hRequest)) {
+        res.body.clear();
+        res.error = "The site redirected to a non-https address";
+        InternetCloseHandle(hRequest);
+        InternetCloseHandle(hConnect);
+        InternetCloseHandle(hInternet);
+        return res;
+    }
+
     InternetCloseHandle(hRequest);
     InternetCloseHandle(hConnect);
     InternetCloseHandle(hInternet);
@@ -504,6 +534,13 @@ HttpClient::get(const std::string& url, const std::string& userAgent,
     curl_easy_setopt(curl, CURLOPT_USERAGENT, userAgent.c_str());
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, followRedirects ? 1L : 0L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+    // A redirect may not downgrade https to http: the query (and, for a
+    // tracker, the info hash) would then travel in the clear.
+#if LIBCURL_VERSION_NUM >= 0x075500 // CURLOPT_REDIR_PROTOCOLS_STR, 7.85.0
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+#endif
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, static_cast<long>(timeoutSeconds));
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT,
                      static_cast<long>(connectTimeoutSeconds));
@@ -598,6 +635,13 @@ HttpClient::postForm(const std::string& url, const std::string& userAgent,
     curl_easy_setopt(curl, CURLOPT_USERAGENT, userAgent.c_str());
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, followRedirects ? 1L : 0L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+    // A redirect may not downgrade https to http: the query (and, for a
+    // tracker, the info hash) would then travel in the clear.
+#if LIBCURL_VERSION_NUM >= 0x075500 // CURLOPT_REDIR_PROTOCOLS_STR, 7.85.0
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+#endif
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, static_cast<long>(timeoutSeconds));
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT,
                      static_cast<long>(connectTimeoutSeconds));
