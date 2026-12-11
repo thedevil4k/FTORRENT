@@ -108,6 +108,10 @@ private:
 
     std::chrono::steady_clock::time_point m_lastIpCheck;
 
+    // False once the manager is shutting down: the public-IP fetch runs on its
+    // own thread and must not touch this object after that.
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+
     // Totals from the last update()'s single status snapshot. The status bar
     // reads them instead of iterating every handle again, twice.
     std::atomic<int> m_lastDownloadRate{0};

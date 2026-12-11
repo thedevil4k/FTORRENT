@@ -22,6 +22,12 @@ public:
     static void fetchPublicIpAndCountry(
         std::function<void(std::string, std::string)> callback);
 
+    // Reads the ip and country fields out of an ipinfo.io-style answer.
+    // Exposed for the test; an empty field means the answer did not carry a
+    // usable one.
+    static bool parsePublicIpAnswer(const std::string& body, std::string& ip,
+                                    std::string& country);
+
     /**
      * @brief Get the standard configuration directory for the current OS
      */

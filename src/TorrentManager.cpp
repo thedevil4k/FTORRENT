@@ -58,6 +58,7 @@ void TorrentManager::shutdown() {
 
     // Signal shutdown
     m_running.store(false);
+    if (m_alive) *m_alive = false;
 
     // Clear torrents
     {
@@ -336,8 +337,10 @@ void TorrentManager::update() {
                 .count() >= 15 &&
         SettingsManager::instance().getShowPublicIp()) {
         m_lastIpCheck = now;
+        std::shared_ptr<bool> alive = m_alive;
         SystemUtils::fetchPublicIpAndCountry(
-            [this](std::string ip, std::string country) {
+            [this, alive](std::string ip, std::string country) {
+                if (!alive || !*alive) return; // the manager is gone
                 {
                     std::lock_guard<std::mutex> lock(m_ipMutex);
                     m_publicIp = ip;

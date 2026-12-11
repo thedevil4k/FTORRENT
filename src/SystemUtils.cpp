@@ -1,7 +1,10 @@
 #include "SystemUtils.h"
+#include "HttpClient.h"
+#include "Version.h"
 #include <sstream>
 #include <iomanip>
 #include <cstdlib>
+#include <cctype>
 #include <filesystem>
 #include <system_error>
 #include <thread>
@@ -260,71 +263,58 @@ void SystemUtils::fetchPublicIpAndCountry(
     if (!callback) return;
 
     std::thread([callback]() {
-        std::string ip = "";
-        std::string country = "";
-        std::string url =
-            "http://ip-api.com/line/?fields=status,countryCode,query";
-
-#ifdef _WIN32
-        HINTERNET hInternet = InternetOpenA(
-            "FTorrent", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
-        if (hInternet) {
-            HINTERNET hConnect = InternetOpenUrlA(hInternet, url.c_str(), NULL,
-                                                  0, INTERNET_FLAG_RELOAD, 0);
-            if (hConnect) {
-                char buffer[1024];
-                DWORD bytesRead = 0;
-                std::string response = "";
-                while (InternetReadFile(hConnect, buffer, sizeof(buffer) - 1,
-                                        &bytesRead) &&
-                       bytesRead > 0) {
-                    buffer[bytesRead] = '\0';
-                    response += buffer;
-                }
-                InternetCloseHandle(hConnect);
-
-                // Parse response: line 1: status, line 2: countryCode, line 3:
-                // ip
-                std::stringstream ss(response);
-                std::string status;
-                std::getline(ss, status);
-                if (!status.empty() && status.back() == '\r') status.pop_back();
-                if (status == "success") {
-                    std::getline(ss, country);
-                    if (!country.empty() && country.back() == '\r')
-                        country.pop_back();
-                    std::getline(ss, ip);
-                    if (!ip.empty() && ip.back() == '\r') ip.pop_back();
-                }
-            }
-            InternetCloseHandle(hInternet);
-        }
-#else
-        // Use popen with curl on Linux/macOS
-        std::string cmd = "curl -s \"" + url + "\"";
-        FILE* pipe = popen(cmd.c_str(), "r");
-        if (pipe) {
-            char buffer[1024];
-            std::string response = "";
-            while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-                response += buffer;
-            }
-            pclose(pipe);
-
-            std::stringstream ss(response);
-            std::string status;
-            std::getline(ss, status);
-            if (!status.empty() && status.back() == '\r') status.pop_back();
-            if (status == "success") {
-                std::getline(ss, country);
-                if (!country.empty() && country.back() == '\r')
-                    country.pop_back();
-                std::getline(ss, ip);
-                if (!ip.empty() && ip.back() == '\r') ip.pop_back();
-            }
-        }
-#endif
-
+        std::string ip;
+        std::string country;
+        // HTTPS: the answer names the user's address, so it never travels in
+        // the clear. Redirects are not followed, so no answer can come from a
+        // host we did not choose.
+        HttpClient::Response res =
+            HttpClient::get("https://ipinfo.io/json", Version::httpUserAgent(),
+                            15, nullptr, nullptr, 10, {}, false);
+        if (res.ok) parsePublicIpAnswer(res.body, ip, country);
         callback(ip, country);
     }).detach();
+}
+
+bool SystemUtils::parsePublicIpAnswer(const std::string& body, std::string& ip,
+                                      std::string& country) {
+    ip.clear();
+    country.clear();
+
+    const auto field = [&body](const char* key) -> std::string {
+        const std::string quoted = std::string("\"") + key + "\"";
+        std::size_t at = body.find(quoted);
+        if (at == std::string::npos) return {};
+        at = body.find(':', at + quoted.size());
+        if (at == std::string::npos) return {};
+        at = body.find('"', at + 1);
+        if (at == std::string::npos) return {};
+        const std::size_t end = body.find('"', at + 1);
+        if (end == std::string::npos) return {};
+        return body.substr(at + 1, end - at - 1);
+    };
+
+    // The address is shown in the status bar and comes from the network, so
+    // only something shaped like an address is kept.
+    const std::string candidateIp = field("ip");
+    bool validIp = !candidateIp.empty() && candidateIp.size() <= 45;
+    for (const char c : candidateIp) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' &&
+            c != ':') {
+            validIp = false;
+            break;
+        }
+    }
+    if (validIp) ip = candidateIp;
+
+    std::string candidateCountry = field("country");
+    if (candidateCountry.size() == 2 &&
+        std::isalpha(static_cast<unsigned char>(candidateCountry[0])) &&
+        std::isalpha(static_cast<unsigned char>(candidateCountry[1]))) {
+        for (char& c : candidateCountry) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        country = candidateCountry;
+    }
+    return !ip.empty();
 }

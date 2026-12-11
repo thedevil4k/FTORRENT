@@ -122,6 +122,7 @@ set(SOURCES
     src/SingleInstance.cpp
     src/AntivirusExclusion.cpp
     src/MagnetDecoder.cpp
+    src/RamMode.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -199,6 +200,7 @@ set(HEADERS
     src/SingleInstance.h
     src/AntivirusExclusion.h
     src/MagnetDecoder.h
+    src/RamMode.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h
