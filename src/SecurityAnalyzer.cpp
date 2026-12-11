@@ -114,6 +114,14 @@ bool extensionIn(const std::string& extension,
     return false;
 }
 
+// Data containers whose contents a name cannot describe. They are not
+// executables, but calling them low risk would be a guess: nothing looked
+// inside. Unknown is the honest answer, and it is what the shield shows.
+bool isOpaqueDataPath(const std::string& path) {
+    const std::string extension = SecurityAnalyzer::extensionLower(path);
+    return extensionIn(extension, {".bin", ".dat", ".pak", ".sav", ".rom"});
+}
+
 bool hasDoubleExtension(const std::string& path) {
     const std::string extension = SecurityAnalyzer::extensionLower(path);
     if (!SecurityAnalyzer::isExecutablePath(path) &&
@@ -512,8 +520,10 @@ FileAssessment SecurityAnalyzer::assessFile(const SecurityFile& file) {
         const RiskLevel risk = riskForSeverity(finding.severity);
         if (risk > assessment.level) assessment.level = risk;
     }
-    if (assessment.level == RiskLevel::Unknown)
+    if (assessment.level == RiskLevel::Unknown &&
+        !isOpaqueDataPath(file.path)) {
         assessment.level = RiskLevel::Low;
+    }
 
     std::vector<std::string>& tags = assessment.tags;
     if (script) addTag(tags, "SCRIPT");
@@ -582,6 +592,7 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
                           const std::string& title) {
     SecurityReport report;
     bool shaIsRunnable = false;
+    bool hasOpaqueUnknown = false;
 
     // The title is written by the publisher, so it cannot prove anything. But
     // when it names an activation or cracking tool it is a warning about the
@@ -616,6 +627,7 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
         ++report.files;
 
         const FileAssessment assessment = assessFile(file);
+        if (assessment.level == RiskLevel::Unknown) hasOpaqueUnknown = true;
         for (const Finding& finding : assessment.findings) {
             report.findings.push_back(finding);
         }
@@ -678,8 +690,17 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
     }
 
     if (report.findings.empty()) {
-        report.level = RiskLevel::Low;
-        report.summary = "No known indicators in file names or metadata.";
+        if (hasOpaqueUnknown) {
+            // Nothing could be read from a name alone, and at least one file
+            // is a data container nobody looked inside. Low would be a guess.
+            report.level = RiskLevel::Unknown;
+            report.summary =
+                "Opaque data files: their contents are not inspected, so the "
+                "risk is unknown.";
+        } else {
+            report.level = RiskLevel::Low;
+            report.summary = "No known indicators in file names or metadata.";
+        }
         return report;
     }
 

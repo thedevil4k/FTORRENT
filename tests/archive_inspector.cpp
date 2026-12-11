@@ -46,13 +46,20 @@ bool openForWrite(archive* writer, const std::filesystem::path& path) {
 #endif
 }
 
-bool createZip(const std::filesystem::path& path,
-               const std::vector<EntrySpec>& entries) {
+bool createArchive(const std::filesystem::path& path,
+                   const std::vector<EntrySpec>& entries, bool gzip) {
     archive* writer = archive_write_new();
     if (!writer) return false;
 
-    bool ok = archive_write_set_format_zip(writer) == ARCHIVE_OK &&
-              openForWrite(writer, path);
+    bool ok = false;
+    if (gzip) {
+        ok = archive_write_set_format_pax_restricted(writer) == ARCHIVE_OK &&
+             archive_write_add_filter_gzip(writer) == ARCHIVE_OK &&
+             openForWrite(writer, path);
+    } else {
+        ok = archive_write_set_format_zip(writer) == ARCHIVE_OK &&
+             openForWrite(writer, path);
+    }
 
     for (const EntrySpec& spec : entries) {
         if (!ok) break;
@@ -90,6 +97,11 @@ bool createZip(const std::filesystem::path& path,
     if (archive_write_close(writer) != ARCHIVE_OK) ok = false;
     archive_write_free(writer);
     return ok;
+}
+
+bool createZip(const std::filesystem::path& path,
+               const std::vector<EntrySpec>& entries) {
+    return createArchive(path, entries, false);
 }
 
 // Encryption options depend on how libarchive was built. The caller tries more
@@ -190,6 +202,22 @@ int main() {
         ok(inner->index > 0 && setup->index > inner->index &&
                big->index > setup->index,
            "entry indexes follow archive order");
+    }
+
+    // A downloaded tar.gz is not offered before the download (its index is not
+    // at the ends), but once it is on disk the local opener reads it.
+    {
+        const std::filesystem::path tarGzPath = dir / "sample.tar.gz";
+        ok(createArchive(tarGzPath, {{"inside.txt", "hello", false}}, true),
+           "a test tar.gz could be created");
+        ok(!ArchiveInspector::canListBeforeDownload("sample.tar.gz"),
+           "a compressed tar is not offered before downloading it");
+        const ArchiveInspector::ListingAll targz =
+            ArchiveInspector::listEntries(tarGzPath.string());
+        ok(targz.ok, "a downloaded tar.gz lists in place");
+        if (!targz.ok) std::cout << "      error: " << targz.error << '\n';
+        ok(findEntry(targz.entries, "inside.txt") != nullptr,
+           "its entry is found");
     }
 
     {

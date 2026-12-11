@@ -48,15 +48,23 @@ std::string archiveError(archive* value, const char* fallback) {
 }
 
 bool openArchive(archive* value, const std::string& path, std::string& error) {
-    // Only the uncompressed stream is needed: ZIP and RAR do their compression
-    // inside the format reader. Registering every filter would also make
-    // libarchive consider external helper programs for no benefit.
+    // This opener is the on-disk path only (readEntries, used when the file is
+    // already downloaded), so it can offer more than the two-window check:
+    // once the whole file is here, tar, 7z, ISO and the compressed streams are
+    // just as readable. The pre-download path keeps its narrow format list.
     archive_read_support_filter_none(value);
+    archive_read_support_filter_gzip(value);
+    archive_read_support_filter_bzip2(value);
+    archive_read_support_filter_xz(value);
+    archive_read_support_filter_zstd(value);
     archive_read_support_format_rar(value);
 #if ARCHIVE_VERSION_NUMBER >= 3004000
     archive_read_support_format_rar5(value);
 #endif
     archive_read_support_format_zip(value);
+    archive_read_support_format_tar(value);
+    archive_read_support_format_7zip(value);
+    archive_read_support_format_iso9660(value);
 
 #ifdef _WIN32
     const int status = archive_read_open_filename_w(

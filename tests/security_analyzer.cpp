@@ -280,6 +280,26 @@ int main() {
         ok(!contains(r.summary, "safe"), "a clean list never says safe");
     }
     {
+        // A .bin is where an installer's payload lives. It is not runnable, but
+        // nothing read it either, so Low would be a guess.
+        const FileAssessment data =
+            SecurityAnalyzer::assessFile(file("payload.bin"));
+        ok(data.level == RiskLevel::Unknown,
+           "opaque data is unknown, not low risk");
+        ok(!data.runnable, "and still not runnable");
+
+        const SecurityReport mixed =
+            SecurityAnalyzer::analyze({file("payload.bin"), file("notes.txt")});
+        ok(mixed.level == RiskLevel::Unknown,
+           "a list holding opaque data stays unknown");
+        ok(contains(mixed.summary, "Opaque"), "and says why it is unknown");
+
+        const SecurityReport plain =
+            SecurityAnalyzer::analyze({file("notes.txt")});
+        ok(plain.level == RiskLevel::Low,
+           "plain files keep the low-risk wording");
+    }
+    {
         std::vector<SecurityFile> files = {file("setup.exe"), file("crack.exe"),
                                            file("tool.exe")};
         const SecurityReport r = SecurityAnalyzer::analyze(files);

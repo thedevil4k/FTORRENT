@@ -53,7 +53,11 @@ compiles and the tests pass.
   skipped, not asked anonymously.
 - **Never download a whole file to hash it.** When the metadata carries no
   whole-file SHA-256 and the file is not already on disk, the answer is exactly
-  `VT no disponible antes de descargar el archivo completo.`
+  `VT no disponible antes de descargar el archivo completo.` That is about a
+  shield click, which must never turn into a download. **Download to
+  quarantine** in Add Torrent is different: the user explicitly asked for one
+  highlighted file's pieces, they land in the sealed quarantine, and the hash
+  comes from those bytes.
 - **The archive check never downloads the archive.** ZIP and RAR5 are listed
   from two pieces; RAR 1.5-4.x is walked header by header under a budget and the
   result is labelled **partial**. A partial list never claims to be complete.
