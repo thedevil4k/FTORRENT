@@ -2,6 +2,7 @@
 
 #include <FL/Fl.H>
 
+#include <chrono>
 #include <thread>
 
 namespace {
@@ -28,6 +29,14 @@ FileListService::~FileListService() {
     // the flag false and drops its answer, rather than calling back into a
     // service -- and through it a listener -- that is being destroyed.
     m_shared->alive.store(false);
+    // The workers check that flag through TorrentFileList::resolve()'s stop
+    // callback, so they unwind quickly (an HTTP transfer aborts, the swarm loop
+    // breaks within its sleep). Waiting here is what guarantees none of them
+    // calls Fl::awake() after FLTK has been torn down.
+    for (std::future<void>& worker : m_shared->workers) {
+        if (worker.valid()) worker.wait();
+    }
+    m_shared->workers.clear();
 }
 
 FileListService::Entry FileListService::find(const std::string& key) const {
@@ -81,6 +90,18 @@ bool FileListService::request(const std::string& key, const std::string& magnet,
 }
 
 void FileListService::pump(const std::shared_ptr<Shared>& shared) {
+    // Reap finished workers before starting new ones. Futures are owned (not
+    // detached), so a completed one is destroyed -- and its thread joined --
+    // here instead of accumulating for the service's whole life.
+    for (auto it = shared->workers.begin(); it != shared->workers.end();) {
+        if (it->wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+            it = shared->workers.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
     std::vector<Shared::Pending> start;
     {
         std::lock_guard<std::mutex> lk(shared->mutex);
@@ -114,30 +135,38 @@ void FileListService::startWorker(std::shared_ptr<Shared> shared,
                                   const Completion& done) {
     // The worker captures the shared block, never the service. That is what
     // makes it safe for the fetch to outlive its owner.
-    std::thread([shared, key, magnet, torrentUrl, done]() {
-        Delivery* d = new Delivery;
-        d->shared = shared;
-        d->key = key;
-        d->done = done;
-        d->entry.state = FileListState::Failed;
-        try {
-            // resolve() never throws, but a bad_alloc in a worker must not take
-            // the process down either.
-            if (TorrentFileList::resolve(
-                    magnet, torrentUrl, d->entry.files, d->entry.error,
-                    TorrentFileList::DEFAULT_TIMEOUT_SECONDS,
-                    &d->entry.torrentBody)) {
-                d->entry.state = FileListState::Loaded;
+    shared->workers.push_back(std::async(
+        std::launch::async, [shared, key, magnet, torrentUrl, done]() {
+            Delivery* d = new Delivery;
+            d->shared = shared;
+            d->key = key;
+            d->done = done;
+            d->entry.state = FileListState::Failed;
+            try {
+                // resolve() never throws, but a bad_alloc in a worker must not
+                // take the process down either. The stop callback is the
+                // service's alive flag: a destructor that is waiting for this
+                // worker aborts the transfer instead of waiting out a timeout.
+                if (TorrentFileList::resolve(
+                        magnet, torrentUrl, d->entry.files, d->entry.error,
+                        TorrentFileList::DEFAULT_TIMEOUT_SECONDS,
+                        &d->entry.torrentBody,
+                        [shared]() { return !shared->alive.load(); })) {
+                    d->entry.state = FileListState::Loaded;
+                }
+            } catch (const std::exception& e) {
+                d->entry.state = FileListState::Failed;
+                d->entry.error = e.what();
+            } catch (...) {
+                d->entry.state = FileListState::Failed;
+                d->entry.error = "Unknown error";
             }
-        } catch (const std::exception& e) {
-            d->entry.state = FileListState::Failed;
-            d->entry.error = e.what();
-        } catch (...) {
-            d->entry.state = FileListState::Failed;
-            d->entry.error = "Unknown error";
-        }
-        Fl::awake(&FileListService::deliver, d);
-    }).detach();
+            if (!shared->alive.load()) {
+                delete d;
+                return;
+            }
+            Fl::awake(&FileListService::deliver, d);
+        }));
 }
 
 // Runs on the UI thread, from Fl::awake().

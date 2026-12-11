@@ -123,8 +123,9 @@ void collectFiles(const lt::torrent_info& ti,
 bool resolveFromTorrentUrl(const std::string& url,
                            std::vector<TorrentFileEntry>& out,
                            std::string& error, std::string* infoHashHex,
-                           std::string* torrentBody) {
-    HttpClient::Response res = HttpClient::get(url, USER_AGENT, 15);
+                           std::string* torrentBody,
+                           const std::function<bool()>& shouldStop) {
+    HttpClient::Response res = HttpClient::get(url, USER_AGENT, 15, shouldStop);
     if (!res.ok) {
         error = res.error;
         return false;
@@ -145,7 +146,8 @@ bool resolveFromTorrentUrl(const std::string& url,
 
 bool resolveFromMagnet(const std::string& magnet,
                        std::vector<TorrentFileEntry>& out, std::string& error,
-                       int timeoutSeconds, std::string* torrentBody) {
+                       int timeoutSeconds, std::string* torrentBody,
+                       const std::function<bool()>& shouldStop) {
     lt::error_code ec;
     lt::add_torrent_params atp = lt::parse_magnet_uri(magnet, ec);
     if (ec) {
@@ -265,7 +267,12 @@ bool resolveFromMagnet(const std::string& magnet,
     int trackerPeers = 0;
     int trackerErrors = 0;
     bool dhtBootstrapped = false;
+    bool cancelled = false;
     while (std::chrono::steady_clock::now() < deadline) {
+        if (shouldStop && shouldStop()) {
+            cancelled = true;
+            break;
+        }
         {
             // Drain the queue so the alert mask cannot grow without bound.
             std::vector<lt::alert*> alerts;
@@ -290,8 +297,12 @@ bool resolveFromMagnet(const std::string& magnet,
     }
 
     if (!haveMetadata) {
-        error = describeSwarmFailure(trackerReplies, trackerPeers,
-                                     trackerErrors, dhtBootstrapped);
+        if (cancelled) {
+            error = "Cancelled";
+        } else {
+            error = describeSwarmFailure(trackerReplies, trackerPeers,
+                                         trackerErrors, dhtBootstrapped);
+        }
     }
 
     try {
@@ -437,10 +448,15 @@ bool TorrentFileList::resolve(const std::string& magnet,
                               const std::string& torrentUrl,
                               std::vector<TorrentFileEntry>& out,
                               std::string& error, int timeoutSeconds,
-                              std::string* torrentBody) {
+                              std::string* torrentBody,
+                              const std::function<bool()>& shouldStop) {
     out.clear();
     error.clear();
     if (torrentBody) torrentBody->clear();
+    if (shouldStop && shouldStop()) {
+        error = "Cancelled";
+        return false;
+    }
 
     const std::string expected = magnetHash(magnet);
     std::string torrentError;
@@ -455,7 +471,7 @@ bool TorrentFileList::resolve(const std::string& magnet,
             std::string fileError;
             std::string actual;
             if (!resolveFromTorrentUrl(torrentUrl, fromFile, fileError, &actual,
-                                       torrentBody)) {
+                                       torrentBody, shouldStop)) {
                 torrentError = fileError;
             } else if (expected.empty() || actual.empty() ||
                        actual == expected) {
@@ -482,8 +498,8 @@ bool TorrentFileList::resolve(const std::string& magnet,
     }
 
     std::string magnetError;
-    if (resolveFromMagnet(magnet, out, magnetError, timeoutSeconds,
-                          torrentBody)) {
+    if (resolveFromMagnet(magnet, out, magnetError, timeoutSeconds, torrentBody,
+                          shouldStop)) {
         return true;
     }
     out.clear();

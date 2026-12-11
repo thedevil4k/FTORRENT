@@ -4,6 +4,7 @@
 #include <FL/Fl.H>
 
 #include <algorithm>
+#include <chrono>
 #include <thread>
 #include <utility>
 
@@ -139,6 +140,12 @@ ReputationService::~ReputationService() {
     // HTTP transfer) and drops whatever lands afterwards.
     m_shared->cancel.store(true);
     m_shared->alive.store(false);
+    // Wait for them: a detached lookup could otherwise call Fl::awake() after
+    // FLTK is gone. The cancel flag is what makes this wait short.
+    for (std::future<void>& worker : m_shared->workers) {
+        if (worker.valid()) worker.wait();
+    }
+    m_shared->workers.clear();
 }
 
 ReputationResult ReputationService::find(const std::string& sha256) const {
@@ -196,7 +203,17 @@ ReputationService::Start ReputationService::request(const std::string& sha256,
     }
 
     std::shared_ptr<Shared> shared = m_shared;
-    std::thread([shared, key]() {
+    // Reap finished lookups: futures are owned, so a completed one is joined
+    // here instead of being kept for the whole session.
+    for (auto it = shared->workers.begin(); it != shared->workers.end();) {
+        if (it->wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+            it = shared->workers.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    shared->workers.push_back(std::async(std::launch::async, [shared, key]() {
         Delivery* delivery = new Delivery;
         delivery->shared = shared;
         delivery->key = key;
@@ -246,8 +263,12 @@ ReputationService::Start ReputationService::request(const std::string& sha256,
                 shared->order.pop_front();
             }
         }
-        Fl::awake(&ReputationService::deliver, delivery);
-    }).detach();
+        if (shared->alive.load()) {
+            Fl::awake(&ReputationService::deliver, delivery);
+        } else {
+            delete delivery;
+        }
+    }));
     return Start::Started;
 }
 

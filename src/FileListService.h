@@ -6,6 +6,7 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -98,6 +99,9 @@ private:
         std::deque<Pending> queue;     // asked for, not started yet
         std::atomic<int> inFlight{0};
         std::atomic<bool> alive{true};
+        // Owned workers, so the destructor can wait for them. Touched only on
+        // the UI thread (started in pump, reaped there too).
+        std::vector<std::future<void>> workers;
     };
 
     // Carried by a worker to the UI thread; freed by deliver() either way.

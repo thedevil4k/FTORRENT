@@ -7,6 +7,7 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -79,6 +80,8 @@ private:
         std::atomic<int> inFlight{0};
         std::atomic<bool> alive{true};
         std::atomic<bool> cancel{false};
+        // Owned workers, waited for by the destructor. UI thread only.
+        std::vector<std::future<void>> workers;
     };
 
     struct Delivery {

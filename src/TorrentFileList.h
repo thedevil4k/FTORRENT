@@ -4,6 +4,7 @@
 #include "SecurityTypes.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -81,11 +82,16 @@ public:
     // swarm's own metadata. A later archive check can then read the pieces it
     // needs without a second metadata exchange, which is what made "Check
     // archive" wait on the swarm for a torrent the row had already resolved.
+    // 'shouldStop' is checked before and during both paths (the HTTP transfer
+    // aborts, the swarm loop breaks within its 300 ms sleep) so the owner can
+    // cancel a fetch it is about to wait for at shutdown. A cancelled fetch
+    // returns false with error "Cancelled".
     static bool resolve(const std::string& magnet,
                         const std::string& torrentUrl,
                         std::vector<TorrentFileEntry>& out, std::string& error,
                         int timeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
-                        std::string* torrentBody = nullptr);
+                        std::string* torrentBody = nullptr,
+                        const std::function<bool()>& shouldStop = nullptr);
 
     // Turns the bytes of a .torrent file into its file list. Exposed on its
     // own because it is the part that can be checked without a network. When
