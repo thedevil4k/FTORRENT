@@ -4,6 +4,10 @@ param(
     [string]$VcpkgRoot = "C:\vcpkg"
 )
 
+# The vcpkg commit vcpkg.json pins as its builtin-baseline. Both have to name
+# the same commit or the manifest cannot resolve its baseline.
+$Baseline = "cdf9806d2285c3a1894247ee2f53172f75f315e8"
+
 Write-Host "=== Instalador de Dependencias FTorrent ===" -ForegroundColor Cyan
 Write-Host ""
 
@@ -55,6 +59,23 @@ if (-not (Test-Path $VcpkgExe)) {
 }
 
 Write-Host "Usando vcpkg desde: $VcpkgRoot" -ForegroundColor Green
+
+# Pin the checkout to the manifest's baseline. Without this the baseline commit
+# may not even exist in the local clone, and the port versions would drift.
+if (Test-Path (Join-Path $VcpkgRoot ".git")) {
+    Write-Host "Fijando vcpkg al commit del manifiesto ($Baseline)..." -ForegroundColor Yellow
+    git -C $VcpkgRoot fetch --quiet origin $Baseline
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: No se pudo descargar el commit $Baseline de vcpkg" -ForegroundColor Red
+        exit 1
+    }
+    git -C $VcpkgRoot checkout --quiet $Baseline
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: No se pudo cambiar vcpkg a $Baseline" -ForegroundColor Red
+        exit 1
+    }
+}
+
 Write-Host ""
 
 # Integrar vcpkg con el sistema
@@ -62,60 +83,10 @@ Write-Host "Integrando vcpkg con Visual Studio..." -ForegroundColor Yellow
 & $VcpkgExe integrate install
 
 Write-Host ""
-Write-Host "Instalando dependencias (esto puede tardar varios minutos)..." -ForegroundColor Yellow
+Write-Host "Las dependencias (FLTK, libtorrent sin webtorrent, libarchive, ...)" -ForegroundColor Cyan
+Write-Host "estan declaradas en vcpkg.json con el baseline fijado." -ForegroundColor Cyan
+Write-Host "CMake las instala en el primer configure, dentro de la carpeta de build." -ForegroundColor Cyan
 Write-Host ""
-
-# Instalar FLTK
-Write-Host "[1/3] Instalando FLTK..." -ForegroundColor Cyan
-& $VcpkgExe install fltk:x64-windows
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "ERROR: Instalación de FLTK falló" -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "FLTK instalado correctamente!" -ForegroundColor Green
-Write-Host ""
-
-# Instalar libtorrent
-Write-Host "[2/3] Instalando libtorrent-rasterbar..." -ForegroundColor Cyan
-Write-Host "(Esto puede tardar 10-20 minutos dependiendo de tu sistema)" -ForegroundColor Yellow
-# La feature especial "core" deja fuera las default features de libtorrent, y la
-# unica que tiene es webtorrent. Esa feature arrastra libdatachannel, libjuice,
-# usrsctp, plog y boost-beast: librerias que la aplicacion no usa (no hay ninguna
-# llamada a la API rtc en src/) y que ademas metian datachannel.dll en el
-# instalador. En modo clasico no existe un flag --no-default-features: hay que
-# escribir [core] dentro de la referencia del paquete, y vcpkg no lo recuerda de
-# una ejecucion a otra.
-& $VcpkgExe install "libtorrent[core]:x64-windows"
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "ERROR: Instalación de libtorrent falló" -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "libtorrent-rasterbar instalado correctamente!" -ForegroundColor Green
-Write-Host ""
-
-# Instalar libarchive
-Write-Host "[3/3] Instalando libarchive..." -ForegroundColor Cyan
-Write-Host "(Habilita la inspeccion de .exe dentro de RAR/ZIP sin extraerlos)" -ForegroundColor Yellow
-& $VcpkgExe install libarchive:x64-windows
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "ADVERTENCIA: libarchive no se pudo instalar. FTorrent compilara igual," -ForegroundColor Yellow
-    Write-Host "pero la opcion de inspeccionar RAR/ZIP quedara deshabilitada." -ForegroundColor Yellow
-} else {
-    Write-Host "libarchive instalado correctamente!" -ForegroundColor Green
-}
-
-Write-Host ""
-
-# Verificar instalación
-Write-Host "=== Verificando instalación ===" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Paquetes instalados:" -ForegroundColor Yellow
-& $VcpkgExe list | Select-String -Pattern "(fltk|libtorrent|libarchive)"
 
 Write-Host ""
 Write-Host "=== Instalación completada ===" -ForegroundColor Green

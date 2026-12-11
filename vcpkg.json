@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "ftorrent",
+  "description": "A lightweight BitTorrent client",
+  "builtin-baseline": "cdf9806d2285c3a1894247ee2f53172f75f315e8",
+  "dependencies": [
+    "fltk",
+    "libarchive",
+    "libjpeg-turbo",
+    "libpng",
+    "zlib",
+    {
+      "name": "libtorrent",
+      "default-features": false
+    },
+    {
+      "name": "fltk",
+      "host": true
+    }
+  ]
+}

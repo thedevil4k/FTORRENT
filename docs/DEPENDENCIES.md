@@ -28,9 +28,12 @@ the application builds and the archive reader reports that it is unavailable.
 
 - **Portable and local Windows builds:** MSYS2 (`C:/msys64/mingw64`). The
   versions above are the ones the current portable was built with.
-- **Windows CI:** vcpkg, installing `fltk zlib libpng libjpeg-turbo libarchive`
-  and `libtorrent[core]`. The `[core]` feature matters: without it libtorrent
-  builds WebTorrent support and the installer needs `datachannel.dll`.
+- **Windows CI:** vcpkg in manifest mode. `vcpkg.json` at the repository root
+  pins `builtin-baseline` to `cdf9806d2285c3a1894247ee2f53172f75f315e8` and
+  declares `fltk`, `libarchive`, `libjpeg-turbo`, `libpng`, `zlib`, `libtorrent`
+  with `default-features: false` (no WebTorrent), and `fltk` as a host
+  dependency for `fluid` when cross-building ARM64. The workflow checks out the
+  same vcpkg commit.
 - **Linux CI and packages:** the distribution's packages (Ubuntu/Debian, Arch).
 
 ## Pinning policy
@@ -39,9 +42,9 @@ The exact versions are recorded here and the libtorrent floor is enforced at
 configure time, so an incompatible engine fails with a clear message rather
 than a wall of compile errors.
 
-The Windows CI dependency set is not locked to a vcpkg baseline yet. Doing that
-means a `vcpkg.json` with a `builtin-baseline` **and** checking out that same
-vcpkg commit in the workflow, so the baseline is guaranteed to exist; changing
-only one of the two breaks the build. That change has to be validated by a CI
-run, which is why it is not in this tree yet. Until then, a dependency bump is
-a deliberate act: update this file when you move one.
+The Windows dependency set is locked to a vcpkg baseline: `vcpkg.json` names
+the baseline and the two Windows jobs check out that same commit before
+bootstrapping, so the baseline is guaranteed to exist. Bumping a dependency
+means changing the baseline in `vcpkg.json`, the two `ref:` values in the
+workflow, and this file, then letting CI build it. MSYS2 (the portable build)
+still follows the local package versions listed above.
