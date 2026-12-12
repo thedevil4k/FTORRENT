@@ -8,6 +8,8 @@ A lightweight, ad-free BitTorrent client for Windows and Linux, written in **C++
 [![GitHub stars](https://img.shields.io/github/stars/thedevil4k/FTORRENT?style=social)](https://github.com/thedevil4k/FTORRENT/stargazers)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)](https://github.com/thedevil4k/FTORRENT/releases)
 
+Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
+
 ![FTorrent main window](docs/img/app-screenshot.png)
 
 > [!TIP]
