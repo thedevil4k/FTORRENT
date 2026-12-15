@@ -39,10 +39,12 @@ compiles and the tests pass.
   prevention, and copying a file out is how the user chooses to run it.
 - **A quarantined archive is read where it cannot run.** When the kept file is
   a RAR/ZIP, `QuarantineArchive` lists it in place, extracts its runnable
-  entries into `<quarantine>/extracted` under sanitised base names, hashes the
-  bytes as they are written, and seals the folder again. Entry names are never
-  used as paths. A password-protected archive is reported, never guessed at, and
-  nothing inside it is hashed.
+  entries and the opaque data beside them (for example an installer's `.bin`
+  payload) into `<quarantine>/extracted` under sanitised base names, hashes
+  the bytes as they are written, and seals the folder again. Opacity alone does
+  not cause extraction: an archive with nothing runnable is not unpacked. Entry
+  names are never used as paths. A password-protected archive is reported, never
+  guessed at, and nothing inside it is hashed.
 - **Providers are asked only after a click.** VirusTotal and MalwareBazaar are
   never queried on their own.
 - **The provider keys have their own window.** The toolbar shield button opens
@@ -180,7 +182,8 @@ The owner of each rule:
 
 | question | owner |
 | :--- | :--- |
-| Can this file run? | `SecurityAnalyzer::isRunnable()` (executables, installers, scripts, shortcuts, macros) |
+| Can this file run? | `SecurityAnalyzer::isRunnable()` (executables, installers, scripts, shortcuts, macros; never opaque data) |
+| Is this opaque data with unknown contents? | `SecurityAnalyzer::isOpaqueDataPath()` (`.bin`, `.dat`, `.pak`, `.sav`, `.rom`) |
 | Is this an archive (risk classification)? | `SecurityAnalyzer::isArchivePath()` |
 | Can its index be read before downloading? | `ArchiveInspector::canListBeforeDownload()` |
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |

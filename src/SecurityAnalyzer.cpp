@@ -115,14 +115,6 @@ bool extensionIn(const std::string& extension,
     return false;
 }
 
-// Data containers whose contents a name cannot describe. They are not
-// executables, but calling them low risk would be a guess: nothing looked
-// inside. Unknown is the honest answer, and it is what the shield shows.
-bool isOpaqueDataPath(const std::string& path) {
-    const std::string extension = SecurityAnalyzer::extensionLower(path);
-    return extensionIn(extension, {".bin", ".dat", ".pak", ".sav", ".rom"});
-}
-
 bool hasDoubleExtension(const std::string& path) {
     const std::string extension = SecurityAnalyzer::extensionLower(path);
     if (!SecurityAnalyzer::isExecutablePath(path) &&
@@ -325,6 +317,11 @@ bool SecurityAnalyzer::isDiskImagePath(const std::string& path) {
                                    ".dmg", ".wim", ".esd"});
 }
 
+bool SecurityAnalyzer::isOpaqueDataPath(const std::string& path) {
+    const std::string extension = extensionLower(path);
+    return extensionIn(extension, {".bin", ".dat", ".pak", ".sav", ".rom"});
+}
+
 bool SecurityAnalyzer::isDiscImagePath(const std::string& path) {
     const std::string extension = extensionLower(path);
     return extensionIn(extension, {".iso", ".dmg", ".img"});
@@ -379,6 +376,10 @@ std::string SecurityAnalyzer::extensionLower(const std::string& path) {
 
 bool SecurityAnalyzer::isRunnable(const SecurityFile& file) {
     if (file.padFile) return false;
+    // Opaque data is what an installer reads, not a program. Some torrents
+    // carry the executable bit on every payload file; accepting it here would
+    // turn a .bin back into an executable the file list never runs.
+    if (isOpaqueDataPath(file.path)) return false;
     if (file.executable) return true;
     return isExecutablePath(file.path) || isInstallerPath(file.path) ||
            isScriptPath(file.path) || isShortcutPath(file.path) ||
@@ -395,7 +396,9 @@ FileAssessment SecurityAnalyzer::assessFile(const SecurityFile& file) {
     const bool shortcut = isShortcutPath(file.path);
     const bool macro = isMacroDocumentPath(file.path);
     const bool installer = isInstallerPath(file.path);
-    const bool executable = isExecutablePath(file.path) || file.executable;
+    const bool opaque = isOpaqueDataPath(file.path);
+    const bool executable =
+        !opaque && (isExecutablePath(file.path) || file.executable);
     const bool archive = isArchivePath(file.path);
     const bool disk = isDiskImagePath(file.path);
     const bool runnable =
@@ -521,8 +524,7 @@ FileAssessment SecurityAnalyzer::assessFile(const SecurityFile& file) {
         const RiskLevel risk = riskForSeverity(finding.severity);
         if (risk > assessment.level) assessment.level = risk;
     }
-    if (assessment.level == RiskLevel::Unknown &&
-        !isOpaqueDataPath(file.path)) {
+    if (assessment.level == RiskLevel::Unknown && !opaque) {
         assessment.level = RiskLevel::Low;
     }
 
@@ -634,8 +636,9 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
         }
         if (assessment.level > report.level) report.level = assessment.level;
 
-        if (isExecutablePath(file.path) || isInstallerPath(file.path) ||
-            file.executable) {
+        if (!isOpaqueDataPath(file.path) &&
+            (isExecutablePath(file.path) || isInstallerPath(file.path) ||
+             file.executable)) {
             ++report.executables;
         }
         if (isScriptPath(file.path)) ++report.scripts;

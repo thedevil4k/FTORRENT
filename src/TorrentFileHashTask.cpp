@@ -394,9 +394,9 @@ void TorrentFileHashTask::run() {
     }
 
     // A RAR/ZIP the user asked to keep is read in place: its runnable entries
-    // are written next to it (still under the same no-execute rule) and hashed
-    // as they arrive. A password-protected archive is reported as such; no
-    // password is guessed or asked for.
+    // and any opaque data beside them are written next to it (still under the
+    // same no-execute rule) and hashed as they arrive. A password-protected
+    // archive is reported as such; no password is guessed or asked for.
     if (result.ok && m_keepFile && !m_quarantineDir.empty() &&
         QuarantineArchive::canInspect(diskPath)) {
         reportProgress(100, "Inspecting the archive");

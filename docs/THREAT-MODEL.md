@@ -53,7 +53,8 @@ same-user attackers are outside what the no-execute rule can stop.
   rule is inherited by files and subfolders created later and is verified with
   the operating system (`GENERIC_EXECUTE` on Windows, `access(X_OK)` elsewhere).
   Archive entries are extracted under sanitised base names with caps
-  (8 files, 64 MiB each, 256 MiB total).
+  (8 files, 64 MiB each, 256 MiB total) shared by runnable entries and the
+  opaque data beside them; an archive with nothing runnable is not unpacked.
 - **A protected download folder can be the default.** Only a new or empty
   folder is accepted, a populated one needs the marker written at seal time,
   and `Add Torrent` still lets one download choose another folder. The marker
@@ -87,15 +88,17 @@ These are real today; the list is not an excuse, it is the backlog.
   AppContainer on Windows, Landlock/seccomp or a user namespace on Linux) is the
   next step.
 - **Name-based analysis is spoofable.** The shield reads metadata, not
-  contents. `.bin` is no longer treated as an executable from its name, but a
-  torrent's own executable flag still wins, and an opaque data file is reported
-  as low risk rather than unknown. Neither proves what the file does.
+  contents. Opaque data (`.bin`, `.dat`, `.pak`, `.sav`, `.rom`) stays Unknown
+  and a torrent's executable flag cannot turn it into an executable, but a
+  name cannot prove what any file does.
 - **No code signing or signed updates.** A user can be running an old build, and
   Windows cannot tell an official binary from a rebuilt one.
-- **Dependencies are not locked.** CI installs whatever the runner's vcpkg
-  provides; a manifest with a baseline is still missing.
-- **No sanitizer or fuzzing gate.** ASan/UBSan/TSan and fuzz targets for the
-  parsers are not part of CI.
+- **Linux system dependencies are not locked.** The Windows vcpkg manifest is
+  pinned by baseline, but Linux builds use the distribution's FLTK and
+  libtorrent versions.
+- **TSan is not in CI.** ASan/UBSan and the parser fuzz harnesses run in CI;
+  TSan stays local because third-party crypto and libtorrent teardown dominate
+  its reports.
 - **Antivirus exclusion is best effort.** Reading Windows Defender's exclusion
   list needs administrator access; the window says so instead of guessing.
   Third-party products are not queried at all.
@@ -107,8 +110,9 @@ These are real today; the list is not an excuse, it is the backlog.
 - **Heuristic archive support.** Only ZIP and RAR indexes are read before
   download; other formats are checked after the file is on disk when libarchive
   can read them.
-- **Public IP lookup uses plain HTTP** to a third-party service when the user
-  turns it on. It is opt-in and off by default, but it should move to HTTPS.
+- **Public IP lookup contacts a third party.** When the user turns it on,
+  FTorrent asks `ipinfo.io` over HTTPS for the public address, which reveals the
+  user's address to that service. It is opt-in and off by default.
 - **Trackers and discovery are on by default** (DHT, LSD, PEX, UPnP, NAT-PMP,
   and the trackers embedded in the torrent). A privacy-conscious user has to
   turn them off; there is no proxy or VPN binding yet.

@@ -22,9 +22,9 @@ namespace lt = libtorrent;
  * an executable, or of an archive, before deciding whether to download it.
  * This task fetches only the pieces that cover that file, hashes them, and -
  * when the caller keeps the quarantined file - lists a RAR/ZIP in place,
- * extracts its runnable entries into the same sealed folder and hashes each
- * one. Nothing is run and nothing is uploaded; the temporary session is torn
- * down as soon as the answer is ready.
+ * extracts its runnable entries and accompanying opaque data into the same
+ * sealed folder and hashes each one. Nothing is run and nothing is uploaded;
+ * the temporary session is torn down as soon as the answer is ready.
  */
 class TorrentFileHashTask {
 public:

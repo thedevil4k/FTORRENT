@@ -323,13 +323,17 @@ deny. `NoExecute::seal()` asks the operating system about each regular file,
 which is what makes the inheritance a fact rather than an assumption.
 
 `QuarantineArchive` (`src/QuarantineArchive.{h,cpp}`) reads a RAR/ZIP that is
-already in quarantine: it lists the runnable entries, writes each one into
-`<quarantine>/extracted` under a sanitised base name (never a path taken from
-the archive), hashes the bytes as they are written, and seals the folder again
-before returning. Caps of 8 files, 64 MiB each and 256 MiB total keep a hostile
-archive from turning one click into an unbounded decompression. A password flag
-or an encrypted payload stops the walk and is reported; no password is asked
-for or guessed.
+already in quarantine: it first checks that the archive holds something
+runnable, then lists the runnable entries and the opaque data files beside them
+(`SecurityAnalyzer::isOpaqueDataPath()`, for example an installer's `.bin`
+payload). An archive of opaque data alone is not unpacked. Each selected entry
+is written into `<quarantine>/extracted` under a sanitised base name (never a
+path taken from the archive), hashed as the bytes are written, and the folder
+is sealed again before returning. Caps of 8 files, 64 MiB each and 256 MiB
+total are shared by runnable and opaque entries and keep a hostile archive from
+turning one click into an unbounded decompression. A password flag or an
+encrypted payload stops the walk and is reported; no password is asked for or
+guessed.
 
 `AddTorrentDialog`'s **Download to quarantine** downloads the highlighted
 file's pieces into that folder through `TorrentFileHashTask` with

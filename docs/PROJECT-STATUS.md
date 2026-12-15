@@ -6,7 +6,7 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **Last status update:** 12 December 2026, at `4c471c5` plus the working
+- **Last status update:** 15 December 2026, at `2380682` plus the working
   tree changes described below
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
@@ -96,13 +96,20 @@ Still open:
 - Full virtualization of the file list if 5000 rows is not enough.
 - No benchmarks yet, so performance claims are reasoned, not measured.
 
-### Phase 3 - "definitive" security: PENDING
+### Phase 3 - "definitive" security: IN PROGRESS
+Done:
+- Opaque data (`.bin`, `.dat`, `.pak`, `.sav`, `.rom`) stays Unknown and a
+  torrent's executable flag cannot turn it into an executable.
+- Hashing opaque data that accompanies an installer: `QuarantineArchive`
+  extracts and hashes opaque entries beside runnable ones under the same caps
+  and sanitised names; an archive with nothing runnable is not unpacked.
+
+Still open:
 - Proxy/VPN binding and a kill switch.
 - Peer encryption policy (nothing is configured today).
 - A real anonymous mode (the old checkbox was removed because it did nothing).
 - Reading/extracting archives in an isolated, network-less process.
 - Showing an Authenticode signature without executing the file.
-- Hashing opaque data that accompanies an installer.
 - VirusTotal's separate upload-URL flow for files over 32 MiB.
 - IP blocklist.
 
@@ -159,6 +166,7 @@ EliteTorrent.
 ## Recent commits
 
 ```
+2380682 Move blocking work off the UI thread
 f33af8c Call opaque data unknown and list more local formats
 1362c4d Harden the session, its limits and the public IP answer
 411857f Keep redirects on HTTPS
@@ -190,11 +198,11 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 39/39, warnings-as-errors, from an empty prefix outside the source tree |
-| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12) | 39/39, warnings-as-errors, clean configure |
+| Windows build + offline suite | 40/40, warnings-as-errors, from an empty prefix outside the source tree |
+| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12) | 40/40, warnings-as-errors, clean configure |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 117 files, no findings |
-| ASan+UBSan (Linux, Debug) | 39/39 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| cppcheck 2.19, warning/performance/portability | 119 files, no findings |
+| ASan+UBSan (Linux, Debug) | 40/40 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
 | GitHub CI on the latest commits | **not run yet** - the last run was on `2beb012` |
@@ -272,9 +280,6 @@ other.
 
 ## Known gaps and debt
 
-- A `.bin` is Unknown by name, but a torrent's own executable flag still wins.
-- `QuarantineArchive` extracts and hashes runnable entries only; opaque data
-  beside an installer is not hashed.
 - POSIX does not inherit mode bits: the protected folder is 0700 and is
   re-sealed before reading, unlike Windows' inherited deny ACE.
 - Antivirus exclusion is Windows Defender only, and only readable as admin.

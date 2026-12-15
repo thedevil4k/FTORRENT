@@ -12,8 +12,9 @@
  * The pre-download check answers "what names does this archive's index show"
  * before anything is downloaded. This module answers the next question, and
  * only once the user has asked for the file: the archive is already in the
- * quarantine folder, so its runnable entries can be read out and hashed, and
- * each digest can then be asked about.
+ * quarantine folder, so its runnable entries (and opaque data files that sit
+ * beside them, such as an installer's .bin payload) can be read out and
+ * hashed, and each digest can then be asked about.
  *
  * Nothing extracted here is ever run. Every file is written inside the
  * quarantine folder, whose no-execute rule is inherited by new files (and is
@@ -22,8 +23,9 @@
  * "N-evil.exe" in the extraction folder, or is skipped entirely.
  *
  * The cap exists to keep a hostile archive from turning one click into an
- * unbounded decompression: at most a handful of runnable files, each at most
- * 64 MiB, 256 MiB in total. A report that stopped at a cap says so.
+ * unbounded decompression: at most a handful of entries (runnable entries and
+ * accompanying opaque data share the same cap), each at most 64 MiB, 256 MiB
+ * in total. A report that stopped at a cap says so.
  */
 struct QuarantineArchiveFile {
     std::string path;     // Name inside the archive, as stored (display only)
@@ -44,7 +46,8 @@ struct QuarantineArchiveReport {
     bool partial = false;
     // Ready to display. Never says the archive or its contents are harmless.
     std::string message;
-    // Every runnable entry that was seen, extracted or not.
+    // Every hashable entry that was seen, extracted or not: runnable entries
+    // and, when the archive holds a runnable entry, its opaque data files.
     std::vector<QuarantineArchiveFile> files;
 };
 
@@ -56,13 +59,16 @@ namespace QuarantineArchive {
 bool canInspect(const std::string& path);
 
 /**
- * @brief Lists a RAR/ZIP on disk, extracts its runnable entries into
- *        '<quarantineDir>/extracted' and hashes each one as it is written.
+ * @brief Lists a RAR/ZIP on disk, extracts its runnable entries and their
+ *        accompanying opaque data into '<quarantineDir>/extracted' and hashes
+ *        each one as it is written.
  *
- * The archive itself is never executed and no entry can escape the folder:
- * the writer only ever uses a sanitised base name. A password-protected entry
- * (or encrypted headers) stops the walk and sets passwordProtected; the user
- * has to be told, and no password is guessed or asked for.
+ * Opacity alone is not a reason to unpack: an archive with nothing runnable
+ * reports that it has no executable, script or installer to hash. The archive
+ * itself is never executed and no entry can escape the folder: the writer only
+ * ever uses a sanitised base name. A password-protected entry (or encrypted
+ * headers) stops the walk and sets passwordProtected; the user has to be told,
+ * and no password is guessed or asked for.
  */
 QuarantineArchiveReport inspect(const std::string& archivePath,
                                 const std::string& quarantineDir,

@@ -45,6 +45,12 @@ public:
     static bool isArchivePath(const std::string& path);
     static bool isDiskImagePath(const std::string& path);
 
+    // Data containers whose contents a name cannot describe: .bin, .dat,
+    // .pak, .sav and .rom. They are not executables and a torrent's own
+    // executable flag must not turn them into one, but calling them low risk
+    // would be a guess because nothing looked inside them.
+    static bool isOpaqueDataPath(const std::string& path);
+
     // Content-badge classifications. They are deliberately narrower than the
     // risk predicates above:
     //  - isDiscImagePath() only matches .iso/.dmg/.img, the formats a user

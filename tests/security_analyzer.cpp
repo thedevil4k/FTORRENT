@@ -102,6 +102,16 @@ int main() {
     ok(!SecurityAnalyzer::isExecutablePath("a.txt"), "txt is not executable");
     ok(!SecurityAnalyzer::isExecutablePath("fg-01.bin"),
        "a bin data file is not an executable: the setup exe is");
+    ok(SecurityAnalyzer::isOpaqueDataPath("fg-01.bin"), "bin is opaque data");
+    ok(SecurityAnalyzer::isOpaqueDataPath("payload.DAT"),
+       "dat is opaque data whatever its case");
+    ok(SecurityAnalyzer::isOpaqueDataPath("resources/pack.pak"),
+       "pak is opaque data");
+    ok(SecurityAnalyzer::isOpaqueDataPath("save.sav"), "sav is opaque data");
+    ok(SecurityAnalyzer::isOpaqueDataPath("firmware.rom"),
+       "rom is opaque data");
+    ok(!SecurityAnalyzer::isOpaqueDataPath("setup.exe"),
+       "an exe is not opaque data");
 
     section("runnable files");
     ok(SecurityAnalyzer::isRunnable(file("setup.exe")), "exe runs");
@@ -111,10 +121,18 @@ int main() {
        "an archive is a container, not code");
     ok(!SecurityAnalyzer::isRunnable(file("image.iso")),
        "a disk image is a container, not code");
-    SecurityFile flagged = file("payload.dat");
+    SecurityFile flagged = file("launcher");
     flagged.executable = true;
     ok(SecurityAnalyzer::isRunnable(flagged),
        "the executable metadata flag is honoured without an extension");
+    SecurityFile flaggedBin = file("fg-01.bin");
+    flaggedBin.executable = true;
+    ok(!SecurityAnalyzer::isRunnable(flaggedBin),
+       "the executable metadata flag does not make opaque data runnable");
+    SecurityFile flaggedDat = file("payload.dat");
+    flaggedDat.executable = true;
+    ok(!SecurityAnalyzer::isRunnable(flaggedDat),
+       "the same holds for .dat data files");
     SecurityFile pad = file("setup.exe");
     pad.padFile = true;
     ok(!SecurityAnalyzer::isRunnable(pad), "a pad file never runs");
@@ -151,6 +169,30 @@ int main() {
         const FileAssessment a = SecurityAnalyzer::assessFile(file("game.msi"));
         ok(a.level == RiskLevel::Medium, "an installer alone is medium risk");
         ok(hasCode(a, FindingCode::Installer), "the installer is reported");
+    }
+    {
+        // Some torrents set the executable attribute on every file. Without
+        // an extension that flag is all the metadata has; on opaque data it
+        // must not override what the file is.
+        SecurityFile launcher = file("launcher");
+        launcher.executable = true;
+        const FileAssessment flagged = SecurityAnalyzer::assessFile(launcher);
+        ok(flagged.runnable,
+           "an executable flag still marks an extensionless file runnable");
+        ok(hasCode(flagged, FindingCode::Executable),
+           "the extensionless file is reported as executable");
+        ok(hasTag(flagged, "EXE"), "and gets an EXE tag");
+
+        SecurityFile payload = file("fg-01.bin");
+        payload.executable = true;
+        const FileAssessment data = SecurityAnalyzer::assessFile(payload);
+        ok(!data.runnable,
+           "an executable flag does not make .bin data runnable");
+        ok(data.level == RiskLevel::Unknown,
+           "flagged opaque data is still unknown");
+        ok(!hasCode(data, FindingCode::Executable),
+           "flagged opaque data gets no executable finding");
+        ok(!hasTag(data, "EXE"), "flagged opaque data gets no EXE tag");
     }
     {
         const FileAssessment a =
@@ -298,6 +340,15 @@ int main() {
             SecurityAnalyzer::analyze({file("notes.txt")});
         ok(plain.level == RiskLevel::Low,
            "plain files keep the low-risk wording");
+
+        SecurityFile flaggedPayload = file("fg-01.bin");
+        flaggedPayload.executable = true;
+        const SecurityReport repack =
+            SecurityAnalyzer::analyze({file("setup.exe"), flaggedPayload});
+        ok(repack.executables == 1,
+           "an executable flag on .bin does not inflate the executable count");
+        ok(repack.nativeExecutables == 1,
+           "and only setup.exe draws the executable badge");
     }
     {
         std::vector<SecurityFile> files = {file("setup.exe"), file("crack.exe"),

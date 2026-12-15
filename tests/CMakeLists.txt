@@ -172,8 +172,9 @@ if(FTORRENT_HAVE_LIBARCHIVE)
     ftorrent_add_test(archive_local archive_local.cpp)
     ftorrent_add_test(quarantine_download quarantine_download.cpp)
     # The quarantine download of an archive, end to end: download the pieces,
-    # hash the file, extract the runnable entries inside the quarantine
-    # folder. A loopback swarm (LocalSeeder in the same process).
+    # hash the file, extract the runnable entries and accompanying opaque data
+    # inside the quarantine folder. A loopback swarm (LocalSeeder in the same
+    # process).
     ftorrent_add_test(torrent_file_hash torrent_file_hash.cpp)
     # Real RAR5 and hostile-name ZIP fixtures. The paths are compiled in so the
     # tests can run from any working directory, including a multi-config IDE.

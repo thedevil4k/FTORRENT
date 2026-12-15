@@ -24,9 +24,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// The extraction caps. They are far above a normal installer, so a real
-// archive is never truncated by them; they exist to stop a hostile one from
-// turning a click into gigabytes of decompressed data.
+// The extraction caps. Runnable entries and accompanying opaque data share
+// them. They are far above a normal installer, so a real archive is never
+// truncated by them; they exist to stop a hostile one from turning a click
+// into gigabytes of decompressed data.
 constexpr int MAX_EXTRACTED_FILES = 8;
 constexpr std::int64_t MAX_EXTRACTED_BYTES = 64 * 1024 * 1024;
 constexpr std::int64_t MAX_TOTAL_BYTES = 256 * 1024 * 1024;
@@ -176,12 +177,90 @@ QuarantineArchiveReport QuarantineArchive::inspect(
         return report;
     }
 
+    ArchivePtr lister(archive_read_new());
+    if (!lister) {
+        report.message = "The archive reader could not be created.";
+        return report;
+    }
+    std::string error;
+    if (!openArchive(lister.get(), archivePath, error)) {
+        if (looksEncrypted(error)) {
+            report.passwordProtected = true;
+            report.message =
+                "The archive is password-protected, so its contents cannot "
+                "be inspected or hashed.";
+        } else {
+            report.message = "The archive could not be opened: " + error;
+        }
+        return report;
+    }
+
+    // First pass: decide whether this archive holds anything runnable. Opaque
+    // data beside an installer (.bin, .dat, ...) is payload the user should be
+    // able to hash too, but an archive of plain data has no installer to
+    // accompany and is not unpacked. The pass also catches any encrypted entry
+    // before a single byte is written.
+    bool hasRunnable = false;
+    bool listStopped = false;
+    int listIndex = 0;
+    archive_entry* entry = nullptr;
+    int status = ARCHIVE_OK;
+    while ((status = archive_read_next_header(lister.get(), &entry)) ==
+           ARCHIVE_OK) {
+        ++listIndex;
+        if (cancelled(cancel)) {
+            report.message = "cancelled";
+            return report;
+        }
+        if (listIndex > MAX_ENTRIES) {
+            report.partial = true;
+            listStopped = true;
+            break;
+        }
+        if (!isRegularFileEntry(entry)) {
+            archive_read_data_skip(lister.get());
+            continue;
+        }
+        const std::string name = entryName(entry);
+        if (name.empty()) {
+            archive_read_data_skip(lister.get());
+            continue;
+        }
+        if (isEncryptedEntry(entry)) {
+            report.passwordProtected = true;
+            report.message =
+                "The archive is password-protected, so its contents cannot "
+                "be inspected or hashed.";
+            return report;
+        }
+        SecurityFile candidate;
+        candidate.path = name;
+        if (SecurityAnalyzer::isRunnable(candidate)) hasRunnable = true;
+    }
+    if (!listStopped && status != ARCHIVE_EOF) {
+        error = archiveError(lister.get(), "the archive ended early");
+    }
+    lister.reset();
+    if (!error.empty()) {
+        report.message = "The archive could not be read: " + error;
+        return report;
+    }
+    if (!hasRunnable) {
+        report.message =
+            report.partial
+                ? "The archive lists no executable, script or installer in "
+                  "the part that could be read."
+                : "The archive lists no executable, script or installer to "
+                  "hash.";
+        return report;
+    }
+
     ArchivePtr reader(archive_read_new());
     if (!reader) {
         report.message = "The archive reader could not be created.";
         return report;
     }
-    std::string error;
+    error.clear();
     if (!openArchive(reader.get(), archivePath, error)) {
         if (looksEncrypted(error)) {
             report.passwordProtected = true;
@@ -200,9 +279,10 @@ QuarantineArchiveReport QuarantineArchive::inspect(
     int entryIndex = 0;
     std::int64_t totalBytes = 0;
     bool stopped = false;
+    bool capReached = false;
 
-    archive_entry* entry = nullptr;
-    int status = ARCHIVE_OK;
+    entry = nullptr;
+    status = ARCHIVE_OK;
     while ((status = archive_read_next_header(reader.get(), &entry)) ==
            ARCHIVE_OK) {
         ++entryIndex;
@@ -213,6 +293,7 @@ QuarantineArchiveReport QuarantineArchive::inspect(
         }
         if (entryIndex > MAX_ENTRIES) {
             report.partial = true;
+            capReached = true;
             break;
         }
 
@@ -242,9 +323,14 @@ QuarantineArchiveReport QuarantineArchive::inspect(
             break;
         }
 
-        // The same predicate the file list and the badges use. Archives and
-        // disk images are containers, not code, so they are not extracted.
-        if (!SecurityAnalyzer::isRunnable(candidate)) {
+        // The same predicates the file list and the badges use. Runnable
+        // entries are extracted because they can run; opaque data is
+        // extracted because it accompanies a runnable entry in this archive
+        // and is often the payload an installer consumes. Archives and disk
+        // images remain containers and are not extracted.
+        const bool runnable = SecurityAnalyzer::isRunnable(candidate);
+        const bool opaque = SecurityAnalyzer::isOpaqueDataPath(name);
+        if (!runnable && !opaque) {
             archive_read_data_skip(reader.get());
             continue;
         }
@@ -254,7 +340,7 @@ QuarantineArchiveReport QuarantineArchive::inspect(
         found.size = candidate.size;
 
         if (extracted >= MAX_EXTRACTED_FILES) {
-            found.skipped = "the runnable-file extraction cap was reached";
+            found.skipped = "the extraction cap was reached";
             report.partial = true;
             report.files.push_back(std::move(found));
             archive_read_data_skip(reader.get());
@@ -358,7 +444,7 @@ QuarantineArchiveReport QuarantineArchive::inspect(
         if (stopped) break;
     }
 
-    if (!stopped && status != ARCHIVE_EOF && error.empty()) {
+    if (!stopped && !capReached && status != ARCHIVE_EOF && error.empty()) {
         error = archiveError(reader.get(), "the archive ended early");
     }
 
@@ -374,14 +460,15 @@ QuarantineArchiveReport QuarantineArchive::inspect(
         report.message =
             "The archive lists no executable, script or installer to hash.";
     } else if (extracted == 0) {
-        report.message = "The archive lists runnable entries, but none could "
-                         "be extracted safely.";
+        report.message =
+            "The archive lists entries to hash, but none could be extracted "
+            "safely.";
     } else {
-        report.message = std::to_string(extracted) +
-                         (extracted == 1 ? " executable file was extracted "
-                                           "in quarantine and hashed."
-                                         : " executable files were extracted "
-                                           "in quarantine and hashed.");
+        report.message =
+            std::to_string(extracted) +
+            (extracted == 1
+                 ? " entry was extracted in quarantine and hashed."
+                 : " entries were extracted in quarantine and hashed.");
     }
     if (report.partial) {
         report.message += " The extraction cap stopped the list early.";
