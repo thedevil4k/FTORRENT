@@ -68,6 +68,11 @@ public:
     bool getNATPMPEnabled() const;
     void setNATPMPEnabled(bool enabled);
 
+    // Peer protocol encryption: 0 = off, 1 = prefer (default), 2 = require.
+    // The mapping to libtorrent's encryption settings lives in PeerEncryption.
+    int getPeerEncryptionPolicy() const;
+    void setPeerEncryptionPolicy(int policy);
+
     // UI settings
     int getWindowWidth() const;
     void setWindowWidth(int width);

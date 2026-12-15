@@ -12,6 +12,7 @@
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Widget.H>
@@ -45,6 +46,16 @@ Fl_Input* firstInput(Fl_Widget* widget) {
     if (Fl_Group* group = widget->as_group()) {
         for (int i = 0; i < group->children(); ++i) {
             if (Fl_Input* found = firstInput(group->child(i))) return found;
+        }
+    }
+    return nullptr;
+}
+
+Fl_Choice* firstChoice(Fl_Widget* widget) {
+    if (auto* choice = dynamic_cast<Fl_Choice*>(widget)) return choice;
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Choice* found = firstChoice(group->child(i))) return found;
         }
     }
     return nullptr;
@@ -257,6 +268,28 @@ int main() {
         testsupport::ok(
             byLabel(&dialog, "Apply rate limits to local network") == nullptr,
             "the unimplemented local-network switch is gone");
+    }
+
+    testsupport::section("the peer encryption choice reaches the settings");
+    {
+        settings.setPeerEncryptionPolicy(1);
+        settings.save();
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Choice* encryption = firstChoice(&dialog);
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(encryption != nullptr && ok != nullptr,
+                        "the encryption choice and OK are in the window");
+        if (encryption && ok) {
+            testsupport::ok(encryption->value() == 1,
+                            "the choice opens on prefer, the default");
+            encryption->value(2);
+            ok->do_callback();
+            testsupport::ok(settings.getPeerEncryptionPolicy() == 2,
+                            "OK stored the required encryption policy");
+            settings.setPeerEncryptionPolicy(1);
+            settings.save();
+        }
     }
 
     settings.setProtectedDownloadEnabled(false);

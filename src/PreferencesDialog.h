@@ -7,6 +7,7 @@
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
 #include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Choice.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Box.H>
 
@@ -16,8 +17,8 @@
  * Organised in tabs:
  * - General: paths and behaviour
  * - Connection: port, speed and connection limits
- * - BitTorrent: DHT, PEX, LSD, UPnP, NAT-PMP
- * - Advanced: the user agent and anonymous mode
+ * - BitTorrent: DHT, PEX, LSD, UPnP, NAT-PMP and peer encryption policy
+ * - Advanced: the user agent
  *
  * The provider keys are not here: they have their own window, opened from the
  * shield button in the toolbar. A key decides whether the security checks can
@@ -65,6 +66,7 @@ private:
     Fl_Check_Button* m_enableLSD;
     Fl_Check_Button* m_enableUPnP;
     Fl_Check_Button* m_enableNATPMP;
+    Fl_Choice* m_peerEncryption;
 
     // Advanced tab widgets
     Fl_Group* m_advancedTab;

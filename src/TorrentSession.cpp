@@ -15,6 +15,7 @@
 #include "PathUtils.h"
 #include "SystemUtils.h"
 #include "PeerLatency.h"
+#include "PeerEncryption.h"
 #include "RamMode.h"
 #include "SecurityEvents.h"
 #include "TorrentItem.h"
@@ -94,6 +95,10 @@ bool TorrentSession::initialize() {
                                  sm.getUPnPEnabled());
         params.settings.set_bool(lt::settings_pack::enable_natpmp,
                                  sm.getNATPMPEnabled());
+
+        // Peer protocol encryption follows the user's policy; see
+        // PeerEncryption for why the payload level stays negotiable.
+        PeerEncryption::applyTo(params.settings, sm.getPeerEncryptionPolicy());
 
         // Default trackers for bootstrapping if needed
         params.settings.set_str(
@@ -364,6 +369,13 @@ std::string TorrentSession::getSessionStats() const {
     std::string stats = "Session stats (libtorrent 2.0 system)\n";
     // TODO: Implement metrics gathering via alerts
     return stats;
+}
+
+lt::settings_pack TorrentSession::getSessionSettings() const {
+    if (!m_initialized || !m_session) {
+        return {};
+    }
+    return m_session->get_settings();
 }
 
 void TorrentSession::setRateLimits(int downloadKBps, int uploadKBps) {

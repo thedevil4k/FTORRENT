@@ -76,6 +76,11 @@ same-user attackers are outside what the no-execute rule can stop.
 - **One instance, one config directory.** Settings and resume data live under
   `SystemUtils::getConfigDir()` (0700 on POSIX), saved atomically, with a
   per-directory instance lock.
+- **Peer protocol encryption is selectable.** Preferences offers Off, Prefer
+  (the default: try encryption, accept plaintext) and Require (refuse
+  unencrypted peers in both directions). It raises the cost of passive traffic
+  inspection but is not anonymity and does not hide the user's address from
+  trackers or peers.
 
 ## Known gaps and accepted risks
 
@@ -114,8 +119,9 @@ These are real today; the list is not an excuse, it is the backlog.
   FTorrent asks `ipinfo.io` over HTTPS for the public address, which reveals the
   user's address to that service. It is opt-in and off by default.
 - **Trackers and discovery are on by default** (DHT, LSD, PEX, UPnP, NAT-PMP,
-  and the trackers embedded in the torrent). A privacy-conscious user has to
-  turn them off; there is no proxy or VPN binding yet.
+  and the trackers embedded in the torrent). Peer encryption defaults to Prefer
+  only; a privacy-conscious user has to turn discovery off and can require
+  encryption, but there is no proxy or VPN binding or kill switch yet.
 
 ## Non-goals
 

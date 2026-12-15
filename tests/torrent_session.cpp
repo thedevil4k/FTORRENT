@@ -30,6 +30,7 @@ int main() {
     settings.setUPnPEnabled(false);
     settings.setNATPMPEnabled(false);
     settings.setPEXEnabled(false);
+    settings.setPeerEncryptionPolicy(2);
     settings.save();
 
     std::error_code ec;
@@ -40,6 +41,15 @@ int main() {
     testsupport::section("a torrent is added to a real session");
     TorrentSession session;
     testsupport::ok(session.initialize(), "the session starts");
+    {
+        const lt::settings_pack active = session.getSessionSettings();
+        testsupport::ok(
+            active.get_int(lt::settings_pack::out_enc_policy) ==
+                    lt::settings_pack::pe_forced &&
+                active.get_int(lt::settings_pack::in_enc_policy) ==
+                    lt::settings_pack::pe_forced,
+            "the required peer encryption policy reaches the session");
+    }
     testsupport::ok(session.addTorrentFile(torrentPath.string(),
                                            (root / "download").string()),
                     "the torrent file is accepted");

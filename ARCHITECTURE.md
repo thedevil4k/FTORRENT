@@ -711,9 +711,18 @@ void update(); // Regular call from UI timer
 **Settings Categories:**
 - **General:** download path, protected download folder, start with system
 - **Network:** rate limits, port, connections
-- **BitTorrent:** DHT, PEX, LSD, UPnP, NAT-PMP
+- **BitTorrent:** DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption (Off/Prefer/Require)
 - **UI:** window position and size, public IP, latency
 - **Advanced:** user agent, custom configurations
+
+Peer encryption is stored as `PeerEncryptionPolicy` (0 Off, 1 Prefer, 2 Require;
+default 1) and translated for libtorrent only by `PeerEncryption`
+(`src/PeerEncryption.{h,cpp}`): Off sets `pe_disabled` and `pe_plaintext`;
+Prefer sets `pe_enabled` and `pe_both`; Require sets `pe_forced` and `pe_both`
+for both `out_enc_policy` and `in_enc_policy`. An unknown stored value falls
+back to Prefer. The session applies the policy when it starts, like the
+DHT/LSD/UPnP switches beside it in Preferences, and `prefer_rc4` stays at
+libtorrent's default so peers that can encrypt without RC4 are not refused.
 
 **Main API:**
 ```cpp

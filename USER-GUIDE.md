@@ -96,6 +96,8 @@ Only a new or empty folder is accepted. Sealing a folder that already holds your
 
 It also reports whether the folder is excluded from antivirus scanning, without changing anything: on Windows it reads the Windows Defender exclusion list when the account is allowed to, and says so when it needs administrator access; on other systems it says the status is not available. An excluded download folder is a real gap in the first barrier, so it is shown in red.
 
+The **BitTorrent** tab chooses the peer encryption policy: **Off** disables protocol encryption, **Prefer** (the default) encrypts when the peer supports it and falls back to plaintext, and **Require** refuses peers that cannot use protocol encryption. Changes apply the next time FTorrent starts. Protocol encryption protects peer connections from passive observers; it is not anonymity and does not hide your address from trackers or peers.
+
 ### Downloading a file into quarantine
 
 In **Add Torrent**, select a file and press **Download to quarantine**. FTorrent fetches only the pieces that cover that file into a fresh folder under the system temporary directory, then seals the folder: files inside are denied execute permission (an ACE on Windows, `0700`/`0600` on Linux, inherited by the subfolders a torrent creates and verified against the operating system), so a payload you have not inspected cannot be started by accident. It computes the SHA-256 from those bytes, shows the digest and the folder, and asks VirusTotal and MalwareBazaar about that hash — hashes only, never the file. The progress bar names the phase (waiting for peers, downloading, hashing, inspecting the archive) and its percentage; a download that receives nothing for 60 seconds stops and says so.

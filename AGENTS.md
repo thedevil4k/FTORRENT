@@ -168,7 +168,7 @@ header.
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
-| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/AntivirusExclusion.*` |
+| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/PeerEncryption.*`, `src/AntivirusExclusion.*` |
 
 The window logo is the one binary payload in the tree. The PNG
 (`src/assets/window-logo.png`) is the source of truth and CMake turns it into
@@ -208,7 +208,8 @@ The owner of each rule:
 | What colour is an Add Torrent file row? | `SecurityFileBrowser` (runnable is maximum risk) |
 | What does an archive check print? | `archiveSummary()` + `archiveCheckMessage()` in `SecurityReputation.*` |
 | How is a size printed? | `Format::bytes()` / `Format::perSecond()` |
-| Which libtorrent settings does a session use? | `TorrentSession` (download), `ArchiveProbeSession` (probe) and `TorrentFileHashTask` (quarantine download) |
+| What does the peer encryption policy mean? | `PeerEncryption` (Off/Prefer/Require mapped to libtorrent's in/out policy and allowed level; unknown falls back to Prefer) |
+| Which libtorrent settings does a session use? | `TorrentSession` (download), `ArchiveProbeSession` (probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys |
 
 ## Conventions
 

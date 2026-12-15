@@ -48,6 +48,9 @@
 #                   constructed by the test, and the page link search
 #   ram_mode        ECO/NORMAL/TURBO decide buffering only: no connection,
 #                   active-slot or rate limit is ever part of the pack
+#   peer_encryption Off/Prefer/Require map to the libtorrent encryption
+#                   settings, unknown values fall back to Prefer, and the
+#                   choice round-trips through settings.ini
 #   public_ip       the ipinfo/ipapi answer parser keeps a plausible address
 #                   and a two-letter country, and nothing from markup
 #   single_instance one process per configuration directory: the first gets
@@ -138,6 +141,7 @@ ftorrent_add_test(settings_manager settings_manager.cpp)
 ftorrent_add_test(antivirus_exclusion antivirus_exclusion.cpp)
 ftorrent_add_test(magnet_decoder magnet_decoder.cpp)
 ftorrent_add_test(ram_mode ram_mode.cpp)
+ftorrent_add_test(peer_encryption peer_encryption.cpp)
 ftorrent_add_test(public_ip public_ip.cpp)
 ftorrent_add_test(single_instance single_instance.cpp)
 ftorrent_add_test(torrent_session torrent_session.cpp)
@@ -218,6 +222,7 @@ add_test(NAME settings_manager COMMAND settings_manager)
 add_test(NAME antivirus_exclusion COMMAND antivirus_exclusion)
 add_test(NAME magnet_decoder COMMAND magnet_decoder)
 add_test(NAME ram_mode COMMAND ram_mode)
+add_test(NAME peer_encryption COMMAND peer_encryption)
 add_test(NAME public_ip COMMAND public_ip)
 add_test(NAME single_instance COMMAND single_instance)
 add_test(NAME torrent_session COMMAND torrent_session)
@@ -277,8 +282,8 @@ endif()
 set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
     protected_download folder_access peer_latency settings_manager
-    antivirus_exclusion magnet_decoder ram_mode public_ip single_instance
-    torrent_session torrent_manager open_folder preferences_dialog
+    antivirus_exclusion magnet_decoder ram_mode peer_encryption public_ip
+    single_instance torrent_session torrent_manager open_folder preferences_dialog
     icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
@@ -313,8 +318,9 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     PROPERTIES LABELS "ui")
 set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
-    antivirus_exclusion magnet_decoder ram_mode public_ip single_instance
-    torrent_session torrent_manager open_folder PROPERTIES LABELS "unit")
+    antivirus_exclusion magnet_decoder ram_mode peer_encryption public_ip
+    single_instance torrent_session torrent_manager open_folder
+    PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")

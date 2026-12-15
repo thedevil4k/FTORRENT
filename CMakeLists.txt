@@ -123,6 +123,7 @@ set(SOURCES
     src/AntivirusExclusion.cpp
     src/MagnetDecoder.cpp
     src/RamMode.cpp
+    src/PeerEncryption.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -205,6 +206,7 @@ set(HEADERS
     src/AntivirusExclusion.h
     src/MagnetDecoder.h
     src/RamMode.h
+    src/PeerEncryption.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h

@@ -144,6 +144,7 @@ void SettingsManager::setDefaults() {
     setLSDEnabled(true);
     setUPnPEnabled(true);
     setNATPMPEnabled(true);
+    setPeerEncryptionPolicy(1);
 
     // UI
     setWindowWidth(1024);
@@ -349,6 +350,16 @@ bool SettingsManager::getNATPMPEnabled() const {
 
 void SettingsManager::setNATPMPEnabled(bool enabled) {
     setBool("NATPMPEnabled", enabled);
+}
+
+int SettingsManager::getPeerEncryptionPolicy() const {
+    // Same fallback as setDefaults(): an older settings file without the key
+    // keeps libtorrent's prefer-encryption default.
+    return getInt("PeerEncryptionPolicy", 1);
+}
+
+void SettingsManager::setPeerEncryptionPolicy(int policy) {
+    setInt("PeerEncryptionPolicy", policy);
 }
 
 int SettingsManager::getWindowWidth() const {

@@ -1,6 +1,7 @@
 #include "PreferencesDialog.h"
 #include "AntivirusExclusion.h"
 #include "FolderAccess.h"
+#include "PeerEncryption.h"
 #include "ProtectedDownload.h"
 #include "SettingsManager.h"
 #include "Version.h"
@@ -196,6 +197,28 @@ void PreferencesDialog::createBitTorrentTab() {
     lsdInfo->labelsize(11);
     lsdInfo->labelcolor(fl_rgb_color(100, 100, 100));
 
+    // Peer protocol encryption. The policy lives in PeerEncryption; here it
+    // is only chosen so the switch always corresponds to a real setting.
+    Fl_Box* encLabel = new Fl_Box(20, 245, 130, 25, "Peer encryption:");
+    encLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_peerEncryption = new Fl_Choice(155, 245, 220, 25);
+    m_peerEncryption->add("Off");
+    m_peerEncryption->add("Prefer");
+    m_peerEncryption->add("Require");
+    m_peerEncryption->tooltip(
+        "Off disables protocol encryption.\n"
+        "Prefer encrypts when the peer supports it and falls back to "
+        "plaintext.\n"
+        "Require refuses peers that cannot use protocol encryption.");
+    Fl_Box* encInfo = new Fl_Box(
+        20, 278, 555, 42,
+        "Off disables protocol encryption. Prefer encrypts when the peer "
+        "supports it and accepts plaintext peers. Require refuses peers that "
+        "cannot speak protocol encryption. Changes apply on restart.");
+    encInfo->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    encInfo->labelsize(11);
+    encInfo->labelcolor(fl_rgb_color(100, 100, 100));
+
     m_bittorrentTab->end();
 }
 
@@ -273,6 +296,8 @@ void PreferencesDialog::loadSettings() {
     m_enableLSD->value(settings.getLSDEnabled() ? 1 : 0);
     m_enableUPnP->value(settings.getUPnPEnabled() ? 1 : 0);
     m_enableNATPMP->value(settings.getNATPMPEnabled() ? 1 : 0);
+    m_peerEncryption->value(
+        PeerEncryption::normalize(settings.getPeerEncryptionPolicy()));
 
     // Advanced
     m_userAgent->value(settings.getUserAgent().c_str());
@@ -395,6 +420,8 @@ void PreferencesDialog::saveSettings() {
     settings.setLSDEnabled(m_enableLSD->value() != 0);
     settings.setUPnPEnabled(m_enableUPnP->value() != 0);
     settings.setNATPMPEnabled(m_enableNATPMP->value() != 0);
+    settings.setPeerEncryptionPolicy(
+        PeerEncryption::normalize(m_peerEncryption->value()));
 
     // Advanced
     settings.setUserAgent(m_userAgent->value());
