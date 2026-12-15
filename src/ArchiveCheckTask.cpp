@@ -3,6 +3,7 @@
 #include "ArchiveInspector.h"
 #include "ArchivePreflight.h"
 #include "SecurityReputation.h"
+#include "WorkerRegistry.h"
 
 #include <FL/Fl.H>
 
@@ -33,7 +34,7 @@ ArchiveCheckTask::ArchiveCheckTask(std::string archivePath, Deliver deliver)
 ArchiveCheckTask::~ArchiveCheckTask() = default;
 
 void ArchiveCheckTask::cancel() {
-    m_cancel.store(true);
+    m_cancel->store(true);
 }
 
 std::shared_ptr<ArchiveCheckTask>
@@ -43,7 +44,12 @@ ArchiveCheckTask::start(std::string archivePath, Deliver deliver,
     // object to stay alive until it posts its answer.
     std::shared_ptr<ArchiveCheckTask> task(
         new ArchiveCheckTask(std::move(archivePath), std::move(deliver)));
-    std::thread([task, worker]() { task->run(worker); }).detach();
+    // The registry owns the thread, not the caller of this function: the
+    // window that asked can close while the check is still reading a swarm,
+    // and the end of the run has to wait for the worker instead of leaving it
+    // to wake a window that is gone.
+    WorkerRegistry::instance().start(
+        task->m_cancel, [task, worker]() { task->run(worker); });
     return task;
 }
 
@@ -144,11 +150,12 @@ void ArchiveCheckTask::run(const Worker& worker) {
     std::string error;
     std::string note;
     bool encryptedHeaders = false;
-    const bool ok = worker(m_cancel, entries, error, note, encryptedHeaders);
+    const bool ok =
+        worker(*m_cancel, entries, error, note, encryptedHeaders);
 
     // A cancelled check has no answer to give: the surface that asked is
     // usually gone, and if it is not, an error line would be a lie.
-    if (m_cancel.load()) {
+    if (m_cancel->load()) {
         delete delivery;
         return;
     }

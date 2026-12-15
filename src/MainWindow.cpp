@@ -91,7 +91,7 @@ MainWindow::MainWindow(int w, int h, const char* title)
 
     // Set application icon
     if (Resources::getLogoImage()) {
-        icon((const Fl_RGB_Image*)Resources::getLogoImage());
+        icon(static_cast<const Fl_RGB_Image*>(Resources::getLogoImage()));
     }
 
     // Every icon in the window comes from AssetLoader, which owns where the
@@ -539,6 +539,10 @@ void MainWindow::updateStatusBar() {
         return;
     }
 
+    // The number is produced on the manager's sampler thread and stored there;
+    // reading it here is what keeps libtorrent's peer walk out of this thread.
+    m_latency = m_manager->getPeerLatency();
+
     std::string status = formatStatusBar();
     m_statusBar->copy_label(status.c_str());
 }
@@ -702,7 +706,10 @@ void MainWindow::updateTimerCallback(void* data) {
         win->m_latencyTicker++;
         if (win->m_latencyTicker >= LATENCY_SAMPLE_TICKS) {
             win->m_latencyTicker = 0;
-            win->m_latency = win->m_manager->samplePeerRtt();
+            // The sample walks libtorrent's peer list on the manager's own
+            // thread; the status bar reads the stored answer on the next
+            // refresh instead of waiting for it here.
+            win->m_manager->requestPeerLatencySample();
         }
 
         // Turns the checking line while the engine probes are still out.

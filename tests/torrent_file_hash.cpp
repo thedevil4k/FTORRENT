@@ -228,6 +228,12 @@ private:
 } // namespace
 
 int main() {
+    // The task delivers its answer on the UI thread through Fl::awake().
+    // Without the lock, FLTK on Linux drops that message while the main thread
+    // is inside Fl::wait(), so the download finished and no answer ever
+    // arrived. Every other suite that drives Fl::awake() calls this first.
+    Fl::lock();
+
 #ifdef FTORRENT_ARCHIVE_FIXTURES
     const fs::path fixtures(FTORRENT_ARCHIVE_FIXTURES);
 #else

@@ -13,6 +13,8 @@
 #                   in both the assets-present and assets-missing variants
 #   flows           the user journeys end to end; needs the network
 #   file_hash       the SHA-256 vectors and the VirusTotal URL validation
+#   http_client     the Windows proxy rule: manual proxy and PAC are kept,
+#                   automatic discovery is dropped
 #   archive_inspector
 #                   read-only listing inside a generated ZIP, the RAR5/ZIP
 #                   fixtures and the refusals for bad input (only when
@@ -65,6 +67,10 @@
 #                   read in place: extraction, digests, hostile names
 #   reputation      provider parsing, the service's states and wording, and the
 #                   exact no-hash sentence (fake providers, no network)
+#   virustotal_live a real key and a real upload, run by hand: it reads
+#                   Desktop/apikeyVT.txt, uploads a generated probe and the
+#                   file named by FTORRENT_VT_UPLOAD_FILE, prints each verdict
+#                   and skips (exit 77) without a key
 #   archive_preflight
 #                   piece arithmetic and a real ZIP/RAR5 listing rebuilt from
 #                   only its first and last piece
@@ -78,6 +84,10 @@
 #                   than about behaviour - the size limit, the exact no-hash
 #                   sentence, the badge order, the shield on all four
 #                   surfaces, the providers asked only from a click
+#   ui_workers      the work that must stay off the UI thread: the resume
+#                   writer's own thread, the public-IP and peer-latency
+#                   answers delivered there, a hash download cancelled while
+#                   in flight, and the cancel-then-join path they share
 #
 # Sources are listed by hand rather than globbed, so adding a file is a decision
 # someone makes rather than something that happens.
@@ -137,10 +147,12 @@ ftorrent_add_test(preferences_dialog preferences_dialog.cpp)
 ftorrent_add_test(flows flows.cpp)
 ftorrent_add_test(icons icons.cpp icons_geometry.cpp)
 ftorrent_add_test(file_hash file_hash.cpp)
+ftorrent_add_test(http_client http_client.cpp)
 ftorrent_add_test(security_analyzer security_analyzer.cpp)
 ftorrent_add_test(security_badge security_badge.cpp)
 ftorrent_add_test(security_keys security_keys.cpp)
 ftorrent_add_test(reputation reputation.cpp)
+ftorrent_add_test(virustotal_live virustotal_live.cpp)
 ftorrent_add_test(archive_preflight archive_preflight.cpp)
 ftorrent_add_test(archive_preflight_network archive_preflight_network.cpp)
 ftorrent_add_test(security_events security_events.cpp)
@@ -150,6 +162,7 @@ ftorrent_add_test(search_parse search_parse.cpp)
 ftorrent_add_test(filelist filelist.cpp)
 ftorrent_add_test(filelist_network filelist_network.cpp)
 ftorrent_add_test(format format.cpp)
+ftorrent_add_test(ui_workers ui_workers.cpp)
 
 # The archive reader is optional, so its test is only built when the reader is.
 # FTORRENT_HAVE_LIBARCHIVE is set by the parent CMakeLists.txt and also reaches
@@ -213,10 +226,12 @@ add_test(NAME preferences_dialog COMMAND preferences_dialog)
 add_test(NAME icons_full COMMAND icons full)
 add_test(NAME flows COMMAND flows)
 add_test(NAME file_hash COMMAND file_hash)
+add_test(NAME http_client COMMAND http_client)
 add_test(NAME security_analyzer COMMAND security_analyzer)
 add_test(NAME security_badge COMMAND security_badge)
 add_test(NAME security_keys COMMAND security_keys)
 add_test(NAME reputation COMMAND reputation)
+add_test(NAME virustotal_live COMMAND virustotal_live)
 add_test(NAME archive_preflight COMMAND archive_preflight)
 add_test(NAME archive_preflight_network COMMAND archive_preflight_network)
 add_test(NAME security_events COMMAND security_events)
@@ -226,6 +241,7 @@ add_test(NAME search_parse COMMAND search_parse)
 add_test(NAME filelist COMMAND filelist)
 add_test(NAME filelist_network COMMAND filelist_network)
 add_test(NAME format COMMAND format)
+add_test(NAME ui_workers COMMAND ui_workers)
 
 # quality_gates is not a program: it reads the source tree and checks the
 # product invariants that are about its shape and its wording rather than about
@@ -262,10 +278,10 @@ set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode public_ip single_instance
     torrent_session torrent_manager open_folder preferences_dialog
-    icons_full flows file_hash
+    icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
-    search_parse filelist filelist_network format)
+    search_parse filelist filelist_network format ui_workers)
 if(FTORRENT_QUALITY_GATES)
     list(APPEND FTORRENT_TESTS quality_gates)
 endif()
@@ -294,8 +310,8 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog icons_full
     security_badge search_results preferences_dialog
     PROPERTIES LABELS "ui")
-set_tests_properties(file_hash security_analyzer security_keys quarantine
-    protected_download folder_access peer_latency settings_manager
+set_tests_properties(file_hash http_client security_analyzer security_keys
+    quarantine protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode public_ip single_instance
     torrent_session torrent_manager open_folder PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
@@ -310,6 +326,9 @@ set_tests_properties(torrent_file_hash PROPERTIES LABELS "network")
 # reputation drives Fl::awake() delivery, so it needs the FLTK event loop even
 # though nothing is drawn and no network is touched.
 set_tests_properties(reputation PROPERTIES LABELS "ui")
+# ui_workers pumps Fl::awake() deliveries the way the app does, so it needs the
+# FLTK event loop even though nothing is drawn and no network is touched.
+set_tests_properties(ui_workers PROPERTIES LABELS "ui")
 set_tests_properties(archive_preflight security_events PROPERTIES LABELS "unit")
 if(FTORRENT_QUALITY_GATES)
     set_tests_properties(quality_gates PROPERTIES LABELS "unit")
@@ -322,6 +341,14 @@ if(FTORRENT_HAVE_LIBARCHIVE)
         FTORRENT_ARCHIVE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/archives")
 endif()
 set_tests_properties(flows PROPERTIES LABELS "network")
+# The live VirusTotal round trip: a real key and a real upload, so it never
+# runs with the rest. Two files, each with up to a 180 s upload and a 100 s
+# wait, fit in the timeout. A missing key file exits 77, which ctest reports as
+# skipped rather than failed. No display is needed: it opens no window.
+set_tests_properties(virustotal_live PROPERTIES
+    TIMEOUT 1200
+    LABELS "network"
+    SKIP_RETURN_CODE 77)
 if(FTORRENT_HAVE_LIBARCHIVE)
     set_tests_properties(archive_inspector quarantine_download
         PROPERTIES LABELS "unit")

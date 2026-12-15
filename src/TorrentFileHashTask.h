@@ -105,7 +105,9 @@ private:
     // second; without this every tick would queue the same message.
     int m_lastPercent = -1;
     std::string m_lastStage;
-    std::atomic<bool> m_cancel{false};
+    // Shared with WorkerRegistry, which sets it when the application ends.
+    std::shared_ptr<std::atomic<bool>> m_cancel =
+        std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<lt::session> m_session;
     lt::torrent_handle m_handle;
 };

@@ -15,13 +15,10 @@ public:
      */
     static std::string getRamUsage();
 
-    /**
-     * @brief Async fetch public IP and country code.
-     * @param callback Called with (ip, countryCode). E.g. ("x.y.z.w", "ES")
-     */
-    static void fetchPublicIpAndCountry(
-        std::function<void(std::string, std::string)> callback);
-
+    // The network half of the public-IP lookup lives in PublicIpService, which
+    // owns its worker and hops back to the UI thread. Only the answer parser is
+    // here, because it is a pure function and the tests drive it directly.
+    //
     // Reads the ip and country fields out of an ipinfo.io-style answer.
     // Exposed for the test; an empty field means the answer did not carry a
     // usable one.

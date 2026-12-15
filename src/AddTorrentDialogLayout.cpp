@@ -296,12 +296,21 @@ void AddTorrentDialog::createUI() {
     m_calculateHashButton->deactivate();
 
     m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset,
-                                   235, 26, "Upload to VirusTotal");
+                                   145, 26, "Upload to VirusTotal");
     m_uploadButton->callback(onUpload, this);
     m_uploadButton->tooltip(
-        "Sends the quarantined file itself to VirusTotal for analysis. Needs a "
-        "VirusTotal API key, and is always a click.");
+        "Sends the quarantined file itself to VirusTotal, waits up to two "
+        "minutes for the analysis, and shows what it found. Needs an API key, "
+        "and is always a click.");
     m_uploadButton->deactivate();
+
+    // The report page is public: this only opens the browser on it. It is
+    // enabled as soon as the dialog knows a whole-file SHA-256, whatever the
+    // lookup found.
+    m_openReportButton = new Fl_Button(
+        kLeft + 398, kPanelTop + kUploadOffset, 82, 26, "Ver informe");
+    m_openReportButton->callback(onOpenReport, this);
+    m_openReportButton->deactivate();
 
     m_autoUpload = new Fl_Check_Button(
         kLeft + 10, kPanelTop + kAutoUploadOffset, 460, 22,
@@ -417,6 +426,11 @@ void AddTorrentDialog::onUpload(Fl_Widget*, void* data) {
     if (dlg && dlg->m_reputationHelper) {
         dlg->m_reputationHelper->uploadQuarantinedFile(false);
     }
+}
+
+void AddTorrentDialog::onOpenReport(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    if (dlg) dlg->openVirusTotalReport();
 }
 
 void AddTorrentDialog::onOpenQuarantineButton(Fl_Widget*, void* data) {

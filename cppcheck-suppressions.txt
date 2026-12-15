@@ -1,0 +1,24 @@
+# cppcheck suppressions for FTorrent.
+#
+# Run from the repository root:
+#
+#   cppcheck --std=c++20 --enable=warning,performance,portability \
+#     --inline-suppr --suppress=missingIncludeSystem --suppress=unusedFunction \
+#     --suppressions-list=cppcheck-suppressions.txt -I src src tests
+#
+# The format is id:file (cppcheck order). Every entry below is a pattern that
+# is on purpose, not a defect that is hidden. Anything else the tool reports
+# must be fixed.
+
+# FLTK hands a widget callback the widget and its `void*` user_data, and the
+# test probes keep widgets in `void*` slots. Casting them back is the toolkit's
+# contract; there is no other way to call it.
+dangerousTypeCast:tests/*
+
+# The fake fetcher has to match PublicIpService::Fetcher, which takes the two
+# strings by value because it moves them into the answer.
+passedByValue:tests/ui_workers.cpp
+
+# The file-scope pointer names a window that is alive for every read in the
+# probe; it is set back to nullptr before `main` returns.
+danglingLifetime:tests/torrent_details.cpp

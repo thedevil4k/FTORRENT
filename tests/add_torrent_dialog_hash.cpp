@@ -82,15 +82,28 @@ int main() {
     Fl_Widget* button = byLabel(&dialog, "Download to quarantine");
     ok(button != nullptr, "the Download to quarantine button exists");
 
+    // Opening the public report needs a digest, so the button starts disabled
+    // and becomes usable only after a hash exists. Its label sits next to the
+    // upload button, which is the action that waits for the analysis.
+    Fl_Widget* report = byLabel(&dialog, "Ver informe");
+    ok(report != nullptr,
+       "the dialog has a button to open the VirusTotal report");
+    ok(report && !static_cast<Fl_Button*>(report)->active(),
+       "the report button is disabled until there is a SHA-256");
+    if (!button) {
+        testsupport::removeScratchConfig("add_torrent_dialog_hash");
+        printf("\nadd torrent dialog hash checks=%d failures=%d\n", checks,
+               failures);
+        return 1;
+    }
+
     // Magnet-added, before the metadata probe answers: there is no file
     // list yet, so the button has nothing to target. When metadata
     // arrives the dialog shows the files (fetchMagnetFileList() ->
     // showFiles()); the flow past that point is pinned by
     // torrent_file_hash.
-    if (button) {
-        ok(!static_cast<Fl_Button*>(button)->active(),
-           "the button is not usable until the magnet's file list is known");
-    }
+    ok(!static_cast<Fl_Button*>(button)->active(),
+       "the button is not usable until the magnet's file list is known");
 
     // A file list -- what the search row gives a dialog, or the .torrent
     // loader gives one -- puts the button in the working state.

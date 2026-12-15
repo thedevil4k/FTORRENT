@@ -7,6 +7,7 @@
 #include "QuarantineArchive.h"
 #include "TorrentFileList.h"
 #include "Version.h"
+#include "WorkerRegistry.h"
 
 #include <FL/Fl.H>
 
@@ -92,7 +93,7 @@ TorrentFileHashTask::~TorrentFileHashTask() {
 }
 
 void TorrentFileHashTask::cancel() {
-    m_cancel.store(true);
+    m_cancel->store(true);
 }
 
 std::shared_ptr<TorrentFileHashTask>
@@ -107,7 +108,11 @@ TorrentFileHashTask::start(lt::add_torrent_params params, int fileIndex,
                                 std::move(savePath), std::move(deliver),
                                 quarantineDir, std::move(onProgress),
                                 keepFile));
-    std::thread([task]() { task->run(); }).detach();
+    // The registry owns the thread, not the dialog: Add Torrent can close
+    // while pieces are still arriving, and the end of the run has to cancel
+    // and join the worker instead of leaving it behind.
+    WorkerRegistry::instance().start(task->m_cancel,
+                                     [task]() { task->run(); });
     return task;
 }
 
@@ -237,7 +242,7 @@ void TorrentFileHashTask::run() {
     bool finished = false;
     std::string failure;
 
-    while (!m_cancel.load()) {
+    while (!m_cancel->load()) {
         if (!m_handle.is_valid()) {
             failure = "the torrent was removed from the session";
             break;
@@ -319,9 +324,11 @@ void TorrentFileHashTask::run() {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
-    if (m_cancel.load()) {
-        result.error = "cancelled";
-        Fl::awake(&TorrentFileHashTask::deliverOnUiThread, delivery);
+    // A cancelled download has no answer to give. Posting one would wake a
+    // window the user already closed, and during shutdown there is no UI left
+    // to wake at all.
+    if (m_cancel->load()) {
+        delete delivery;
         return;
     }
     if (!finished) {
@@ -363,7 +370,7 @@ void TorrentFileHashTask::run() {
         FileHash::Sha256 hasher;
         std::array<char, 64 * 1024> buffer{};
         while (input) {
-            if (m_cancel.load()) {
+            if (m_cancel->load()) {
                 result.ok = false;
                 result.error = "cancelled";
                 break;
@@ -380,7 +387,7 @@ void TorrentFileHashTask::run() {
         if (input.bad() || (input.fail() && !input.eof())) {
             result.ok = false;
             result.error = "read error";
-        } else if (!m_cancel.load()) {
+        } else if (!m_cancel->load()) {
             result.ok = true;
             result.sha256 = hasher.finalHex();
         }
@@ -394,7 +401,7 @@ void TorrentFileHashTask::run() {
         QuarantineArchive::canInspect(diskPath)) {
         reportProgress(100, "Inspecting the archive");
         result.archive = QuarantineArchive::inspect(diskPath, m_quarantineDir,
-                                                    &m_cancel);
+                                                    m_cancel.get());
         if (result.archive.message == "cancelled") {
             result.ok = false;
             result.error = "cancelled";

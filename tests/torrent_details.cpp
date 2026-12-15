@@ -148,6 +148,7 @@ int main() {
     closeAndTearDown(nullptr, true, "the title-bar X");
 
     mainWindow.hide();
+    g_main = nullptr;
     testsupport::removeScratchConfig("torrent_details");
     return testsupport::report("torrent_details");
 }

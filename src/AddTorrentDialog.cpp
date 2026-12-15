@@ -420,7 +420,10 @@ void AddTorrentDialog::updateSecurityPanel() {
         // so a long sentence can never spill into the finding lines below.
         std::string headline = summary;
         const std::size_t stop = headline.find(". ");
-        if (stop != std::string::npos) headline = headline.substr(0, stop + 1);
+        // A prefix only: resize must never pad a short string with NULs.
+        if (stop != std::string::npos && headline.size() > stop + 1) {
+            headline.resize(stop + 1);
+        }
         m_securitySummary->copy_label(
             (SecurityBadge::riskLabel(level) + "  -  " + headline).c_str());
         m_securitySummary->copy_tooltip(summary.c_str());

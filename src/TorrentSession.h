@@ -6,7 +6,10 @@
 #include <libtorrent/torrent_status.hpp>
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
+#include "ResumeDataWriter.h"
+
 #include <libtorrent/magnet_uri.hpp>
+#include <atomic>
 #include <string>
 #include <vector>
 #include <memory>
@@ -65,8 +68,13 @@ public:
 
 private:
     std::unique_ptr<lt::session> m_session;
-    bool m_initialized;
+    // Read from the peer-latency worker as well as the UI thread; the flag is
+    // what tells both of them whether the session below is usable.
+    std::atomic<bool> m_initialized;
     ErrorCallback m_errorCallback;
+    // Declared last, so it stops and joins before the session it describes is
+    // destroyed.
+    ResumeDataWriter m_resumeWriter;
 
     void setupSessionSettings();
     void writeResumeData(const lt::save_resume_data_alert* rd);

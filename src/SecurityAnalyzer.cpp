@@ -63,7 +63,8 @@ bool hasTrailingDotOrSpace(const std::string& base) {
 bool isReservedWindowsName(const std::string& base) {
     std::string stem = lowerAscii(base);
     const std::size_t dot = stem.find('.');
-    if (dot != std::string::npos) stem = stem.substr(0, dot);
+    // Keep the part before the extension; resize only ever shortens here.
+    if (dot != std::string::npos && stem.size() > dot) stem.resize(dot);
     if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul") {
         return true;
     }

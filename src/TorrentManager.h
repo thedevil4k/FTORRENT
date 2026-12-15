@@ -11,6 +11,9 @@
 #include <atomic>
 #include <future>
 
+class PeerLatencyService;
+class PublicIpService;
+
 /**
  * @brief Thread-safe torrent manager with stable architecture
  *
@@ -79,6 +82,12 @@ public:
     // only when the user asked to see it, at PeerLatency's interval.
     int samplePeerRtt() const;
 
+    // Starts one sample on the manager's own sampler thread; the answer comes
+    // back through notifyStatsUpdated(). A sample already in flight makes this
+    // a no-op, so the timer cannot pile them up.
+    void requestPeerLatencySample();
+    int getPeerLatency() const;
+
     // IP and Country
     std::string getPublicIp() const;
     std::string getCountryCode() const;
@@ -111,6 +120,16 @@ private:
     // False once the manager is shutting down: the public-IP fetch runs on its
     // own thread and must not touch this object after that.
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+
+    // The lookup runs on its own worker; this object only schedules it and
+    // receives the answer on the UI thread.
+    std::unique_ptr<PublicIpService> m_publicIpService;
+
+    // The peer sample reads libtorrent's session, so the thread lives here and
+    // is joined before the session is torn down. Declared after the session,
+    // destroyed before it.
+    std::unique_ptr<PeerLatencyService> m_peerLatencyService;
+    std::atomic<int> m_peerLatency{-1};
 
     // Totals from the last update()'s single status snapshot. The status bar
     // reads them instead of iterating every handle again, twice.

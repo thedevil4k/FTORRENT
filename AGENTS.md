@@ -77,7 +77,17 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFTORRENT_BUILD_TESTS=ON
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure -LE network   # offline suite
 ctest --test-dir build --output-on-failure -L unit       # headless subset
+# static analysis (cppcheck 2.19), from the repository root
+cppcheck --std=c++20 --enable=warning,performance,portability --inline-suppr \
+  --suppress=missingIncludeSystem --suppress=unusedFunction \
+  --suppressions-list=cppcheck-suppressions.txt -I src src tests
 ```
+
+The static-analysis command reports nothing today. The three entries in
+`cppcheck-suppressions.txt` are patterns that are on purpose (FLTK's `void*`
+callback casts in the tests, a fake fetcher that matches a by-value signature,
+and a file-scope window pointer that is cleared before `main` returns); each
+one says why. Anything else it reports is a defect.
 
 The build asks the compiler for its warnings (`-Wall -Wextra`, or `/W4` on
 MSVC), and the same flags reach the tests, so a warning in a test program is
@@ -93,7 +103,10 @@ declarations in the headers keep their names. A parameter that one branch of a
 conditional reads and another does not keeps its name and a `(void)` cast.
 
 On this machine (MSYS2/MinGW-w64) CMake and the compiler live under
-`C:/msys64/mingw64/bin/`. The test labels are `unit` (headless, offline), `ui`
+`C:/msys64/mingw64/bin/`. Call `cmake` and `ctest` by that full path, with the
+directory first in `PATH`: a Git Bash session starts with `/ucrt64/bin`, and a
+test that loads that other ABI's DLLs dies with `0xc0000139` before `main()`.
+The test labels are `unit` (headless, offline), `ui`
 (FLTK, no network) and `network` (real trackers/DHT; `flows` and
 `filelist_network`). `archive_preflight_network` is also labelled `network`,
 but it is a loopback test: a seeder in the same process on 127.0.0.1, so
@@ -151,6 +164,7 @@ header.
 | Protected download folder | `src/ProtectedDownload.*` (create/accept, seal, preferred save path) |
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
+| Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
 | Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/AntivirusExclusion.*` |
 
@@ -170,11 +184,17 @@ The owner of each rule:
 | Is this an archive (risk classification)? | `SecurityAnalyzer::isArchivePath()` |
 | Can its index be read before downloading? | `ArchiveInspector::canListBeforeDownload()` |
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |
+| Which proxy settings does an HTTP session use? | `HttpClient::proxyFlagsWithoutDetection` (manual proxy and PAC kept; automatic discovery dropped) |
+| Who waits for a VirusTotal analysis after an upload? | `VirusTotalProvider::waitForAnalysis` (bounded poll) |
 | Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
 | Can a file in a sealed folder run? | `NoExecute` (the ACE/permission rule and the OS check; used by `Quarantine` and `ProtectedDownload`) |
 | What can this folder do? | `FolderAccess` (the OS's read/write/execute answer, shown in Preferences) |
 | Is the download folder excluded from antivirus? | `AntivirusExclusion` (read-only, best effort, says when it cannot know) |
 | How is peer latency summarised? | `PeerLatency` (sample limits and the median) |
+| Who samples peer latency? | `PeerLatencyService` (own thread, joined before the session dies) |
+| Who joins a background worker when the app closes? | `WorkerRegistry` (sets the worker's flag, then joins) |
+| Where is a `.fastresume` file written? | `ResumeDataWriter` (own thread, flushed on shutdown) |
+| Who asks for the public address? | `PublicIpService` (worker + UI-thread delivery) |
 | Who may run at once? | `SingleInstance` (one process per configuration directory) |
 | Where do torrents land by default? | `ProtectedDownload::defaultSavePath()` (the Security window's folder, else the Preferences path) |
 | What does a quarantined archive hold? | `QuarantineArchive` (listing, safe extraction, hashes) |
@@ -205,7 +225,15 @@ The owner of each rule:
 - **Threads:** a worker never touches FLTK. It posts to the UI thread with
   `Fl::awake()` and the receiver checks a `std::shared_ptr<bool> alive` flag
   first. Reuse `ArchiveCheckTask`, `FileListService` or `ReputationService`
-  instead of writing a fourth copy of that pattern.
+  instead of writing a fourth copy of that pattern. A worker that a window can
+  outlive is started through `WorkerRegistry`, which keeps the thread, shares
+  the worker's own cancellation flag, and joins it when the run ends; `main()`
+  calls `WorkerRegistry::joinAll()` after `Fl::run()` returns. A detached
+  thread is only for work whose owner cannot go away before it finishes (the
+  upload, which refuses to close the dialog while it runs). A worker whose
+  whole job is a bounded local read that needs the session to still exist
+  (`PeerLatencyService`) instead owns its thread and joins it in its
+  destructor, before the session it reads is destroyed.
 - **Never introduce a magic timeout or size**: give it a named constant where it
   is used and say what it protects.
 - **A throwaway libtorrent session is closed in one order**: the torrent is

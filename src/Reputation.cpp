@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -23,11 +25,32 @@ const char* const VIRUSTOTAL_FILE_API =
 const char* const MALWAREBAZAAR_API = "https://mb-api.abuse.ch/api/v1/";
 const char* const VIRUSTOTAL_FILES_API =
     "https://www.virustotal.com/api/v3/files";
+const char* const VIRUSTOTAL_ANALYSIS_API =
+    "https://www.virustotal.com/api/v3/analyses/";
 
 // A 32 MiB upload over a slow link needs more than a lookup's 15 seconds.
 // Named because it protects the transfer, not because it is a preference.
 const int UPLOAD_TIMEOUT_SECONDS = 180;
 
+
+// The engines whose names most users recognise, in the order they are
+// preferred when a report is reduced to three results. VirusTotal returns its
+// engines in no particular order, so without a fixed order the same report
+// could name different engines on every run.
+const char* const MAJOR_ENGINES[] = {
+    "Microsoft", "Kaspersky", "ESET", "BitDefender", "Avast",
+    "AVG",       "Sophos",    "Fortinet", "Dr.Web",     "McAfee",
+    "Symantec",
+};
+
+int engineRank(const std::string& engine) {
+    const int count =
+        static_cast<int>(sizeof(MAJOR_ENGINES) / sizeof(MAJOR_ENGINES[0]));
+    for (int i = 0; i < count; ++i) {
+        if (engine == MAJOR_ENGINES[i]) return i;
+    }
+    return 1000;
+}
 
 // A tag or a signature is remote text. Control characters would let it break a
 // label in two, so they are dropped before the string is ever shown.
@@ -339,6 +362,63 @@ private:
     std::size_t m_pos = 0;
 };
 
+struct Detection {
+    int severity = 0; // 0 malicious, 1 suspicious
+    int rank = 1000;
+    std::string engine;
+    std::string result;
+};
+
+// The three named results a report carries, worst first: a malicious result
+// beats a suspicious one, then the better-known engine wins, then the name.
+// Returns an empty string when no engine named what it found.
+std::string topDetections(const Json* attributes) {
+    if (!attributes) return {};
+    const Json* results = attributes->member("last_analysis_results");
+    if (!results || results->type != Json::Type::Object) return {};
+
+    std::vector<Detection> found;
+    for (const Json::Member& entry : results->members) {
+        const Json* value = entry.value.get();
+        if (!value || value->type != Json::Type::Object) continue;
+        const Json* category = value->member("category");
+        const Json* result = value->member("result");
+        if (!category || category->type != Json::Type::String) continue;
+        if (!result || result->type != Json::Type::String) continue;
+        if (result->text.empty()) continue;
+
+        Detection detection;
+        if (category->text == "malicious") {
+            detection.severity = 0;
+        } else if (category->text == "suspicious") {
+            detection.severity = 1;
+        } else {
+            continue;
+        }
+        detection.rank = engineRank(entry.key);
+        detection.engine = oneLine(entry.key, 32);
+        detection.result = oneLine(result->text, 60);
+        found.push_back(std::move(detection));
+    }
+    if (found.empty()) return {};
+
+    std::sort(found.begin(), found.end(),
+              [](const Detection& a, const Detection& b) {
+                  if (a.severity != b.severity) return a.severity < b.severity;
+                  if (a.rank != b.rank) return a.rank < b.rank;
+                  return a.engine < b.engine;
+              });
+
+    std::string line = "Top: ";
+    const std::size_t shown = std::min<std::size_t>(3, found.size());
+    for (std::size_t i = 0; i < shown; ++i) {
+        if (i > 0) line += ", ";
+        line += found[i].engine + ": " + found[i].result;
+    }
+    line += ".";
+    return line;
+}
+
 int countOf(const Json* object, const char* key) {
     if (!object) return 0;
     const Json* field = object->member(key);
@@ -396,6 +476,159 @@ std::string VirusTotalProvider::reportPageUrl(const std::string& sha256) {
     return "https://www.virustotal.com/gui/file/" + normalizeSha256(sha256);
 }
 
+std::string VirusTotalProvider::analysisUrl(const std::string& analysisId) {
+    // An id comes from remote data and is base64, so it can carry '+', '/' and
+    // the '=' padding. They are percent-encoded so the id reaches the API as
+    // one opaque path segment; a '/' would otherwise split it. Any other
+    // character could change the path this app asks for, and is refused.
+    if (analysisId.empty()) return {};
+    std::string encoded;
+    encoded.reserve(analysisId.size() + 8);
+    for (unsigned char ch : analysisId) {
+        if (std::isalnum(ch) || ch == '-' || ch == '_') {
+            encoded.push_back(static_cast<char>(ch));
+        } else if (ch == '+') {
+            encoded += "%2B";
+        } else if (ch == '/') {
+            encoded += "%2F";
+        } else if (ch == '=') {
+            encoded += "%3D";
+        } else {
+            return {};
+        }
+    }
+    return std::string(VIRUSTOTAL_ANALYSIS_API) + encoded;
+}
+
+AnalysisStatus
+VirusTotalProvider::parseAnalysisStatus(const std::string& body) {
+    Json root;
+    JsonParser parser(body);
+    if (!parser.parse(root) || root.type != Json::Type::Object) {
+        return AnalysisStatus::Unreadable;
+    }
+    const Json* data = root.member("data");
+    const Json* attributes = data ? data->member("attributes") : nullptr;
+    const Json* status = attributes ? attributes->member("status") : nullptr;
+    if (!status || status->type != Json::Type::String) {
+        return AnalysisStatus::Unreadable;
+    }
+    const std::string& text = status->text;
+    if (text == "queued") return AnalysisStatus::Queued;
+    if (text == "in-progress") return AnalysisStatus::InProgress;
+    if (text == "completed") return AnalysisStatus::Completed;
+    if (text == "failed") return AnalysisStatus::Failed;
+    return AnalysisStatus::Unreadable;
+}
+
+UploadResult VirusTotalProvider::parseUploadAnswer(long httpStatus,
+                                                   const std::string& body) {
+    UploadResult result;
+    if (httpStatus == 401 || httpStatus == 403) {
+        result.message = "VirusTotal rejected the API key.";
+        return result;
+    }
+    if (httpStatus == 413) {
+        result.message = "VirusTotal refused the file as too large.";
+        return result;
+    }
+    if (httpStatus == 429) {
+        result.message =
+            "VirusTotal's rate limit was reached. Try again later.";
+        return result;
+    }
+    // VirusTotal answers 409 (AlreadyExistsError) when it already holds the
+    // file. That is not a failure and there is nothing new to analyse: the
+    // report is already there under the file's hash.
+    if (httpStatus == 409) {
+        result.ok = true;
+        result.message =
+            "VirusTotal already has this file; the duplicate was not stored. "
+            "The shield looks up its report.";
+        return result;
+    }
+    if (httpStatus < 200 || httpStatus >= 300) {
+        result.message =
+            "VirusTotal answered with HTTP " + std::to_string(httpStatus) + ".";
+        return result;
+    }
+
+    Json root;
+    JsonParser parser(body);
+    if (!parser.parse(root) || root.type != Json::Type::Object) {
+        result.message = "VirusTotal sent an answer that could not be read.";
+        return result;
+    }
+    result.ok = true;
+    result.analysisId = analysisIdOf(body);
+    result.message = "VirusTotal accepted the file for analysis.";
+    if (result.analysisId.empty()) {
+        result.message +=
+            " The answer carried no analysis id; use the shield to look the "
+            "file up by its SHA-256.";
+    }
+    return result;
+}
+
+AnalysisOutcome VirusTotalProvider::waitForAnalysis(
+    const std::string& analysisId, const std::string& apiKey,
+    const std::atomic<bool>& cancel) {
+    AnalysisOutcome outcome;
+    const std::string url = analysisUrl(analysisId);
+    if (url.empty()) {
+        outcome.message = "There is no analysis to wait for.";
+        return outcome;
+    }
+    if (apiKey.empty()) {
+        outcome.message = "VirusTotal needs an API key (Security, API keys).";
+        return outcome;
+    }
+
+    for (int attempt = 0; attempt < kAnalysisPollAttempts; ++attempt) {
+        // Waited in short slices so a closed dialog does not hold the thread
+        // for the whole interval.
+        for (int slice = 0; slice < kAnalysisPollSeconds * 4; ++slice) {
+            if (cancel.load()) {
+                outcome.message = "Cancelled.";
+                return outcome;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+
+        const HttpClient::Response res = HttpClient::get(
+            url, USER_AGENT, 15, [&cancel]() { return cancel.load(); }, nullptr,
+            10, {{"x-apikey", apiKey}}, false);
+
+        if (res.httpStatus == 401 || res.httpStatus == 403) {
+            outcome.message = "VirusTotal rejected the API key.";
+            return outcome;
+        }
+        if (res.httpStatus == 429) {
+            outcome.message =
+                "VirusTotal's rate limit was reached. Try again later.";
+            return outcome;
+        }
+        // A network blip is not an answer: another sample may still work.
+        if (!res.ok) continue;
+
+        const AnalysisStatus status = parseAnalysisStatus(res.body);
+        if (status == AnalysisStatus::Completed) {
+            outcome.completed = true;
+            return outcome;
+        }
+        if (status == AnalysisStatus::Failed) {
+            outcome.message = "VirusTotal could not analyse the file.";
+            return outcome;
+        }
+    }
+
+    outcome.stillRunning = true;
+    outcome.message =
+        "VirusTotal accepted the file, but the analysis was not confirmed "
+        "within the wait. Open the report or try the hash again later.";
+    return outcome;
+}
+
 ProviderVerdict VirusTotalProvider::parseReport(const std::string& body) {
     ProviderVerdict verdict;
     verdict.provider = "VirusTotal";
@@ -422,7 +655,19 @@ ProviderVerdict VirusTotalProvider::parseReport(const std::string& body) {
     verdict.suspicious = countOf(stats, "suspicious");
     verdict.total = verdict.malicious + verdict.suspicious +
                     countOf(stats, "harmless") + countOf(stats, "undetected") +
-                    countOf(stats, "timeout");
+                    countOf(stats, "timeout") +
+                    countOf(stats, "type-unsupported") +
+                    countOf(stats, "confirmed-timeout") +
+                    countOf(stats, "failure");
+
+    // VirusTotal publishes the file object as soon as an upload lands, with
+    // every bucket at zero until the analysis runs. "0 of 0 engines" would read
+    // as a clean result, so that state is named instead.
+    if (verdict.total == 0) {
+        verdict.summary =
+            "VirusTotal has the file, but its report has no engine results.";
+        return verdict;
+    }
 
     verdict.summary = "VirusTotal: " + std::to_string(verdict.malicious) +
                       " of " + std::to_string(verdict.total) +
@@ -432,6 +677,11 @@ ProviderVerdict VirusTotalProvider::parseReport(const std::string& body) {
             ", " + std::to_string(verdict.suspicious) + " suspicious";
     }
     verdict.summary += ".";
+    // The score says how many engines agreed; the names say what they called
+    // it. Both are facts from the same answer, and neither is a verdict on the
+    // file's intent.
+    const std::string top = topDetections(attributes);
+    if (!top.empty()) verdict.summary += " " + top;
     return verdict;
 }
 
@@ -582,7 +832,7 @@ UploadResult VirusTotalProvider::uploadFile(const std::string& path,
     std::error_code ec;
     const std::uintmax_t size = std::filesystem::file_size(path, ec);
     if (ec) {
-        result.message = "The quarantined file is gone.";
+        result.message = "The quarantined file is not available.";
         return result;
     }
     if (size == 0) {
@@ -640,32 +890,9 @@ UploadResult VirusTotalProvider::uploadFile(const std::string& path,
          {"Content-Type", "multipart/form-data; boundary=" + boundary}},
         false);
 
-    if (res.httpStatus == 401 || res.httpStatus == 403) {
-        result.message = "VirusTotal rejected the API key.";
-        return result;
-    }
-    if (res.httpStatus == 413) {
-        result.message = "VirusTotal refused the file as too large.";
-        return result;
-    }
-    if (res.httpStatus == 429) {
-        result.message =
-            "VirusTotal's rate limit was reached. Try again later.";
-        return result;
-    }
-    if (!res.ok) {
+    if (!res.ok && res.httpStatus == 0) {
         result.message = "VirusTotal could not be reached: " + res.error;
         return result;
     }
-
-    result.ok = true;
-    result.message = "VirusTotal accepted the file for analysis.";
-    const std::string analysis = analysisIdOf(res.body);
-    if (!analysis.empty()) {
-        result.message += " Analysis id: " + oneLine(analysis, 80) + ".";
-    }
-    result.message +=
-        " The report appears under the file's SHA-256 once the analysis "
-        "finishes.";
-    return result;
+    return parseUploadAnswer(res.httpStatus, res.body);
 }

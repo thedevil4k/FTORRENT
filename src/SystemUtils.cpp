@@ -1,13 +1,10 @@
 #include "SystemUtils.h"
-#include "HttpClient.h"
-#include "Version.h"
 #include <sstream>
 #include <iomanip>
 #include <cstdlib>
 #include <cctype>
 #include <filesystem>
 #include <system_error>
-#include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -256,24 +253,6 @@ std::string SystemUtils::getArchitecture() {
     return "unknown";
 #endif
 #endif
-}
-
-void SystemUtils::fetchPublicIpAndCountry(
-    std::function<void(std::string, std::string)> callback) {
-    if (!callback) return;
-
-    std::thread([callback]() {
-        std::string ip;
-        std::string country;
-        // HTTPS: the answer names the user's address, so it never travels in
-        // the clear. Redirects are not followed, so no answer can come from a
-        // host we did not choose.
-        HttpClient::Response res =
-            HttpClient::get("https://ipinfo.io/json", Version::httpUserAgent(),
-                            15, nullptr, nullptr, 10, {}, false);
-        if (res.ok) parsePublicIpAnswer(res.body, ip, country);
-        callback(ip, country);
-    }).detach();
 }
 
 bool SystemUtils::parsePublicIpAnswer(const std::string& body, std::string& ip,

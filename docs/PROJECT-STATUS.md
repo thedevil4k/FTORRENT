@@ -6,7 +6,8 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **Last status update:** 12 December 2026, at `f33af8c`
+- **Last status update:** 12 December 2026, at `4c471c5` plus the working
+  tree changes described below
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
 - **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-f33af8c`
@@ -17,7 +18,7 @@ is the state of the work.
 | :--- | :--- |
 | Core client (session, list, add/remove, resume) | Working |
 | Metadata security analysis | Working, experimental wording rules |
-| Reputation by hash (VirusTotal, MalwareBazaar) | Working, opt-in per click |
+| Reputation by hash (VirusTotal, MalwareBazaar) | Working, opt-in per click; an upload waits for the analysis and shows the verdict |
 | Quarantine + protected download folder | Working, verified with the OS |
 | Archive index check (pre-download) | ZIP/RAR; other formats after download |
 | Search engines | 10 built in; see below |
@@ -25,7 +26,8 @@ is the state of the work.
 | Sanitizer gate | ASan+UBSan job added and locally clean |
 | Fuzzing | Harnesses for four parsers, no crashes found |
 | Code signing / signed updates | Deferred to 1.0 |
-| `std::regex` hardening | **Not done** - the main known performance risk |
+| `std::regex` cost | **Measured**: linear on the shipped selectors, bounded by the 5 MiB body cap, guarded by a test |
+| Work on the UI thread | The public-IP lookup, the peer-latency sample, the hash download, the archive check, the local file hash and the resume-data write all run on workers; nothing in the UI timer blocks |
 
 ## The phase plan
 
@@ -55,7 +57,8 @@ Done:
 Still open:
 - **Validate the vcpkg pin in CI** (the only unverified part; the manifest
   resolves in WSL).
-- Static analysis (clang-tidy/cppcheck).
+- cppcheck 2.19 over `src` and `tests` (warning, performance, portability):
+  no findings; the suppressions file says which three patterns are on purpose.
 - TSan in CI: it only reports races inside libcrypto/libtorrent teardown today.
 - Code signing and signed updates: explicitly deferred to a stable 1.0.
 
@@ -67,16 +70,30 @@ Done:
   **Show all**; one metadata assessment per row; styles keyed by text pointer.
 - Search, file-list and reputation workers are owned futures, waited for at
   shutdown instead of detached.
+- The search parser's regex cost is measured, not feared: on MSYS2/MinGW a
+  hostile 1.6 MB listing costs 0.49 s and a real card parses in 1 ms, so the
+  shipped selectors are linear in the body. `HttpClient` already refuses an
+  answer above 5 MiB, which bounds the worst case at about 2 s on one worker
+  thread. `tests/search_parse.cpp` pins that bound so a future selector cannot
+  reintroduce a quadratic walk. PCRE2 stays unnecessary.
+- Nothing blocking runs in the UI timer any more. The five flows that used to
+  share that thread are off it: the public-IP lookup (`PublicIpService`), the
+  peer-latency sample (`PeerLatencyService`), the hash download
+  (`TorrentFileHashTask`), the archive check (`ArchiveCheckTask`) and the
+  resume-data write (`ResumeDataWriter`). The first four hand their answer
+  back with `Fl::awake()`; the fifth only receives bytes. `WorkerRegistry`
+  owns the threads a closed window can leave behind: `main()` cancels and
+  joins them right after `Fl::run()`. `PeerLatencyService` is the one worker
+  with its own thread and a join in its destructor, because one sample is
+  bounded local work that reads the session: it has to be finished before the
+  session is destroyed, and waiting for it cannot stall a close.
+  `tests/ui_workers.cpp` pins the scheduling, the delivery thread, the
+  cancel-then-join path, a hash download cancelled mid-flight and the
+  cancelled latency sample.
 
 Still open:
-- **`std::regex` in the search parser**: unbounded backtracking on hostile
-  HTML is the main CPU risk left. Needs a measurement first, then either a
-  bounded engine (PCRE2 with match limits, which supports the lookahead the
-  selectors use) or manual parsers for the built-in selectors.
 - Event-driven engine instead of polling `status()` on a timer.
 - Full virtualization of the file list if 5000 rows is not enough.
-- Resume data is still written on the UI thread.
-- Peer-latency sampling still runs on the UI thread.
 - No benchmarks yet, so performance claims are reasoned, not measured.
 
 ### Phase 3 - "definitive" security: PENDING
@@ -86,6 +103,7 @@ Still open:
 - Reading/extracting archives in an isolated, network-less process.
 - Showing an Authenticode signature without executing the file.
 - Hashing opaque data that accompanies an installer.
+- VirusTotal's separate upload-URL flow for files over 32 MiB.
 - IP blocklist.
 
 ### Phase 4 - product: PENDING
@@ -109,6 +127,12 @@ below.
   confirmation and a 32 MiB cap.
 - Quarantine: random sealed folder, inherited deny on Windows, re-sealed
   before reading on POSIX, archive extraction caps and sanitised names.
+- Upload to VirusTotal: only from the button or the optional checkbox; the
+  same worker then waits in a bounded loop (four samples, 25 s apart, inside
+  the free API's four requests a minute) for the analysis and the dialog shows
+  `N of M engines flag this file` plus the three named results (worst first,
+  best-known engine first), with a button that opens the public report.
+  Files over 32 MiB are still refused with that reason.
 - Protected download folder, default save path, and per-download override.
 
 ### Search
@@ -166,9 +190,11 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 38/38, warnings-as-errors |
-| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3, libtorrent 2.0.12) | 38/38, warnings-as-errors |
-| ASan+UBSan (Linux, Debug) | 38/38; leaks only from FLTK/fontconfig at exit |
+| Windows build + offline suite | 39/39, warnings-as-errors, from an empty prefix outside the source tree |
+| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12) | 39/39, warnings-as-errors, clean configure |
+| `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
+| cppcheck 2.19, warning/performance/portability | 117 files, no findings |
+| ASan+UBSan (Linux, Debug) | 39/39 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
 | GitHub CI on the latest commits | **not run yet** - the last run was on `2beb012` |
@@ -177,6 +203,41 @@ The CI failures on `2beb012` were Linux-only build errors (FLTK 1.3 private
 members, non-existent `perms::group_none`, a Windows-only helper, an X11
 `Status` clash, tests using libtorrent 2.1 APIs). They are fixed in `87e92df`
 and verified locally on both platforms.
+
+The Linux tree used for these runs is a copy of the working tree, built out of
+it (the tests write scratch configuration there). Its one real finding was a
+test bug, not a product one: `torrent_file_hash` never called `Fl::lock()`, so
+FLTK on Linux dropped the worker's `Fl::awake()` and the test timed out with an
+empty error. The same code failed identically before this change, which is how
+it was told apart from a regression; with the lock it passes on both platforms.
+
+Static analysis is cppcheck 2.19 over `src` and `tests`
+(`--enable=warning,performance,portability`, 117 files): no findings after the
+fixes below and three documented suppressions, listed with their reasons in
+`cppcheck-suppressions.txt`. `clang-tidy` is not installed on this machine and
+no package under `C:/msys64/mingw64/bin` provides it, so that half of the gate
+still needs a machine that has it; TSan still only reports inside
+libcrypto/libtorrent teardown, as recorded in phase 1.
+
+Each of those fixes was read against the code it replaced, and every call
+site was followed:
+
+- The three `x = x.substr(0, n)` calls are now `if (x.size() > n) x.resize(n)`.
+  That is the same value for every n, and it cannot pad a short string with
+  NULs. Each n came from `find`/`rfind` (`. `, `:`, `.`), so it was already
+  inside the string; the guard makes the truncation hold by construction.
+- The four `AddTorrentDialog` getters return a reference with no extra
+  lifetime: their only caller copies all four into locals, and the dialog is
+  deleted after those copies, at the end of the same function.
+- The hash delivery takes a reference; every field it reads is copied, never
+  moved from, and the value it binds to is the task's own result, which the
+  task frees right after the callback returns.
+- The logo `static_cast` is the same qualification conversion the C cast
+  performed; `Resources::getLogoImage()` already returns `Fl_RGB_Image*`.
+- `TorrentManager` builds the session and the last-IP checkpoint in the
+  initializer list, in declaration order, before anything reads them.
+- The two test edits add an early, reported exit when the button is missing
+  and clear the window pointer at the end. No assertion was removed.
 
 ## Build and test
 
@@ -211,17 +272,14 @@ other.
 
 ## Known gaps and debt
 
-- `std::regex` in `SearchEngineParse` is the remaining CPU risk.
 - A `.bin` is Unknown by name, but a torrent's own executable flag still wins.
 - `QuarantineArchive` extracts and hashes runnable entries only; opaque data
   beside an installer is not hashed.
 - POSIX does not inherit mode bits: the protected folder is 0700 and is
   re-sealed before reading, unlike Windows' inherited deny ACE.
 - Antivirus exclusion is Windows Defender only, and only readable as admin.
-- The public IP fetch is still a detached thread; it is now guarded by an
-  alive flag, but it is not joined.
-- `TorrentFileHashTask` and `ArchiveCheckTask` are still detached threads
-  (they are `shared_ptr`-owned; delivery checks an alive flag).
+- One detached worker is left on purpose: the VirusTotal upload, which refuses
+  to let Add Torrent close while it runs, so its owner cannot go away first.
 - No code signing, no updater.
 - Flatpak parked, macOS unsupported.
 - CI has not validated the vcpkg rewiring.

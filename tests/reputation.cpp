@@ -161,14 +161,40 @@ int main() {
         const std::string body =
             "{\"data\":{\"type\":\"file\",\"attributes\":{"
             "\"last_analysis_stats\":{\"harmless\":60,\"malicious\":3,"
-            "\"suspicious\":1,\"undetected\":6,\"timeout\":0}}}}";
+            "\"suspicious\":1,\"undetected\":6,\"timeout\":0,"
+            "\"type-unsupported\":2,\"confirmed-timeout\":1,"
+            "\"failure\":1},"
+            "\"last_analysis_results\":{"
+            "\"Microsoft\":{\"category\":\"malicious\","
+            "\"result\":\"Trojan:Win32/Wacatac.B!ml\"},"
+            "\"Avast\":{\"category\":\"malicious\","
+            "\"result\":\"Win32:Evo-gen [Trj]\"},"
+            "\"Kaspersky\":{\"category\":\"malicious\","
+            "\"result\":\"HEUR:Trojan.Win32.Generic\"},"
+            "\"ESET\":{\"category\":\"malicious\","
+            "\"result\":\"Win32/Agent.XYZ\"},"
+            "\"Cynet\":{\"category\":\"suspicious\","
+            "\"result\":\"Suspicious\"},"
+            "\"Google\":{\"category\":\"harmless\",\"result\":null},"
+            "\"ALYac\":{\"category\":\"malicious\",\"result\":null}"
+            "}}}}";
         const ProviderVerdict v = VirusTotalProvider::parseReport(body);
         ok(v.answered, "a full report counts as answered");
         ok(v.known, "a full report has a record");
         ok(v.malicious == 3, "the malicious count is read");
         ok(v.suspicious == 1, "the suspicious count is read");
-        ok(v.total == 70, "the engine total is the sum of the buckets");
-        ok(contains(v.summary, "3 of 70"), "the summary states the ratio");
+        ok(v.total == 74, "the engine total is the sum of all buckets");
+        ok(contains(v.summary, "3 of 74"), "the summary states the ratio");
+        ok(contains(v.summary, "Top:"), "named detections are listed");
+        ok(contains(v.summary, "Microsoft: Trojan:Win32/Wacatac.B!ml"),
+           "the best-known engine comes first");
+        ok(contains(v.summary, "Kaspersky: HEUR:Trojan.Win32.Generic"),
+           "the second named result is listed");
+        ok(contains(v.summary, "ESET: Win32/Agent.XYZ"),
+           "the third named result is listed");
+        ok(!contains(v.summary, "Avast"), "only three results are named");
+        ok(!contains(v.summary, "Suspicious"),
+           "a suspicious name does not displace a malicious one");
         ok(!contains(v.summary, "safe"), "the summary never says safe");
     }
     {
@@ -190,6 +216,135 @@ int main() {
             "{\"harmless\":\"many\"}}}}");
         ok(v.answered, "wrong types in the stats do not break the parse");
         ok(v.malicious == 0, "a non-numeric count is not read as a detection");
+    }
+    {
+        // A file VirusTotal has just received: the record exists, but every
+        // bucket is zero until the analysis runs. That is not a verdict.
+        const ProviderVerdict v = VirusTotalProvider::parseReport(
+            "{\"data\":{\"attributes\":{\"last_analysis_stats\":"
+            "{\"harmless\":0,\"malicious\":0,\"suspicious\":0,"
+            "\"undetected\":0,\"timeout\":0,\"type-unsupported\":0,"
+            "\"confirmed-timeout\":0,\"failure\":0}}}}");
+        ok(v.answered, "a queued report is an answer");
+        ok(v.known, "a queued report is a record");
+        ok(v.total == 0, "a queued report has no engine counts");
+        ok(!contains(v.summary, "0 of 0"),
+           "a queued report does not read as a clean ratio");
+        ok(contains(v.summary, "no engine results"),
+           "a queued report says it has no engine results");
+    }
+    {
+        // A malicious engine with no name cannot lead; the named malicious
+        // result comes first and a suspicious one fills the list.
+        const ProviderVerdict v = VirusTotalProvider::parseReport(
+            "{\"data\":{\"attributes\":{\"last_analysis_stats\":"
+            "{\"malicious\":2,\"suspicious\":1,\"harmless\":70},"
+            "\"last_analysis_results\":{"
+            "\"Microsoft\":{\"category\":\"malicious\",\"result\":null},"
+            "\"Kaspersky\":{\"category\":\"malicious\","
+            "\"result\":\"HEUR:Worm.Win32.Agent\"},"
+            "\"Cynet\":{\"category\":\"suspicious\","
+            "\"result\":\"Malicious (score: 75)\"}}}}}");
+        ok(contains(v.summary, "Kaspersky: HEUR:Worm.Win32.Agent"),
+           "a named malicious result is always listed");
+        ok(contains(v.summary, "Cynet: Malicious (score: 75)"),
+           "a suspicious name fills the list when malicious names are fewer");
+        ok(!contains(v.summary, "Microsoft"),
+           "a nameless result is not listed");
+    }
+
+    section("upload answers and analysis status");
+    {
+        const std::string accepted =
+            "{\"data\":{\"type\":\"analysis\",\"id\":\"ODY4Zj\"}}";
+        UploadResult upload =
+            VirusTotalProvider::parseUploadAnswer(200, accepted);
+        ok(upload.ok, "a 200 with an analysis id is an accepted upload");
+        ok(upload.analysisId == "ODY4Zj", "the analysis id is kept");
+        ok(contains(upload.message, "accepted the file for analysis"),
+           "the message says the file was accepted");
+        ok(!contains(upload.message, "safe"),
+           "an accepted upload never calls the file safe");
+
+        upload = VirusTotalProvider::parseUploadAnswer(200, "{\"data\":{}}");
+        ok(upload.ok, "an answer without an id is still an accepted upload");
+        ok(upload.analysisId.empty(), "there is no id to poll without one");
+        ok(contains(upload.message, "SHA-256") &&
+               contains(upload.message, "shield"),
+           "the message says the shield finds the report by hash");
+
+        upload = VirusTotalProvider::parseUploadAnswer(200, "not json");
+        ok(!upload.ok, "an unreadable answer is not an accepted upload");
+        ok(contains(upload.message, "could not be read"),
+           "garbage is reported as unreadable");
+
+        upload = VirusTotalProvider::parseUploadAnswer(401, "");
+        ok(!upload.ok && contains(upload.message, "rejected the API key"),
+           "a rejected key is explained");
+
+        upload = VirusTotalProvider::parseUploadAnswer(413, "");
+        ok(!upload.ok && contains(upload.message, "too large"),
+           "a refused size is explained");
+
+        upload = VirusTotalProvider::parseUploadAnswer(429, "");
+        ok(!upload.ok && contains(upload.message, "rate limit"),
+           "a rate limit is explained");
+
+        // AlreadyExistsError: VirusTotal holds the file, so there is no new
+        // analysis and the report is looked up by hash.
+        upload = VirusTotalProvider::parseUploadAnswer(
+            409, "{\"error\":{\"code\":\"AlreadyExistsError\"}}");
+        ok(upload.ok, "a 409 means the file is already there, not a failure");
+        ok(upload.analysisId.empty(), "a 409 has no new analysis to poll");
+        ok(contains(upload.message, "already has this file") &&
+               contains(upload.message, "duplicate was not stored"),
+           "a 409 says the duplicate was not stored");
+
+        upload = VirusTotalProvider::parseUploadAnswer(500, "");
+        ok(!upload.ok && contains(upload.message, "HTTP 500"),
+           "an unexpected status is reported, not guessed at");
+
+        ok(VirusTotalProvider::parseAnalysisStatus(
+               "{\"data\":{\"attributes\":{\"status\":\"queued\"}}}") ==
+               AnalysisStatus::Queued,
+           "queued is a known state");
+        ok(VirusTotalProvider::parseAnalysisStatus(
+               "{\"data\":{\"attributes\":{\"status\":\"in-progress\"}}}") ==
+               AnalysisStatus::InProgress,
+           "in-progress is a known state");
+        ok(VirusTotalProvider::parseAnalysisStatus(
+               "{\"data\":{\"attributes\":{\"status\":\"completed\"}}}") ==
+               AnalysisStatus::Completed,
+           "completed is a known state");
+        ok(VirusTotalProvider::parseAnalysisStatus(
+               "{\"data\":{\"attributes\":{\"status\":\"failed\"}}}") ==
+               AnalysisStatus::Failed,
+           "a failed analysis is a known state");
+        ok(VirusTotalProvider::parseAnalysisStatus("{\"data\":{}}") ==
+               AnalysisStatus::Unreadable,
+           "a missing status is not an answer");
+        ok(VirusTotalProvider::parseAnalysisStatus("not json") ==
+               AnalysisStatus::Unreadable,
+           "garbage has no status");
+
+        ok(VirusTotalProvider::analysisUrl("ODY4Zj-1_x")
+                   .find("/analyses/ODY4Zj-1_x") != std::string::npos,
+           "a plain id builds the analysis URL");
+
+        // A real id is base64 and often ends in '='. It must reach the API
+        // whole, with the characters that would end the path encoded.
+        const std::string padded = VirusTotalProvider::analysisUrl(
+            "ODhkOTliYjM3ODZmZjUxYWEwOWRiYWVmODQ5NDBiMTM6MTc5NzE3NTMwMg==");
+        ok(padded.find("MTc5NzE3NTMwMg%3D%3D") != std::string::npos,
+           "the base64 padding is encoded, not dropped");
+        ok(VirusTotalProvider::analysisUrl("a+b/c==")
+                   .find("a%2Bb%2Fc%3D%3D") != std::string::npos,
+           "plus and slash are encoded");
+        ok(VirusTotalProvider::analysisUrl("../escape").empty(),
+           "an id that could change the path is refused");
+        ok(VirusTotalProvider::analysisUrl("").empty(),
+           "an empty id has no URL");
+
     }
 
     section("MalwareBazaar parsing");

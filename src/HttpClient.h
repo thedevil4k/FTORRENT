@@ -81,6 +81,15 @@ public:
     // the clear, otherwise the query leaks to the network).
     static bool isSecure(const std::string& url);
 
+#ifdef _WIN32
+    // The proxy bits to use for one session: the user's manual proxy and PAC
+    // script stay, automatic discovery (WPAD) is removed. With neither, the
+    // session goes direct. Exposed so an offline test can check the rule.
+    static unsigned long proxyFlagsWithoutDetection(unsigned long configured,
+                                                    bool hasProxy,
+                                                    bool hasPac);
+#endif
+
 private:
     // Guards against a site sending more than the cap.
 public:

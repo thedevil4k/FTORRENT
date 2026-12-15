@@ -5,6 +5,7 @@
 #include "SettingsManager.h"
 #include "SingleInstance.h"
 #include "Resources.h"
+#include "WorkerRegistry.h"
 #include <memory>
 #include <iostream>
 #include <string>
@@ -66,6 +67,12 @@ int main(int, char**) {
     // Join the engine probe workers before the libraries they use (curl, FLTK)
     // start going away. The window itself is intentionally not deleted here.
     window->shutdownEngineProbes();
+
+    // Every check, hash download and address lookup a window started is
+    // cancelled and joined here. A dialog that closed while its worker was
+    // still reading a swarm leaves the worker in the registry, and this is the
+    // one place that waits for all of them, before FLTK goes.
+    WorkerRegistry::instance().joinAll();
 
     // Cleanup
     manager->shutdown();

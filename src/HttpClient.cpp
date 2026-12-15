@@ -3,6 +3,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <string>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -47,7 +48,8 @@ ParsedUrl parseUrl(const std::string& url) {
             portText.find_first_not_of("0123456789") == std::string::npos) {
             parsed.port = static_cast<INTERNET_PORT>(
                 std::strtoul(portText.c_str(), nullptr, 10));
-            authority = authority.substr(0, colon);
+            // Drop the "[port]" suffix; never add bytes if it is not there.
+            if (authority.size() > colon) authority.resize(colon);
         }
     }
     parsed.host = authority;
@@ -73,6 +75,153 @@ std::string headerBlock(const std::vector<HttpClient::Header>& headers) {
     return block;
 }
 
+// The system proxy is honoured, but not its automatic discovery (WPAD). On a
+// direct connection with "Automatically detect settings" on, WinINet resolves
+// the wpad name before the first request. On this machine that lookup fails
+// after about 1.3 s, and a first request with detection on took 2.4 s against
+// 0.3 s with it off; a second run was fast because WinINet caches the result,
+// so a new process does not repeat the lookup. A detection that runs out of
+// time can end in ERROR_INTERNET_TIMEOUT (12002) before a byte is sent, while
+// curl - which never does this - reaches the same host at once. To see the
+// extra time, time the same request with INTERNET_OPEN_TYPE_PRECONFIG and with
+// ..._WITH_NO_AUTOPROXY
+// once the cache has expired; WinHttpResetAutoProxy did not clear WinINet's
+// cached answer here. The 12002 itself was not caught again, so this is the
+// mechanism that fits, not a proven cause. A proxy
+// typed into the system settings is still used, and so is a PAC script: both
+// are copied into a per-session option list that clears only automatic
+// discovery. ..._WITH_NO_AUTOPROXY was simpler, but it also dropped the PAC
+// script.
+constexpr DWORD kFallbackOpenType =
+    INTERNET_OPEN_TYPE_PRECONFIG_WITH_NO_AUTOPROXY;
+
+struct ProxyOptions {
+    bool readable = false;
+    DWORD flags = 0;
+    std::wstring proxy;
+    std::wstring bypass;
+    std::wstring autoConfigUrl;
+};
+
+// Reads the proxy configuration WinINet would use. The query allocates the
+// strings, so each one is copied and freed here.
+ProxyOptions readProxyOptions() {
+    ProxyOptions config;
+    INTERNET_PER_CONN_OPTIONW options[4]{};
+    // FLAGS_UI also reports automatic discovery, which the older FLAGS value
+    // can leave out. Windows 7 and later have it; this build targets 10.
+    options[0].dwOption = INTERNET_PER_CONN_FLAGS_UI;
+    options[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
+    options[2].dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
+    options[3].dwOption = INTERNET_PER_CONN_AUTOCONFIG_URL;
+
+    INTERNET_PER_CONN_OPTION_LISTW list{};
+    list.dwSize = sizeof(list);
+    list.dwOptionCount = 4;
+    list.pOptions = options;
+    DWORD size = sizeof(list);
+    if (!InternetQueryOptionW(nullptr, INTERNET_OPTION_PER_CONNECTION_OPTION,
+                              &list, &size)) {
+        return config;
+    }
+
+    config.readable = true;
+    config.flags = options[0].Value.dwValue;
+    if (options[1].Value.pszValue) {
+        config.proxy = options[1].Value.pszValue;
+        GlobalFree(options[1].Value.pszValue);
+    }
+    if (options[2].Value.pszValue) {
+        config.bypass = options[2].Value.pszValue;
+        GlobalFree(options[2].Value.pszValue);
+    }
+    if (options[3].Value.pszValue) {
+        config.autoConfigUrl = options[3].Value.pszValue;
+        GlobalFree(options[3].Value.pszValue);
+    }
+    return config;
+}
+
+// Applies the user's proxy and PAC URL to this session, without automatic
+// discovery. The list belongs to the InternetOpen handle, so no setting on
+// the machine changes.
+bool applyProxyOptions(HINTERNET internet, const ProxyOptions& config) {
+    const bool hasProxy =
+        (config.flags & PROXY_TYPE_PROXY) != 0 && !config.proxy.empty();
+    const bool hasPac =
+        (config.flags & PROXY_TYPE_AUTO_PROXY_URL) != 0 &&
+        !config.autoConfigUrl.empty();
+    const DWORD flags = static_cast<DWORD>(
+        HttpClient::proxyFlagsWithoutDetection(config.flags, hasProxy, hasPac));
+
+    INTERNET_PER_CONN_OPTIONW options[4]{};
+    DWORD count = 0;
+    options[count].dwOption = INTERNET_PER_CONN_FLAGS;
+    options[count++].Value.dwValue = flags;
+    if (hasProxy) {
+        // The API reads these strings; it does not take them over.
+        options[count].dwOption = INTERNET_PER_CONN_PROXY_SERVER;
+        options[count++].Value.pszValue =
+            const_cast<wchar_t*>(config.proxy.c_str());
+    }
+    if (hasProxy && !config.bypass.empty()) {
+        options[count].dwOption = INTERNET_PER_CONN_PROXY_BYPASS;
+        options[count++].Value.pszValue =
+            const_cast<wchar_t*>(config.bypass.c_str());
+    }
+    if (hasPac) {
+        options[count].dwOption = INTERNET_PER_CONN_AUTOCONFIG_URL;
+        options[count++].Value.pszValue =
+            const_cast<wchar_t*>(config.autoConfigUrl.c_str());
+    }
+
+    INTERNET_PER_CONN_OPTION_LISTW list{};
+    list.dwSize = sizeof(list);
+    list.dwOptionCount = count;
+    list.pOptions = options;
+    return InternetSetOptionW(internet, INTERNET_OPTION_PER_CONNECTION_OPTION,
+                              &list, sizeof(list)) != FALSE;
+}
+
+// Opens one session with the user's proxy rules. If the settings cannot be
+// read, the older open type is used: it keeps the manual proxy and drops the
+// PAC. If applying the list fails, WinINet keeps the full configuration, so
+// the request still works.
+HINTERNET openSession(const std::string& userAgent) {
+    const ProxyOptions config = readProxyOptions();
+    HINTERNET internet = InternetOpenA(
+        userAgent.c_str(),
+        config.readable ? INTERNET_OPEN_TYPE_PRECONFIG : kFallbackOpenType,
+        nullptr, nullptr, 0);
+    if (internet && config.readable) {
+        applyProxyOptions(internet, config);
+    }
+    return internet;
+}
+
+// WinINet's numbers mean nothing on their own. The ones this app has actually
+// met are named; any other keeps its number for a bug report.
+std::string wininetFailure(const char* what, DWORD error) {
+    std::string text = what;
+    text += " (error ";
+    text += std::to_string(static_cast<unsigned long>(error));
+    text += ')';
+    switch (error) {
+    case ERROR_INTERNET_TIMEOUT:
+        text += ": the request timed out";
+        break;
+    case ERROR_INTERNET_NAME_NOT_RESOLVED:
+        text += ": the site name could not be resolved";
+        break;
+    case ERROR_INTERNET_CANNOT_CONNECT:
+        text += ": the site could not be reached";
+        break;
+    default:
+        break;
+    }
+    return text;
+}
+
 // True when the request ended on an https URL. INTERNET_OPTION_URL reports the
 // URL actually downloaded, which differs from the original after a redirect;
 // a redirect to http would send the query in the clear.
@@ -86,6 +235,18 @@ bool finalUrlIsSecure(HINTERNET request) {
 }
 
 } // namespace
+
+unsigned long
+HttpClient::proxyFlagsWithoutDetection(unsigned long configured, bool hasProxy,
+                                       bool hasPac) {
+    DWORD flags = static_cast<DWORD>(configured) & ~PROXY_TYPE_AUTO_DETECT;
+    if (!hasProxy) flags &= ~PROXY_TYPE_PROXY;
+    if (!hasPac) flags &= ~PROXY_TYPE_AUTO_PROXY_URL;
+    if ((flags & (PROXY_TYPE_PROXY | PROXY_TYPE_AUTO_PROXY_URL)) == 0) {
+        flags |= PROXY_TYPE_DIRECT;
+    }
+    return flags;
+}
 
 HttpClient::Response
 HttpClient::get(const std::string& url, const std::string& userAgent,
@@ -106,8 +267,7 @@ HttpClient::get(const std::string& url, const std::string& userAgent,
         return res;
     }
 
-    HINTERNET hInternet = InternetOpenA(
-        userAgent.c_str(), INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
+    HINTERNET hInternet = openSession(userAgent);
     if (!hInternet) {
         res.error = "Could not initialise the network";
         return res;
@@ -144,8 +304,7 @@ HttpClient::get(const std::string& url, const std::string& userAgent,
         InternetConnectA(hInternet, parsed.host.c_str(), parsed.port, nullptr,
                          nullptr, INTERNET_SERVICE_HTTP, 0, 0);
     if (!hConnect) {
-        res.error = "Could not reach the site (error " +
-                    std::to_string(GetLastError()) + ")";
+        res.error = wininetFailure("Could not reach the site", GetLastError());
         InternetCloseHandle(hInternet);
         return res;
     }
@@ -157,8 +316,8 @@ HttpClient::get(const std::string& url, const std::string& userAgent,
     HINTERNET hRequest = HttpOpenRequestA(hConnect, "GET", parsed.path.c_str(),
                                           nullptr, nullptr, nullptr, flags, 0);
     if (!hRequest) {
-        res.error = "Could not open the request (error " +
-                    std::to_string(GetLastError()) + ")";
+        res.error =
+            wininetFailure("Could not open the request", GetLastError());
         InternetCloseHandle(hConnect);
         InternetCloseHandle(hInternet);
         return res;
@@ -168,8 +327,8 @@ HttpClient::get(const std::string& url, const std::string& userAgent,
     if (!HttpSendRequestA(hRequest, extra.empty() ? nullptr : extra.c_str(),
                           extra.empty() ? 0 : static_cast<DWORD>(extra.size()),
                           nullptr, 0)) {
-        res.error = "Could not send the request (error " +
-                    std::to_string(GetLastError()) + ")";
+        res.error =
+            wininetFailure("Could not send the request", GetLastError());
         InternetCloseHandle(hRequest);
         InternetCloseHandle(hConnect);
         InternetCloseHandle(hInternet);
@@ -306,8 +465,7 @@ HttpClient::postForm(const std::string& url, const std::string& userAgent,
         return res;
     }
 
-    HINTERNET hInternet = InternetOpenA(
-        userAgent.c_str(), INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
+    HINTERNET hInternet = openSession(userAgent);
     if (!hInternet) {
         res.error = "Could not initialise the network";
         return res;
@@ -334,8 +492,7 @@ HttpClient::postForm(const std::string& url, const std::string& userAgent,
         InternetConnectA(hInternet, parsed.host.c_str(), parsed.port, nullptr,
                          nullptr, INTERNET_SERVICE_HTTP, 0, 0);
     if (!hConnect) {
-        res.error = "Could not reach the site (error " +
-                    std::to_string(GetLastError()) + ")";
+        res.error = wininetFailure("Could not reach the site", GetLastError());
         InternetCloseHandle(hInternet);
         return res;
     }
@@ -347,8 +504,8 @@ HttpClient::postForm(const std::string& url, const std::string& userAgent,
     HINTERNET hRequest = HttpOpenRequestA(hConnect, "POST", parsed.path.c_str(),
                                           nullptr, nullptr, nullptr, flags, 0);
     if (!hRequest) {
-        res.error = "Could not open the request (error " +
-                    std::to_string(GetLastError()) + ")";
+        res.error =
+            wininetFailure("Could not open the request", GetLastError());
         InternetCloseHandle(hConnect);
         InternetCloseHandle(hInternet);
         return res;
@@ -360,8 +517,8 @@ HttpClient::postForm(const std::string& url, const std::string& userAgent,
                           extra.empty() ? 0 : static_cast<DWORD>(extra.size()),
                           const_cast<char*>(body.data()),
                           static_cast<DWORD>(body.size()))) {
-        res.error = "Could not send the request (error " +
-                    std::to_string(GetLastError()) + ")";
+        res.error =
+            wininetFailure("Could not send the request", GetLastError());
         InternetCloseHandle(hRequest);
         InternetCloseHandle(hConnect);
         InternetCloseHandle(hInternet);

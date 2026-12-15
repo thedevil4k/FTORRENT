@@ -14,6 +14,7 @@
 //      hand row N row N+1's file.
 #include "SearchEngine.h"
 
+#include <chrono>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -311,6 +312,39 @@ int main() {
         ok(back.detailUrlTemplate == original.detailUrlTemplate,
            "the detail URL template is read back");
         ok(back.magnetDecoder == "elitetorrent", "the decoder is read back");
+    }
+
+    section("a hostile listing cannot stall the parser");
+    {
+        // The row selector walks the page with a tempered loop, and the regex
+        // engine behind it is the parser's only unbounded cost. A page of
+        // cards that never carry a magnet is its worst case: no row is found,
+        // so every card is examined and nothing stops the walk early. The body
+        // is close to what a real listing returns, and HttpClient already
+        // refuses any answer above 5 MiB, so the shipped selectors must stay
+        // linear in the body. Measured at 0.3 s; 20 s is the outer limit a
+        // search can wait for on a slow machine, and a quadratic pattern would
+        // not finish inside it.
+        std::string body;
+        body.reserve(8000 * 103);
+        for (size_t i = 0; i < 8000; ++i) {
+            body += "<h3><a href=\"/torrent/";
+            body += std::string(40, 'a');
+            body += "\">title</a></h3><div class=\"hidden sm:flex\">";
+        }
+
+        const auto start = std::chrono::steady_clock::now();
+        const std::vector<SearchResult> rows =
+            parse(builtin("BitSearch"), body);
+        const double seconds =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                          start)
+                .count();
+
+        std::cout << "    (" << static_cast<int>(seconds * 1000) << " ms)\n";
+        ok(rows.empty(), "a page with no magnet yields no row");
+        ok(seconds < 20.0,
+           "828 KB of magnet-less cards parses in bounded time");
     }
 
     std::cout << "\nsearch_parse checks=" << checks << " failures=" << failures

@@ -4,11 +4,14 @@
 #include "Quarantine.h"
 #include "SecurityAnalyzer.h"
 #include "TorrentFileHashTask.h"
+#include "TorrentFileList.h"
+#include "WorkerRegistry.h"
 
 #include <FL/fl_ask.H>
 
+#include <atomic>
 #include <filesystem>
-#include <thread>
+#include <memory>
 #include <utility>
 
 AddTorrentDialogFileHash::AddTorrentDialogFileHash(AddTorrentDialog* dlg)
@@ -131,7 +134,7 @@ bool AddTorrentDialogFileHash::calculateHash() {
 
     std::shared_ptr<bool> alive = dlg->m_alive;
     AddTorrentDialog* self = dlg;
-    auto deliver = [self, alive](TorrentFileHashTask::Result result) {
+    auto deliver = [self, alive](const TorrentFileHashTask::Result& result) {
         if (!alive || !*alive) return;
         self->m_fileHashRunning = false;
         self->m_calculateHashButton->activate();
@@ -215,15 +218,23 @@ void AddTorrentDialog::fetchMagnetFileList() {
     std::shared_ptr<bool> alive = m_alive;
     AddTorrentDialog* self = this;
     const std::string magnetValue = magnet;
-    std::thread([self, alive, magnetValue]() {
-        std::vector<TorrentFileEntry> files;
-        std::string error;
-        TorrentFileList::resolve(magnetValue, "", files, error);
-        if (!alive || !*alive) return;
-        auto* delivery =
-            new MagnetListDelivery{self, std::move(files), alive, magnetValue};
-        Fl::awake(onMagnetFilesReady, delivery);
-    }).detach();
+    // The registry owns the thread and the resolve loop polls the same flag,
+    // so closing the dialog stops the swarm instead of leaving a worker to
+    // wake a window that no longer exists.
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    WorkerRegistry::instance().start(
+        cancel, [self, alive, magnetValue, cancel]() {
+            std::vector<TorrentFileEntry> files;
+            std::string error;
+            TorrentFileList::resolve(
+                magnetValue, "", files, error,
+                TorrentFileList::DEFAULT_TIMEOUT_SECONDS, nullptr,
+                [cancel]() { return cancel->load(); });
+            if (!alive || !*alive || cancel->load()) return;
+            auto* delivery = new MagnetListDelivery{self, std::move(files),
+                                                    alive, magnetValue};
+            Fl::awake(onMagnetFilesReady, delivery);
+        });
 }
 
 void AddTorrentDialog::onMagnetFilesReady(void* data) {

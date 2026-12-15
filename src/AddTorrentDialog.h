@@ -32,6 +32,10 @@ public:
     ResultTextDisplay(int X, int Y, int W, int H, const char* L = nullptr)
         : Fl_Text_Display(X, Y, W, H, L) {
         buffer(new Fl_Text_Buffer());
+        // A verdict now carries the score and three named engine results, so
+        // it is longer than one row of this area: wrap instead of letting the
+        // end sit off-screen.
+        wrap_mode(WRAP_AT_BOUNDS, 0);
     }
     int handle(int event) override;
     void copySelection();
@@ -69,12 +73,12 @@ public:
     bool show_modal();
 
     // Get results
-    std::string getTorrentPath() const { return m_torrentPath; }
-    std::string getMagnetLink() const { return m_magnetLink; }
-    std::string getSavePath() const { return m_savePath; }
+    const std::string& getTorrentPath() const { return m_torrentPath; }
+    const std::string& getMagnetLink() const { return m_magnetLink; }
+    const std::string& getSavePath() const { return m_savePath; }
     bool getStartImmediately() const { return m_startImmediatelyResult; }
     Priority getPriority() const { return m_priority; }
-    std::vector<int> getFilePriorities() const { return m_filePriorities; }
+    const std::vector<int>& getFilePriorities() const { return m_filePriorities; }
     bool isMagnet() const { return !m_magnetLink.empty(); }
 
     // Setters for pre-filling
@@ -132,6 +136,9 @@ private:
     // beside it. Off by default.
     Fl_Check_Button* m_autoUpload;
     Fl_Button* m_uploadButton;
+    // Opens the public VirusTotal report page for the digest; enabled once
+    // there is a whole-file SHA-256 to look up.
+    Fl_Button* m_openReportButton;
     // What the last archive check listed, one line per entry. Hidden until a
     // check answers, so the dialog stays compact while nothing is known.
     Fl_Hold_Browser* m_archiveBrowser = nullptr;
@@ -271,6 +278,7 @@ private:
     static void onCheckArchive(Fl_Widget* w, void* data);
     static void onAutoUploadChanged(Fl_Widget* w, void* data);
     static void onUpload(Fl_Widget* w, void* data);
+    static void onOpenReport(Fl_Widget* w, void* data);
     bool confirmRiskySelection();
     std::string fileRowLabel(const TorrentFileEntry& file,
                              const FileAssessment& assessment) const;
@@ -286,6 +294,9 @@ private:
     // When the archive was read in place, opens its extraction folder: that
     // is the content the user asked about.
     void openQuarantineFolder();
+    // Opens the VirusTotal page for the digest in the browser. The app sends
+    // nothing: the page is public and already exists.
+    void openVirusTotalReport();
     static void onQuarantinePathClicked(Fl_Widget*, void* data);
     static void onOpenQuarantineButton(Fl_Widget*, void* data);
     void clearHashProgress();

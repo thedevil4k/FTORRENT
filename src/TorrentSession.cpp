@@ -184,6 +184,12 @@ void TorrentSession::shutdown() {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
 
+        // The saves above were queued, not written. A clean exit has to leave
+        // them on disk, and this is the one place that is allowed to wait for
+        // the writer. On the way out that wait is cheaper than losing the last
+        // 30 seconds of progress.
+        m_resumeWriter.flush();
+
         // Same order AGENTS requires for a throwaway session: remove the
         // torrents and wait until libtorrent releases their handles before
         // destroying the session. Resetting it while a disk thread still
@@ -427,11 +433,10 @@ int TorrentSession::samplePeerRtt() const {
 }
 
 void TorrentSession::removeResumeData(const std::string& hash) {
-    std::string path = getResumeDataPath();
-    std::string fileName = path + "/" + hash + ".fastresume";
-    if (fs::exists(fileName)) {
-        fs::remove(fileName);
-    }
+    // Through the writer, not straight to the filesystem: a save queued a
+    // moment earlier would otherwise be written after this delete and the
+    // torrent would come back on the next start.
+    m_resumeWriter.remove(getResumeDataPath(), hash);
 }
 
 void TorrentSession::processAlerts() {
@@ -581,28 +586,13 @@ void TorrentSession::loadResidentTorrents() {
 void TorrentSession::writeResumeData(const lt::save_resume_data_alert* rd) {
     if (!rd) return;
 
-    std::string path = getResumeDataPath();
-    if (!fs::exists(path)) {
-        fs::create_directories(path);
-    }
-
-    // Use info-hash as filename
-    std::string hash = TorrentItem::toHex(rd->handle.info_hashes().v1);
-    std::string fileName = path + "/" + hash + ".fastresume";
-
-    std::ofstream os(fileName, std::ios::binary);
-    if (os.is_open()) {
-        std::vector<char> bencoded = lt::write_resume_data_buf(rd->params);
-        os.write(bencoded.data(), bencoded.size());
-        os.close();
-#ifndef _WIN32
-        // Resume data is the user's torrent state, not public information.
-        std::error_code ec;
-        fs::permissions(fileName,
-                        fs::perms::owner_read | fs::perms::owner_write,
-                        fs::perm_options::replace, ec);
-#endif
-    }
+    // Serialising the alert is a memory copy; creating the folder and writing
+    // the file are disk work, and this runs in the UI thread's timer. Only the
+    // bytes and the destination travel to the writer's own thread. The alert
+    // itself cannot: libtorrent owns it until the next pop_alerts().
+    std::vector<char> bencoded = lt::write_resume_data_buf(rd->params);
+    const std::string hash = TorrentItem::toHex(rd->handle.info_hashes().v1);
+    m_resumeWriter.submit(getResumeDataPath(), hash, std::move(bencoded));
 }
 
 std::string TorrentSession::getResumeDataPath() const {

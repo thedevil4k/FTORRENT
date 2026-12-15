@@ -6,6 +6,7 @@
 #include "SecurityReputation.h"
 
 #include <FL/Fl.H>
+#include <FL/filename.H>
 #include <FL/fl_ask.H>
 
 #include <algorithm>
@@ -165,6 +166,10 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
         dlg->m_reputationLabel->labelcolor(fl_rgb_color(110, 110, 110));
     }
     dlg->m_reputationLabel->redraw();
+    // The report button depends on the digest, and this is the one place that
+    // runs whenever the digest or the verdict changes. refreshUploadState()
+    // never calls back here, so this is not a loop.
+    refreshUploadState();
 }
 
 void AddTorrentDialogReputation::refreshUploadState() {
@@ -195,6 +200,27 @@ void AddTorrentDialogReputation::refreshUploadState() {
         dlg->m_uploadButton->activate();
     } else {
         dlg->m_uploadButton->deactivate();
+    }
+
+    // The report page is public and belongs to the digest, not to the upload:
+    // it is there for a lookup too, and it needs no key.
+    if (dlg->m_openReportButton) {
+        const std::string digest = !dlg->m_fileHashSha256.empty()
+                                       ? dlg->m_fileHashSha256
+                                       : dlg->m_reputation.sha256;
+        const bool canReport =
+            !VirusTotalProvider::reportPageUrl(digest).empty();
+        if (canReport) {
+            dlg->m_openReportButton->activate();
+            dlg->m_openReportButton->copy_tooltip(
+                "Opens the VirusTotal report for this SHA-256 in the browser. "
+                "The app sends nothing: the page is public.");
+        } else {
+            dlg->m_openReportButton->deactivate();
+            dlg->m_openReportButton->copy_tooltip(
+                "There is no whole-file SHA-256 yet, so there is no report to "
+                "open.");
+        }
     }
 }
 
@@ -231,7 +257,8 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
     }
 
     dlg->m_uploadRunning = true;
-    dlg->m_checkLine = "Upload: sending " + path + " to VirusTotal...";
+    dlg->m_checkLine = "Upload: sending " + path +
+                       " and waiting for the analysis...";
     refreshReputationLabel();
     refreshUploadState();
 
@@ -239,21 +266,36 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
         AddTorrentDialog* dialog = nullptr;
         std::shared_ptr<bool> alive;
         UploadResult answer;
+        AnalysisOutcome outcome;
+        std::string digest;
     };
 
     AddTorrentDialog* self = dlg;
     std::shared_ptr<bool> alive = dlg->m_alive;
     const std::string uploadPath = path;
     const std::string apiKey = key;
-    std::thread([self, alive, uploadPath, apiKey]() {
+    const std::string digest = dlg->m_fileHashSha256;
+    std::thread([self, alive, uploadPath, apiKey, digest]() {
         std::atomic<bool> cancel{false};
         const UploadResult answer =
             VirusTotalProvider::uploadFile(uploadPath, apiKey, cancel);
+
+        // The upload only says the file was received. The report the user
+        // asked for exists once the analysis finishes, so the same worker
+        // waits for it inside a bounded budget.
+        AnalysisOutcome outcome;
+        if (answer.ok && !answer.analysisId.empty() && !digest.empty()) {
+            outcome =
+                VirusTotalProvider::waitForAnalysis(answer.analysisId, apiKey,
+                                                    cancel);
+        }
 
         auto* delivery = new Delivery;
         delivery->dialog = self;
         delivery->alive = alive;
         delivery->answer = answer;
+        delivery->outcome = outcome;
+        delivery->digest = digest;
         Fl::awake(
             [](void* data) {
                 std::unique_ptr<Delivery> delivery(
@@ -261,13 +303,40 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
                 if (!delivery->alive || !*delivery->alive) return;
                 AddTorrentDialog* dialog = delivery->dialog;
                 dialog->m_uploadRunning = false;
-                dialog->m_checkLine =
-                    "Upload: " + delivery->answer.message;
+                if (delivery->outcome.completed &&
+                    !delivery->digest.empty()) {
+                    dialog->m_checkLine =
+                        "Upload: VirusTotal finished the analysis.";
+                    // The report exists now. Reading it is the same lookup a
+                    // shield click runs, so the verdict and its colour are the
+                    // ones the rest of the dialog already uses.
+                    dialog->requestHashLookup(delivery->digest);
+                } else if (!delivery->answer.ok) {
+                    dialog->m_checkLine =
+                        "Upload: " + delivery->answer.message;
+                } else if (!delivery->outcome.message.empty()) {
+                    dialog->m_checkLine =
+                        "Upload: " + delivery->outcome.message;
+                } else {
+                    dialog->m_checkLine =
+                        "Upload: " + delivery->answer.message;
+                }
                 dialog->m_reputationHelper->refreshUploadState();
                 dialog->m_reputationHelper->refreshReputationLabel();
             },
             delivery);
     }).detach();
+}
+
+void AddTorrentDialog::openVirusTotalReport() {
+    const std::string digest = !m_fileHashSha256.empty() ? m_fileHashSha256
+                                                         : m_reputation.sha256;
+    const std::string url = VirusTotalProvider::reportPageUrl(digest);
+    if (url.empty()) return;
+    if (fl_open_uri(url.c_str()) != 0) {
+        m_checkLine = "Report: the browser could not be opened.";
+        if (m_reputationHelper) m_reputationHelper->refreshReputationLabel();
+    }
 }
 
 void AddTorrentDialogReputation::showQuarantineArchive(

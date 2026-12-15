@@ -7,6 +7,7 @@
 #include "SecurityBadge.h"
 #include "SecurityReputation.h"
 #include "SecurityTypes.h"
+#include "WorkerRegistry.h"
 #include <FL/Fl.H>
 #include <atomic>
 #include <filesystem>
@@ -346,29 +347,34 @@ void TorrentDetailsDialog::startLocalHash(const std::string& relativePath) {
     std::shared_ptr<bool> alive = m_alive;
     TorrentDetailsDialog* self = this;
 
-    std::thread([self, alive, cancel, relativePath, diskPath]() {
-        std::string digest;
-        std::string error;
-        const bool ok =
-            FileHash::sha256File(diskPath, digest, error, cancel.get());
+    // Registered rather than detached: the dialog can close while the read is
+    // running, and the end of the run waits for this worker instead of leaving
+    // it to wake a window that is gone.
+    WorkerRegistry::instance().start(
+        cancel, [self, alive, cancel, relativePath, diskPath]() {
+            std::string digest;
+            std::string error;
+            const bool ok =
+                FileHash::sha256File(diskPath, digest, error, cancel.get());
+            if (cancel->load()) return;
 
-        Delivery* delivery = new Delivery;
-        delivery->dialog = self;
-        delivery->alive = alive;
-        delivery->relativePath = relativePath;
-        delivery->ok = ok;
-        delivery->digestOrError = ok ? digest : error;
-        Fl::awake(
-            [](void* data) {
-                std::unique_ptr<Delivery> delivery(
-                    static_cast<Delivery*>(data));
-                if (!delivery->alive || !*delivery->alive) return;
-                delivery->dialog->onLocalHashDone(delivery->relativePath,
-                                                  delivery->ok,
-                                                  delivery->digestOrError);
-            },
-            delivery);
-    }).detach();
+            auto* delivery = new Delivery;
+            delivery->dialog = self;
+            delivery->alive = alive;
+            delivery->relativePath = relativePath;
+            delivery->ok = ok;
+            delivery->digestOrError = ok ? digest : error;
+            Fl::awake(
+                [](void* data) {
+                    std::unique_ptr<Delivery> delivery(
+                        static_cast<Delivery*>(data));
+                    if (!delivery->alive || !*delivery->alive) return;
+                    delivery->dialog->onLocalHashDone(
+                        delivery->relativePath, delivery->ok,
+                        delivery->digestOrError);
+                },
+                delivery);
+        });
 }
 void TorrentDetailsDialog::onLocalHashDone(const std::string& relativePath,
                                            bool ok,

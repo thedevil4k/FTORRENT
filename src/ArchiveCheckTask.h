@@ -85,9 +85,12 @@ private:
 
     std::string m_archivePath;
     Deliver m_deliver;
-    // The worker's own cancellation flag. The task outlives the worker: the
-    // thread holds a reference to it until the answer is posted.
-    std::atomic<bool> m_cancel{false};
+    // The worker's own cancellation flag, shared with WorkerRegistry so the
+    // end of the run can stop the check rather than wait out its deadline. The
+    // task outlives the worker: the thread holds a reference to it until the
+    // answer is posted.
+    std::shared_ptr<std::atomic<bool>> m_cancel =
+        std::make_shared<std::atomic<bool>>(false);
 };
 
 #endif // ARCHIVECHECKTASK_H

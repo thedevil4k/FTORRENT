@@ -171,6 +171,10 @@ set(SOURCES
     src/ArchiveProbeSession.cpp
     src/ArchiveCheckTask.cpp
     src/TorrentFileHashTask.cpp
+    src/WorkerRegistry.cpp
+    src/ResumeDataWriter.cpp
+    src/PublicIpService.cpp
+    src/PeerLatencyService.cpp
     src/AddTorrentDialogReputation.cpp
     src/AddTorrentDialogHash.cpp
     src/AddTorrentDialogArchive.cpp
@@ -241,6 +245,10 @@ set(HEADERS
     src/AddTorrentDialogHash.h
     src/AddTorrentDialogArchive.h
     src/Quarantine.h
+    src/WorkerRegistry.h
+    src/ResumeDataWriter.h
+    src/PublicIpService.h
+    src/PeerLatencyService.h
     src/QuarantineArchive.h
     src/NoExecute.h
     src/ProtectedDownload.h

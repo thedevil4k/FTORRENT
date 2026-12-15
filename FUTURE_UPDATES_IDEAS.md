@@ -72,7 +72,7 @@ con magnets/hashes en el cuerpo, o el sitio ofrezca una API.
 
 ---
 
-## [ACEPTADO / PENDIENTE] Motor de búsqueda Uindex.org
+## [APARCADO] Motor de búsqueda Uindex.org
 
 ### Qué queremos
 Añadir Uindex.org como motor declarativo en `builtinEngines()`, con el mismo
@@ -86,8 +86,16 @@ fila `<tr>` con título en `<a href="details.php…">`, magnet en
 sin `proxyTemplate` inicial: `uindex.net` solo entrará si se verifica que sirve
 el mismo markup.
 
+### Por qué NO se aplicó (spike de viabilidad, 2026-12-12 → ROJO)
+`https://uindex.org/search.php?search=ubuntu&c=0` responde **HTTP 403** con la
+página `Just a moment...` de Cloudflare, con el UA de FTorrent
+(`FTORRENT 0.6.0`) y también con el de un navegador. El cuerpo no lleva ni un
+`magnet:`. El catálogo solo admite sitios que contestan a un GET plano, así que
+el motor no puede entrar hoy: se vería como una búsqueda vacía.
+
 ### Qué falta para aplicarlo
-Escribir el bloque `Definition` (~20 líneas) tras el bloque BTDig en
+Rehacer el spike (HTTP 200 con magnets con el UA de FTorrent). Si pasa,
+escribir el bloque `Definition` (~20 líneas) tras el bloque BTDig en
 `builtinEngines()`, actualizar 2 líneas cosméticas (`README.md`, `appadata`
 `io.github.thedevil4k.FTorrent.appdata.xml`), compilar en todas las
 plataformas, pasar `ctest`, y verificar búsqueda real (`f1 the movie`,
@@ -97,9 +105,10 @@ selector muere ante un rediseño, el motor cae al harvest genérico
 
 ### Qué comprometería
 Nada estructural: sin includes nuevos, sin hilos, sin cambios de firmas; solo
-`std::regex` ECMAScript ya usado. Riesgo residual conocido: posible 403 a
-clientes no-navegador (un fetch de prueba recibió 403) y lentitud intermitente
-del sitio — mitigado con `searchStreaming` cancelable y reintento por espejo.
+`std::regex` ECMAScript ya usado. Riesgo residual: el 403 a clientes
+no-navegador ya no es teórico, es lo que bloquea el motor hoy; la lentitud
+intermitente del sitio seguiría ahí — mitigada con `searchStreaming` cancelable
+y reintento por espejo.
 
 ---
 
@@ -174,7 +183,7 @@ with magnets/hashes in the body, or the site offers an API.
 
 ---
 
-## [ACCEPTED / PENDING] Uindex.org search engine
+## [PARKED] Uindex.org search engine
 
 ### What we want
 Add Uindex.org as a declarative engine in `builtinEngines()`, following the
@@ -188,8 +197,16 @@ sources (qBittorrent `uindex.py` plugin, FlexGet, live HTML):
 initial `proxyTemplate`: `uindex.net` only joins if verified to serve the same
 markup.
 
+### Why it was NOT applied (viability spike, 2026-12-12 → RED)
+`https://uindex.org/search.php?search=ubuntu&c=0` answers **HTTP 403** serving
+Cloudflare's `Just a moment...` page, with FTorrent's UA (`FTORRENT 0.6.0`) and
+with a browser UA alike. The body carries not one `magnet:`. The catalogue only
+admits sites that answer a plain GET, so the engine cannot join today: it would
+look like an empty search.
+
 ### What is missing to apply it
-Write the ~20-line `Definition` block after the BTDig block in
+Re-run the spike (HTTP 200 with magnets under the FTorrent UA). If it passes,
+write the ~20-line `Definition` block after the BTDig block in
 `builtinEngines()`, update 2 cosmetic lines (`README.md`, the
 `io.github.thedevil4k.FTorrent.appdata.xml` metainfo), build on every
 platform, run `ctest`, and verify a real search (`f1 the movie`, `ubuntu`)
@@ -199,9 +216,10 @@ redesign, the engine falls back to the generic harvest (`parse()`,
 
 ### What it would compromise
 Nothing structural: no new includes, no threads, no signature changes; only
-the already-used ECMAScript `std::regex`. Known residual risks: possible 403
-to non-browser clients (one probe fetch got 403) and intermittent site
-slowness — mitigated by cancellable `searchStreaming` and mirror retry.
+the already-used ECMAScript `std::regex`. Residual risk: the 403 to non-browser
+clients is no longer theoretical, it is what blocks the engine today; the
+site's intermittent slowness would remain — mitigated by cancellable
+`searchStreaming` and mirror retry.
 
 ---
 

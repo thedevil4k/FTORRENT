@@ -418,6 +418,36 @@ keeps showing **Reading the file list...** while it waits.
 `ArchivePreflight` follows the same rule: it accepts the same `.torrent` link,
 checks it against the magnet, and falls back to the swarm.
 
+## Threads and the UI thread
+
+The event loop owns the widgets; no worker touches them. A background flow
+posts its answer with `Fl::awake()` and the receiver checks a
+`shared_ptr<bool> alive` flag before it uses a widget, so a closed window drops
+the answer instead of being written to.
+
+Three rules keep that honest:
+
+- **Long-lived workers are owned.** `WorkerRegistry` takes the thread and the
+  worker's own cancellation flag. The dialog that started the work may close
+  first, so `main()` calls `WorkerRegistry::joinAll()` after `Fl::run()`
+  returns: it sets every flag and then waits. A cancelled task posts nothing,
+  which is what keeps a dead surface from being woken. Nothing is detached
+  except the VirusTotal upload, which refuses to let its dialog close while it
+  runs, so its owner cannot go away first.
+- **The timer does no I/O.** `TorrentManager::update()` runs on the FLTK timer.
+  It asks `PublicIpService` for the address (the HTTPS request is on a worker)
+  and hands completed resume data to `ResumeDataWriter` (the file write is on
+  its own thread, flushed by `TorrentSession::shutdown()`). It waits for
+  neither. Deletes go through the same queue as the writes, so a save queued
+  before a removal cannot land after it.
+- **The peer sample has its own thread, joined by its owner.**
+  `PeerLatencyService` walks libtorrent's peer list for the status bar. That is
+  a bounded local read that needs the session to exist, so the service owns the
+  thread and joins it in its destructor, and `TorrentManager::shutdown()`
+  destroys the service before the session. Registering it instead would leave a
+  sample able to read a destroyed session, while joining a transfer at that
+  point could stall the close.
+
 ## Reputation and archive preflight
 
 **`SecurityHashes`** decides whether a hash may be sent to a provider at all.

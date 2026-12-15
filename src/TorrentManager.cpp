@@ -8,15 +8,47 @@
 #include <unordered_set>
 #include "SystemUtils.h"
 #include "SettingsManager.h"
+#include "PeerLatencyService.h"
+#include "PublicIpService.h"
 
 TorrentManager::TorrentManager()
-    : m_initialized(false)
+    : m_session(std::make_unique<TorrentSession>())
+    , m_initialized(false)
     , m_running(false)
     , m_publicIp("")
-    , m_countryCode("") {
-    m_session = std::make_unique<TorrentSession>();
-    // Make sure first check happens immediately
-    m_lastIpCheck = std::chrono::steady_clock::now() - std::chrono::hours(1);
+    , m_countryCode("")
+    // The first check happens at once: pretend the last one is old.
+    , m_lastIpCheck(std::chrono::steady_clock::now() - std::chrono::hours(1)) {
+
+    // The answer arrives on the UI thread: the service posts it with
+    // Fl::awake(), and only this callback writes the fields below. The old
+    // lambda ran on the fetching thread and called the stats callback from
+    // there, which is a UI touch from a worker.
+    std::shared_ptr<bool> alive = m_alive;
+    m_publicIpService = std::make_unique<PublicIpService>(
+        [this, alive](std::string ip, std::string country) {
+            if (!alive || !*alive) return;
+            {
+                std::lock_guard<std::mutex> lock(m_ipMutex);
+                m_publicIp = std::move(ip);
+                m_countryCode = std::move(country);
+            }
+            notifyStatsUpdated();
+        });
+
+    // The sample itself is libtorrent work, not arithmetic: get_peer_info()
+    // locks and copies the peer list. It runs on this service's own thread and
+    // is joined by its destructor, before the session it reads is destroyed.
+    m_peerLatencyService = std::make_unique<PeerLatencyService>(
+        [this, alive](int milliseconds) {
+            if (!alive || !*alive) return;
+            m_peerLatency.store(milliseconds);
+            notifyStatsUpdated();
+        },
+        [this, alive](const std::atomic<bool>& cancel) {
+            if (!alive || !*alive || cancel.load()) return -1;
+            return samplePeerRtt();
+        });
 }
 
 TorrentManager::~TorrentManager() {
@@ -59,6 +91,12 @@ void TorrentManager::shutdown() {
     // Signal shutdown
     m_running.store(false);
     if (m_alive) *m_alive = false;
+    // Stops a lookup that is still out instead of letting it answer into a
+    // manager that is going away. The registry joins the thread at exit.
+    m_publicIpService.reset();
+    // Joined here, before the session below is destroyed: a sample still
+    // reading the peer list must finish first.
+    m_peerLatencyService.reset();
 
     // Clear torrents
     {
@@ -289,6 +327,15 @@ int TorrentManager::samplePeerRtt() const {
     return m_session->samplePeerRtt();
 }
 
+void TorrentManager::requestPeerLatencySample() {
+    if (!m_initialized.load() || !m_peerLatencyService) return;
+    m_peerLatencyService->refresh();
+}
+
+int TorrentManager::getPeerLatency() const {
+    return m_peerLatency.load();
+}
+
 std::string TorrentManager::getPublicIp() const {
     std::lock_guard<std::mutex> lock(m_ipMutex);
     return m_publicIp;
@@ -337,17 +384,10 @@ void TorrentManager::update() {
                 .count() >= 15 &&
         SettingsManager::instance().getShowPublicIp()) {
         m_lastIpCheck = now;
-        std::shared_ptr<bool> alive = m_alive;
-        SystemUtils::fetchPublicIpAndCountry(
-            [this, alive](std::string ip, std::string country) {
-                if (!alive || !*alive) return; // the manager is gone
-                {
-                    std::lock_guard<std::mutex> lock(m_ipMutex);
-                    m_publicIp = ip;
-                    m_countryCode = country;
-                }
-                notifyStatsUpdated();
-            });
+        // The HTTPS request is not part of this timer: refresh() hands it to a
+        // worker and returns at once. A fetch that is still out makes this a
+        // no-op, so a slow answer cannot pile requests up.
+        if (m_publicIpService) m_publicIpService->refresh();
     }
 
     // Periodic resume data saving (every 30 seconds)

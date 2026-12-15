@@ -39,6 +39,19 @@ public:
 struct UploadResult {
     bool ok = false;
     std::string message; // Ready to display
+    // VirusTotal's analysis id, when the answer carries one. The dialog polls
+    // it until the report is ready; empty means there is nothing to poll.
+    std::string analysisId;
+};
+
+/** @brief What a /api/v3/analyses/<id> answer says about the analysis. */
+enum class AnalysisStatus { Unreadable, Queued, InProgress, Completed, Failed };
+
+/** @brief The end of a bounded wait for a VirusTotal analysis. */
+struct AnalysisOutcome {
+    bool completed = false;    // The report can be read now.
+    bool stillRunning = false; // Not seen complete within the budget.
+    std::string message;       // Ready to show when completed is false.
 };
 
 /** @brief True for exactly 64 hexadecimal characters. */
@@ -74,6 +87,27 @@ public:
     static UploadResult uploadFile(const std::string& path,
                                    const std::string& apiKey,
                                    const std::atomic<bool>& cancel);
+
+    // Turns an HTTP answer to the upload into a result, so the parsing can be
+    // tested against canned bodies without touching the network.
+    static UploadResult parseUploadAnswer(long httpStatus,
+                                          const std::string& body);
+
+    // Reads data.attributes.status from a /api/v3/analyses/<id> answer.
+    static AnalysisStatus parseAnalysisStatus(const std::string& body);
+
+    // https://www.virustotal.com/api/v3/analyses/<id>, empty for a bad id.
+    static std::string analysisUrl(const std::string& analysisId);
+
+    // Waits, in a bounded loop, for VirusTotal to finish the analysis of a file
+    // this app just uploaded. Four samples, one every 25 s: the free API allows
+    // four requests a minute, so the samples plus the report lookup that
+    // follows stay inside it. The four waits alone are 100 s.
+    static AnalysisOutcome waitForAnalysis(const std::string& analysisId,
+                                           const std::string& apiKey,
+                                           const std::atomic<bool>& cancel);
+    static constexpr int kAnalysisPollSeconds = 25;
+    static constexpr int kAnalysisPollAttempts = 4;
 };
 
 class MalwareBazaarProvider : public ReputationProvider {
