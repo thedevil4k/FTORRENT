@@ -391,6 +391,28 @@ downloads follow the same rule as the main session. Search, provider API and
 public-IP HTTP requests still use the system network; this is not an OS
 firewall and changes take effect on the next session start.
 
+**`IpBlocklist`** (`src/IpBlocklist.{h,cpp}`) is the single owner of the IP
+blocklist. The Advanced tab of Preferences enables it and points at a text
+file; `validate()` and `save()` require an enabled list to parse with at least
+one range and store `IpBlocklistEnabled` and `IpBlocklistPath` in
+`settings.ini`. `loadFile()` accepts single IPv4/IPv6 addresses and CIDR
+prefixes, inclusive start-end ranges, eMule `ipfilter.dat` lines
+(`start - end , level , description`) and PeerGuardian `.p2p` lines
+(`description:start-end`), with `#` and `//` comments; zero-padded IPv4 octets
+and a UTF-8 BOM are accepted, malformed lines are counted and skipped, and a
+file with no usable range is refused. The caps are named constants (64 MiB
+file, 1,000,000 ranges, 4096-byte line) so a wrong path cannot turn into an
+unbounded read. A process-wide cache keyed by path, size and modification time
+shares the immutable filter between the main session and worker sessions. On a
+cache miss the file is parsed under a mutex; the returned `ip_filter` is
+copied into each session's parameters. `applyTo()` installs the filter for
+peers and trackers (`apply_ip_filter_to_trackers` is set true), and when an
+enabled list cannot be read it blocks every IPv4 and IPv6 address (fail closed)
+instead of silently dropping the filter. A blocklist only refuses the addresses
+it lists: it is not anonymity and does not hide the user's address from
+trackers or peers. `TorrentSession` also exposes the active filter for tests
+through `getSessionIpFilter()`.
+
 `ProtectedDownload` (`src/ProtectedDownload.{h,cpp}`) is the preferred save
 path. `create()` accepts only a new or empty folder: sealing a populated one
 would stop programs the user already has from running, and deleting them is not
@@ -446,8 +468,8 @@ keeps showing **Reading the file list...** while it waits.
 `ArchivePreflight` follows the same rule: it accepts the same `.torrent` link,
 checks it against the magnet, and falls back to the swarm. Both the magnet
 probe and the archive probe, like the quarantine download, apply
-`ProxyConfig` so a configured proxy and kill switch cover throwaway sessions
-too.
+`ProxyConfig` and `IpBlocklist` so a configured proxy, kill switch and
+blocklist cover throwaway sessions too.
 
 ## Threads and the UI thread
 
@@ -736,13 +758,14 @@ void update(); // Regular call from UI timer
 - Cross-platform configuration (Windows/Linux)
 - Safe reads from worker threads (the map is guarded by a recursive mutex); a malformed integer falls back to the caller's default instead of throwing
 - Proxy and kill-switch keys are owned by `ProxyConfig`; the proxy password is not stored here
+- IP blocklist keys are owned by `IpBlocklist`; only the flag and the file path are stored, never the list itself
 
 **Settings Categories:**
 - **General:** download path, protected download folder, start with system
 - **Network:** rate limits, port, connections, proxy and kill switch
 - **BitTorrent:** DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption (Off/Prefer/Require)
 - **UI:** window position and size, public IP, latency
-- **Advanced:** user agent, custom configurations
+- **Advanced:** user agent, IP blocklist, custom configurations
 
 Peer encryption is stored as `PeerEncryptionPolicy` (0 Off, 1 Prefer, 2 Require;
 default 1) and translated for libtorrent only by `PeerEncryption`

@@ -170,7 +170,7 @@ header.
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
-| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/AntivirusExclusion.*` |
+| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/IpBlocklist.*`, `src/AntivirusExclusion.*` |
 
 The window logo is the one binary payload in the tree. The PNG
 (`src/assets/window-logo.png`) is the source of truth and CMake turns it into
@@ -191,6 +191,7 @@ The owner of each rule:
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |
 | Which proxy settings does an HTTP session use? | `HttpClient::proxyFlagsWithoutDetection` (manual proxy and PAC kept; automatic discovery dropped) |
 | Which proxy and kill switch apply to torrent traffic? | `ProxyConfig` (validation, storage and libtorrent mapping; the password goes through `SecretStore`, never `settings.ini`) |
+| Which peers and trackers may be contacted? | `IpBlocklist` (the accepted file formats, caps, shared cache and the fail-closed libtorrent `ip_filter`; applied for peers and trackers) |
 | Where are provider keys and the proxy password stored? | `SecretStore` (DPAPI on Windows, 0600 file on Linux) |
 | Who waits for a VirusTotal analysis after an upload? | `VirusTotalProvider::waitForAnalysis` (bounded poll) |
 | Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
@@ -213,7 +214,7 @@ The owner of each rule:
 | What does an archive check print? | `archiveSummary()` + `archiveCheckMessage()` in `SecurityReputation.*` |
 | How is a size printed? | `Format::bytes()` / `Format::perSecond()` |
 | What does the peer encryption policy mean? | `PeerEncryption` (Off/Prefer/Require mapped to libtorrent's in/out policy and allowed level; unknown falls back to Prefer) |
-| Which libtorrent settings does a session use? | `TorrentSession` (download), `TorrentFileList` (magnet probe), `ArchiveProbeSession` (archive probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys and `ProxyConfig` writes the proxy and kill-switch keys |
+| Which libtorrent settings does a session use? | `TorrentSession` (download), `TorrentFileList` (magnet probe), `ArchiveProbeSession` (archive probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys, `ProxyConfig` writes the proxy and kill-switch keys, and `IpBlocklist` sets the `ip_filter` and `apply_ip_filter_to_trackers` |
 
 ## Conventions
 
@@ -255,11 +256,13 @@ The owner of each rule:
 - **A probe that already knows its peers does not join the DHT.** The
   discovery is off when the caller handed the session its endpoints, which
   also keeps the probe from talking to the public routers.
-- **Every libtorrent session follows the user's proxy and kill switch.**
-  `TorrentSession`, `TorrentFileList`, `ArchiveProbeSession` and
+- **Every libtorrent session follows the user's proxy, kill switch and IP
+  blocklist.** `TorrentSession`, `TorrentFileList`, `ArchiveProbeSession` and
   `TorrentFileHashTask` all call `ProxyConfig::applyTo()` with
   `ProxyConfig::load()` after their own discovery switches, so the kill switch
-  wins and a new session must not skip it.
+  wins, and then `IpBlocklist::applyTo()` on the session parameters, so an
+  enabled blocklist that cannot be read fails closed. A new session must not
+  skip either call.
 
 ## Recipes
 

@@ -36,6 +36,11 @@ Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
 - The same rule covers the throwaway magnet, archive and quarantine sessions; the proxy password is stored with DPAPI on Windows or a 0600 file on Linux, never in `settings.ini`, and changes apply on restart
 - It is not an OS firewall: search, provider and public-IP requests still use the system network, HTTP proxies cannot carry UDP trackers (use SOCKS5), and the proxy hostname itself is resolved locally
 
+**IP blocklist**
+- The Advanced tab can block peers and trackers from a text file: single IPv4/IPv6 addresses, CIDR prefixes, inclusive start–end ranges, eMule `ipfilter.dat` or PeerGuardian `.p2p` lists, with the file size, line length and range count capped
+- The filter applies to the main session and to the throwaway magnet, archive and quarantine sessions; if an enabled list cannot be read when a session starts, torrent traffic fails closed (all IPv4 and IPv6 addresses blocked) instead of silently dropping the list
+- A blocklist only refuses the addresses it lists: it does not hide your address, is not anonymity, and does not filter search, provider or public-IP HTTP requests; changes apply on restart
+
 **Search**
 - Search torrents from the toolbar across SolidTorrents, BitSearch, Nyaa.si, The Pirate Bay (HTML and its apibay API), BTDig, Pirate Face, LimeTorrents, YTS Movies and EliteTorrent — with a proxy/mirror fallback wherever the site offers one
 - A status dot next to each engine: green = reachable, red = unreachable, gray = not checked yet (checked once per session, in the background, when you first open search)
@@ -47,7 +52,7 @@ Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
 
 **Network monitor** — the globe button opens what the engine is connected to: every peer link with its torrent, address, port, direction, encryption state, client, rates and progress, plus the events libtorrent reported (peers banned, invalid requests, torrent, file and tracker errors). It shows the connections FTorrent has, not packet contents: there is no capture in this build.
 
-**Preferences** — four tabs: General (download path with separate read/write/execute permissions the OS reports for it, a button to switch to the protected folder, antivirus exclusion status, autostart, tray, public IP), Connection (listen port, rate and connection limits, SOCKS5/HTTP proxy with optional authentication and the kill switch), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption Off/Prefer/Require, applied on restart) and Advanced (user agent).
+**Preferences** — four tabs: General (download path with separate read/write/execute permissions the OS reports for it, a button to switch to the protected folder, antivirus exclusion status, autostart, tray, public IP), Connection (listen port, rate and connection limits, SOCKS5/HTTP proxy with optional authentication and the kill switch), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption Off/Prefer/Require, applied on restart) and Advanced (user agent, IP blocklist).
 
 **Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`, and the window shows the full path of the file that holds each one, selectable so it can be copied. The window is the only place that writes them. It also offers a **protected download folder**: a new or empty folder that becomes the default save path for every torrent (Add Torrent can still pick another one for that download), with the files inside denied execute permission.
 

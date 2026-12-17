@@ -1,5 +1,6 @@
 #include "TorrentFileList.h"
 #include "HttpClient.h"
+#include "IpBlocklist.h"
 #include "ProxyConfig.h"
 #include "SystemUtils.h"
 #include "SecurityHashes.h"
@@ -197,6 +198,9 @@ bool resolveFromMagnet(const std::string& magnet,
     (void)ProxyConfig::applyTo(sp, ProxyConfig::load());
 
     lt::session_params params(sp);
+    // The user's IP blocklist is torrent traffic policy too; an enabled list
+    // that cannot be read fails closed inside IpBlocklist.
+    (void)IpBlocklist::applyTo(params);
     std::unique_ptr<lt::session> ses;
     try {
         ses = std::make_unique<lt::session>(params);

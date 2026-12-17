@@ -1,5 +1,6 @@
 #include "ArchiveProbeSession.h"
 
+#include "IpBlocklist.h"
 #include "ProxyConfig.h"
 #include "TorrentFileList.h"
 #include "Version.h"
@@ -142,6 +143,9 @@ ArchiveProbeSession::ArchiveProbeSession(const lt::add_torrent_params& params,
         // talks to them directly, and the swarm's discovery stays out of it.
         const bool discovery = params.peers.empty();
         lt::session_params settings(probeSettings(discovery));
+        // The probe follows the user's blocklist as well as the proxy; an
+        // enabled list that cannot be read fails closed inside IpBlocklist.
+        (void)IpBlocklist::applyTo(settings);
         // The probe reads a handful of pieces and throws the session away.
         // The default disk I/O on Windows is the multi-threaded pread one,
         // whose write cache is not always released before the session goes:

@@ -6,6 +6,7 @@
 #include <libtorrent/torrent_status.hpp>
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
+#include <libtorrent/ip_filter.hpp>
 #include "ResumeDataWriter.h"
 
 #include <libtorrent/magnet_uri.hpp>
@@ -59,6 +60,9 @@ public:
     // The settings the running session actually holds, for tests and
     // diagnostics. Empty when the session is not initialized.
     lt::settings_pack getSessionSettings() const;
+    // The IP filter the running session actually holds, for tests and
+    // diagnostics. Empty when the session is not initialized.
+    lt::ip_filter getSessionIpFilter() const;
     // Median round-trip time of connected peers, in milliseconds; -1 when no
     // peer has an RTT yet. Bounded by PeerLatency's sample limits.
     int samplePeerRtt() const;

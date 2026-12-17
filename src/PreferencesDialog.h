@@ -12,6 +12,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Box.H>
 
+#include "IpBlocklist.h"
 #include "ProxyConfig.h"
 
 /**
@@ -21,7 +22,7 @@
  * - General: paths and behaviour
  * - Connection: port, speed and connection limits, proxy and kill switch
  * - BitTorrent: DHT, PEX, LSD, UPnP, NAT-PMP and peer encryption policy
- * - Advanced: the user agent
+ * - Advanced: the user agent and the IP blocklist
  *
  * The provider keys are not here: they have their own window, opened from the
  * shield button in the toolbar. A key decides whether the security checks can
@@ -81,6 +82,10 @@ private:
     // Advanced tab widgets
     Fl_Group* m_advancedTab;
     Fl_Input* m_userAgent;
+    Fl_Check_Button* m_ipBlocklistEnabled;
+    Fl_Input* m_ipBlocklistPath;
+    Fl_Button* m_ipBlocklistBrowse;
+    Fl_Box* m_ipBlocklistStatus;
 
     // Buttons
     Fl_Button* m_okButton;
@@ -114,6 +119,17 @@ private:
     // Reads the proxy fields into the structure ProxyConfig validates/saves.
     ProxyConfig::Settings currentProxySettings() const;
 
+    // Enables the blocklist path controls only while the blocklist is on.
+    void updateBlocklistControls();
+
+    // Rewrites the blocklist status line for the configuration currently in
+    // the widgets, including the parsed range count or the load error.
+    void updateBlocklistStatus();
+
+    // Reads the blocklist widgets into the structure IpBlocklist validates and
+    // saves.
+    IpBlocklist::Settings currentBlocklistSettings() const;
+
     // Validation
     bool validateSettings();
 
@@ -123,6 +139,8 @@ private:
     static void onUseProtectedPath(Fl_Widget* w, void* data);
     static void onRandomPort(Fl_Widget* w, void* data);
     static void onProxyTypeChanged(Fl_Widget* w, void* data);
+    static void onBlocklistToggled(Fl_Widget* w, void* data);
+    static void onBrowseBlocklist(Fl_Widget* w, void* data);
     static void onOK(Fl_Widget* w, void* data);
     static void onCancel(Fl_Widget* w, void* data);
     static void onApply(Fl_Widget* w, void* data);

@@ -298,8 +298,44 @@ void PreferencesDialog::createAdvancedTab() {
     m_userAgent = new Fl_Input(20, 75, 400, 30);
     m_userAgent->value(Version::defaultTrackerUserAgent().c_str());
 
+    // IP blocklist. The parsing, cache and fail-closed filter live in
+    // IpBlocklist; this tab only points at the file and shows what loaded.
+    m_ipBlocklistEnabled = new Fl_Check_Button(
+        20, 125, 540, 25, "Enable IP blocklist (block listed IP ranges)");
+    m_ipBlocklistEnabled->callback(onBlocklistToggled, this);
+    m_ipBlocklistEnabled->tooltip(
+        "Blocks peers and trackers whose IP address is listed in the file. "
+        "If the file cannot be read when a session starts, torrent traffic "
+        "fails closed. A blocklist does not hide your IP address.");
+
+    Fl_Box* blocklistLabel = new Fl_Box(20, 155, 115, 25, "Blocklist file:");
+    blocklistLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_ipBlocklistPath = new Fl_Input(135, 155, 315, 25);
+    m_ipBlocklistPath->tooltip(
+        "One IPv4/IPv6 address or CIDR per line, start-end ranges, eMule "
+        "ipfilter.dat or PeerGuardian .p2p lists.");
+    m_ipBlocklistBrowse = new Fl_Button(460, 155, 100, 25, "Browse...");
+    m_ipBlocklistBrowse->callback(onBrowseBlocklist, this);
+
+    m_ipBlocklistStatus = new Fl_Box(20, 186, 555, 22, "IP blocklist: off.");
+    m_ipBlocklistStatus->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_ipBlocklistStatus->labelsize(11);
+    m_ipBlocklistStatus->labelcolor(fl_rgb_color(110, 110, 110));
+
+    Fl_Box* blocklistNote = new Fl_Box(
+        20, 212, 555, 72,
+        "CIDR or single addresses (for example 192.0.2.0/24 or "
+        "2001:db8::/32), start-end ranges, eMule ipfilter.dat or "
+        "PeerGuardian .p2p lists. Every listed range is blocked for peers "
+        "and trackers; if the file cannot be read at session start, torrent "
+        "traffic fails closed. A blocklist does not hide your IP address. "
+        "Changes apply on restart.");
+    blocklistNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    blocklistNote->labelsize(11);
+    blocklistNote->labelcolor(fl_rgb_color(100, 100, 100));
+
     Fl_Box* warning = new Fl_Box(
-        20, 160, 550, 60,
+        20, 300, 550, 48,
         "Warning: Changing advanced settings may affect performance.\n"
         "Only modify these if you know what you're doing.");
     warning->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
@@ -375,6 +411,11 @@ void PreferencesDialog::loadSettings() {
 
     // Advanced
     m_userAgent->value(settings.getUserAgent().c_str());
+    const IpBlocklist::Settings blocklist = IpBlocklist::load();
+    m_ipBlocklistEnabled->value(blocklist.enabled ? 1 : 0);
+    m_ipBlocklistPath->value(blocklist.path.c_str());
+    updateBlocklistControls();
+    updateBlocklistStatus();
 }
 
 void PreferencesDialog::updatePathStatus() {
@@ -500,6 +541,15 @@ void PreferencesDialog::saveSettings() {
     // Advanced
     settings.setUserAgent(m_userAgent->value());
 
+    std::string blocklistError;
+    // IpBlocklist::save validates and records the blocklist keys; both saves
+    // rewrite settings.ini atomically, so the general values set above land in
+    // the same file.
+    if (!IpBlocklist::save(currentBlocklistSettings(), blocklistError)) {
+        fl_alert("Could not save the IP blocklist settings:\n%s",
+                 blocklistError.c_str());
+    }
+
     std::string proxyError;
     // ProxyConfig::save writes settings.ini too, so the ordinary settings
     // above and the proxy keys are persisted in the same atomic save.
@@ -507,6 +557,7 @@ void PreferencesDialog::saveSettings() {
         fl_alert("Could not save the proxy settings:\n%s", proxyError.c_str());
     }
     updatePathStatus();
+    updateBlocklistStatus();
 }
 
 ProxyConfig::Settings PreferencesDialog::currentProxySettings() const {
@@ -548,6 +599,60 @@ void PreferencesDialog::updateProxyControls() {
     if (!enabled && m_killSwitch) m_killSwitch->value(0);
 }
 
+IpBlocklist::Settings PreferencesDialog::currentBlocklistSettings() const {
+    IpBlocklist::Settings blocklist;
+    blocklist.enabled =
+        m_ipBlocklistEnabled && m_ipBlocklistEnabled->value() != 0;
+    blocklist.path = m_ipBlocklistPath && m_ipBlocklistPath->value()
+                         ? m_ipBlocklistPath->value()
+                         : "";
+    return blocklist;
+}
+
+void PreferencesDialog::updateBlocklistControls() {
+    const bool enabled =
+        m_ipBlocklistEnabled && m_ipBlocklistEnabled->value() != 0;
+    const auto setEnabled = [](Fl_Widget* widget, bool on) {
+        if (!widget) return;
+        if (on) {
+            widget->activate();
+        } else {
+            widget->deactivate();
+        }
+    };
+    setEnabled(m_ipBlocklistPath, enabled);
+    setEnabled(m_ipBlocklistBrowse, enabled);
+}
+
+void PreferencesDialog::updateBlocklistStatus() {
+    if (!m_ipBlocklistStatus) return;
+    const IpBlocklist::Settings config = currentBlocklistSettings();
+    Fl_Color color = fl_rgb_color(110, 110, 110);
+    std::string text;
+    if (!config.enabled) {
+        text = "IP blocklist: off.";
+    } else {
+        IpBlocklist::Stats stats;
+        std::string error;
+        if (IpBlocklist::validate(config, &stats, error)) {
+            text = "IP blocklist: " + std::to_string(stats.ranges) +
+                   " ranges loaded";
+            if (stats.skippedLines > 0) {
+                text += " (" + std::to_string(stats.skippedLines) +
+                        " lines skipped)";
+            }
+            text += ".";
+            color = fl_rgb_color(0, 130, 0);
+        } else {
+            text = "IP blocklist: " + error;
+            color = fl_rgb_color(200, 50, 50);
+        }
+    }
+    m_ipBlocklistStatus->copy_label(text.c_str());
+    m_ipBlocklistStatus->labelcolor(color);
+    m_ipBlocklistStatus->redraw();
+}
+
 void PreferencesDialog::applySettings() {
     if (validateSettings()) {
         saveSettings();
@@ -577,6 +682,15 @@ bool PreferencesDialog::validateSettings() {
     if (maxConn < 2 || maxConn > 10000) {
         fl_alert("Max connections must be between 2 and 10000");
         m_tabs->value(m_connectionTab);
+        return false;
+    }
+
+    std::string blocklistError;
+    if (!IpBlocklist::validate(currentBlocklistSettings(), nullptr,
+                               blocklistError)) {
+        updateBlocklistStatus();
+        fl_alert("%s", blocklistError.c_str());
+        m_tabs->value(m_advancedTab);
         return false;
     }
 
@@ -662,6 +776,25 @@ void PreferencesDialog::onUseProtectedPath(Fl_Widget*, void* data) {
 void PreferencesDialog::onProxyTypeChanged(Fl_Widget*, void* data) {
     auto* dlg = static_cast<PreferencesDialog*>(data);
     if (dlg) dlg->updateProxyControls();
+}
+
+void PreferencesDialog::onBlocklistToggled(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<PreferencesDialog*>(data);
+    if (!dlg) return;
+    dlg->updateBlocklistControls();
+    dlg->updateBlocklistStatus();
+}
+
+void PreferencesDialog::onBrowseBlocklist(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<PreferencesDialog*>(data);
+    if (!dlg) return;
+    const char* file = PathUtils::showFileChooser(
+        "Select IP Blocklist File", "*", nullptr, Fl_File_Chooser::SINGLE);
+    if (!file || !file[0]) return;
+    dlg->m_ipBlocklistPath->value(file);
+    dlg->m_ipBlocklistEnabled->value(1);
+    dlg->updateBlocklistControls();
+    dlg->updateBlocklistStatus();
 }
 
 void PreferencesDialog::onRandomPort(Fl_Widget*, void* data) {

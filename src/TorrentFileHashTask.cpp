@@ -3,6 +3,7 @@
 #include "ArchiveProbeSession.h"
 #include "FileHash.h"
 #include "Format.h"
+#include "IpBlocklist.h"
 #include "ProxyConfig.h"
 #include "Quarantine.h"
 #include "QuarantineArchive.h"
@@ -164,6 +165,9 @@ void TorrentFileHashTask::run() {
     (void)ProxyConfig::applyTo(settings, ProxyConfig::load());
 
     lt::session_params sessionParams(settings);
+    // The quarantine download is torrent traffic too: it follows the user's IP
+    // blocklist, failing closed if an enabled list cannot be read.
+    (void)IpBlocklist::applyTo(sessionParams);
     // Same reason as the archive probe: the multi-threaded pread disk I/O on
     // Windows can leave its write cache touching freed memory when a throwaway
     // session is torn down. The portable implementation is single-threaded and

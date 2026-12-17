@@ -125,6 +125,7 @@ set(SOURCES
     src/RamMode.cpp
     src/PeerEncryption.cpp
     src/ProxyConfig.cpp
+    src/IpBlocklist.cpp
     src/SecretStore.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
@@ -210,6 +211,7 @@ set(HEADERS
     src/RamMode.h
     src/PeerEncryption.h
     src/ProxyConfig.h
+    src/IpBlocklist.h
     src/SecretStore.h
     src/AssetLoader.h
     src/ToolbarLayout.h

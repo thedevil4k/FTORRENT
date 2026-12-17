@@ -17,6 +17,7 @@
 #include "PeerLatency.h"
 #include "PeerEncryption.h"
 #include "ProxyConfig.h"
+#include "IpBlocklist.h"
 #include "RamMode.h"
 #include "SecurityEvents.h"
 #include "TorrentItem.h"
@@ -105,6 +106,14 @@ bool TorrentSession::initialize() {
         // enabled kill switch can override them and keep DHT/LSD/UPnP/NAT-PMP
         // off even when the stored toggles are on.
         (void)ProxyConfig::applyTo(params.settings, ProxyConfig::load());
+
+        // The IP blocklist follows the same rules in every session; an enabled
+        // list whose file cannot be read fails closed inside IpBlocklist.
+        std::string blocklistError;
+        (void)IpBlocklist::applyTo(params, &blocklistError);
+        if (!blocklistError.empty()) {
+            std::cerr << "IP blocklist: " << blocklistError << std::endl;
+        }
 
         // Default trackers for bootstrapping if needed
         params.settings.set_str(
@@ -382,6 +391,13 @@ lt::settings_pack TorrentSession::getSessionSettings() const {
         return {};
     }
     return m_session->get_settings();
+}
+
+lt::ip_filter TorrentSession::getSessionIpFilter() const {
+    if (!m_initialized || !m_session) {
+        return {};
+    }
+    return m_session->get_ip_filter();
 }
 
 void TorrentSession::setRateLimits(int downloadKBps, int uploadKBps) {

@@ -5,6 +5,7 @@
 // answer, or the next start rechecks from an older state. This test adds a real
 // torrent to a real session (no peers, no network) and checks that shutdown
 // leaves resume data behind.
+#include "IpBlocklist.h"
 #include "ProxyConfig.h"
 #include "SettingsManager.h"
 #include "SystemUtils.h"
@@ -12,8 +13,11 @@
 #include "test_support.h"
 #include "torrent_fixture.h"
 
+#include <libtorrent/address.hpp>
+
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 
@@ -53,6 +57,19 @@ int main() {
         fs::temp_directory_path() / "ftorrent-torrent-session-test";
     const fs::path torrentPath = testsupport::writeTestTorrent(root);
 
+    const fs::path blocklistPath = root / "blocklist.txt";
+    {
+        std::ofstream file(blocklistPath);
+        file << "1.2.3.4\n2001:db8::/32\n";
+    }
+    IpBlocklist::Settings blocklist;
+    blocklist.enabled = true;
+    blocklist.path = blocklistPath.string();
+    std::string blocklistError;
+    testsupport::ok(IpBlocklist::save(blocklist, blocklistError),
+                    "the IP blocklist settings save%s%s",
+                    blocklistError.empty() ? "" : ": ", blocklistError.c_str());
+
     testsupport::section("a torrent is added to a real session");
     TorrentSession session;
     testsupport::ok(session.initialize(), "the session starts");
@@ -85,6 +102,19 @@ int main() {
                 !active.get_bool(lt::settings_pack::enable_natpmp),
             "the kill switch disables discovery even when its preferences are "
             "on");
+        lt::error_code addressError;
+        const lt::ip_filter filter = session.getSessionIpFilter();
+        const auto isBlocked = [&](const char* text) {
+            const lt::address address = lt::make_address(text, addressError);
+            return !addressError &&
+                   (filter.access(address) & lt::ip_filter::blocked) != 0;
+        };
+        testsupport::ok(isBlocked("1.2.3.4") && isBlocked("2001:db8::1") &&
+                            !isBlocked("8.8.8.8"),
+                        "the IP blocklist reaches the session");
+        testsupport::ok(
+            active.get_bool(lt::settings_pack::apply_ip_filter_to_trackers),
+            "the IP blocklist applies to peers and trackers");
     }
     testsupport::ok(session.addTorrentFile(torrentPath.string(),
                                            (root / "download").string()),

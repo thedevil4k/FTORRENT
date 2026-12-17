@@ -5,6 +5,7 @@
 // folder from the Security window is what a new torrent would use - with a
 // button to switch to it and a note before saving turns it off.
 #include "FolderAccess.h"
+#include "IpBlocklist.h"
 #include "PreferencesDialog.h"
 #include "ProtectedDownload.h"
 #include "ProxyConfig.h"
@@ -20,6 +21,7 @@
 
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -373,6 +375,58 @@ int main() {
             settings.setPeerEncryptionPolicy(1);
             settings.save();
         }
+    }
+
+    testsupport::section("the IP blocklist controls reach the settings");
+    {
+        const fs::path blocklistFile = root / "blocklist.txt";
+        {
+            std::ofstream file(blocklistFile);
+            file << "1.2.3.4\n2001:db8::/32\n";
+        }
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* advanced =
+            dynamic_cast<Fl_Group*>(byLabel(&dialog, "Advanced"));
+        Fl_Check_Button* enable =
+            advanced
+                ? dynamic_cast<Fl_Check_Button*>(byLabel(
+                      advanced, "Enable IP blocklist (block listed IP ranges)"))
+                : nullptr;
+        std::vector<Fl_Input*> inputs;
+        if (advanced) collectInputs(advanced, inputs);
+        Fl_Input* path = inputs.size() >= 2 ? inputs[1] : nullptr;
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(advanced && enable && path && ok,
+                        "the Advanced tab has the blocklist controls and OK");
+        if (advanced && enable && path && ok) {
+            testsupport::ok(!hasOverlappingChildren(advanced),
+                            "no two Advanced-tab widgets share pixels");
+            testsupport::ok(enable->value() == 0,
+                            "the IP blocklist starts off");
+            testsupport::ok(!path->active(),
+                            "the blocklist path field is disabled while off");
+            enable->value(1);
+            enable->do_callback();
+            testsupport::ok(path->active(),
+                            "ticking the box enables the path field");
+            path->value(blocklistFile.string().c_str());
+            ok->do_callback();
+            const IpBlocklist::Settings saved = IpBlocklist::load();
+            const fs::path expected =
+                fs::absolute(blocklistFile).lexically_normal();
+            testsupport::ok(saved.enabled && saved.path == expected.string(),
+                            "OK stored the enabled blocklist and its path");
+            Fl_Box* status = boxStartingWith(advanced, "IP blocklist:");
+            testsupport::ok(status && labelOf(status).find("2 ranges loaded") !=
+                                          std::string::npos,
+                            "the status line shows the loaded range count");
+        }
+        IpBlocklist::Settings off;
+        off.enabled = false;
+        off.path.clear();
+        std::string error;
+        IpBlocklist::save(off, error);
     }
 
     settings.setProtectedDownloadEnabled(false);

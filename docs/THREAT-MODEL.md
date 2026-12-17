@@ -92,6 +92,16 @@ same-user attackers are outside what the no-execute rule can stop.
   firewall: search, provider API and public-IP HTTP requests still use the
   system network, an HTTP proxy cannot carry UDP trackers, the proxy hostname
   is resolved locally, and changes apply on restart.
+- **Listed peers and trackers can be blocked.** Preferences' Advanced tab
+  accepts a user-provided blocklist in CIDR/single-address, range, eMule
+  `ipfilter.dat` or PeerGuardian `.p2p` form. `IpBlocklist` parses it under
+  fixed file, line and rule caps, shares a cached immutable filter and installs
+  it for peers and trackers on the main session and every throwaway session. If
+  an enabled list cannot be read when a session starts, all IPv4 and IPv6
+  addresses are blocked (fail closed). A blocklist only refuses the addresses
+  it lists: it is not anonymity, does not hide the user's address from trackers
+  or peers, and does not cover search, provider API or public-IP HTTP requests;
+  changes apply on restart.
 
 ## Known gaps and accepted risks
 
@@ -132,10 +142,11 @@ These are real today; the list is not an excuse, it is the backlog.
 - **Trackers and discovery are on by default and there is no OS-level kill
   switch.** DHT, LSD, PEX, UPnP, NAT-PMP and the trackers embedded in the
   torrent are enabled by default; peer encryption defaults to Prefer and the
-  proxy is off. The Connection tab's proxy and kill switch cover torrent
-  traffic and its throwaway sessions, but not search/provider HTTP requests,
-  and they are not a VPN, network-interface binding or firewall. A
-  privacy-conscious user has to configure those explicitly.
+  proxy and IP blocklist are off. The Connection tab's proxy and kill switch
+  and the Advanced tab's blocklist cover torrent traffic and its throwaway
+  sessions, but not search/provider HTTP requests, and they are not a VPN,
+  network-interface binding or firewall. A privacy-conscious user has to
+  configure those explicitly.
 
 ## Non-goals
 

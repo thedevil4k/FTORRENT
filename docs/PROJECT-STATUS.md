@@ -20,6 +20,7 @@ is the state of the work.
 | Reputation by hash (VirusTotal, MalwareBazaar) | Working, opt-in per click; an upload waits for the analysis and shows the verdict |
 | Peer protocol encryption | Off / Prefer (default) / Require in Preferences; applied at session start |
 | Proxy and kill switch | SOCKS5 or HTTP with optional authentication; kill switch also disables DHT/LSD/UPnP/NAT-PMP; applied to the main, probe and quarantine sessions on restart |
+| IP blocklist | Off by default; CIDR, range, eMule and PeerGuardian files parsed under caps; applied to peers and trackers in the main and throwaway sessions; fails closed if an enabled file cannot be read |
 | Quarantine + protected download folder | Working, verified with the OS |
 | Archive index check (pre-download) | ZIP/RAR; other formats after download |
 | Search engines | 10 built in; see below |
@@ -111,6 +112,11 @@ Done:
   chosen in Preferences and owned by `ProxyConfig`; the proxy password goes
   through `SecretStore`, never `settings.ini`. The main session, magnet probe,
   archive probe and quarantine download all apply it.
+- IP blocklist chosen in Preferences' Advanced tab and owned by `IpBlocklist`:
+  single addresses, CIDR prefixes, ranges, eMule `ipfilter.dat` and
+  PeerGuardian `.p2p` files under fixed file, line and rule caps, with a
+  process-wide cache and a fail-closed filter. The main session, magnet probe,
+  archive probe and quarantine download all apply it for peers and trackers.
 
 Still open:
 - VPN / network-interface binding (the proxy covers torrent traffic only and is
@@ -119,7 +125,6 @@ Still open:
 - Reading/extracting archives in an isolated, network-less process.
 - Showing an Authenticode signature without executing the file.
 - VirusTotal's separate upload-URL flow for files over 32 MiB.
-- IP blocklist.
 
 ### Phase 4 - product: PENDING
 Feature work that is neither security nor performance; see the ideas list
@@ -130,8 +135,8 @@ below.
 ### Engine and data
 - libtorrent session with DHT/PEX/LSD/UPnP/NAT-PMP preferences, peer protocol
   encryption policy (Off/Prefer/Require), SOCKS5/HTTP proxy and kill switch,
-  rate limits, connection limit, resume data, one instance, RAM modes that only
-  touch disk buffering.
+  IP blocklist, rate limits, connection limit, resume data, one instance, RAM
+  modes that only touch disk buffering.
 - Torrent list, details, trackers, peers, network monitor, create torrent.
 
 ### Security
@@ -170,7 +175,8 @@ EliteTorrent.
   opens Add Torrent for each checked result; Enter adds, Esc cancels.
 - Add Torrent shows the save folder's permissions and whether it is sealed.
 - Preferences shows read/write/execute separately and the antivirus exclusion
-  when it can be read (Windows Defender needs administrator access).
+  when it can be read (Windows Defender needs administrator access), plus the
+  proxy controls on Connection and the IP blocklist on Advanced.
 
 ## Recent commits
 

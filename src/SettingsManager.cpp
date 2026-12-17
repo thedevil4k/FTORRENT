@@ -149,6 +149,11 @@ void SettingsManager::setDefaults() {
     setString("ProxyUsername", "");
     setBool("ProxyKillSwitch", false);
 
+    // IP blocklist. IpBlocklist owns the parsing and fail-closed behaviour;
+    // only the flag and the file path live here.
+    setBool("IpBlocklistEnabled", false);
+    setString("IpBlocklistPath", "");
+
     // BitTorrent
     setDHTEnabled(true);
     setPEXEnabled(true);
