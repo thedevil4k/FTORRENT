@@ -47,6 +47,14 @@ double secondsSince(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
+// How often the fake checks the cancel flag: the owner sets it without
+// notifying this condition variable, so the fake polls between short waits,
+// the way an HTTP transfer polls its cancel callback.
+constexpr auto CANCEL_POLL = std::chrono::milliseconds(10);
+
+// The fake's own deadline, so a test bug fails instead of hanging forever.
+constexpr auto FAKE_FETCH_DEADLINE = std::chrono::seconds(30);
+
 // A worker that only ends when its flag says so. This is the shape of every
 // transfer in the app: it polls the flag instead of racing a fixed deadline.
 struct BlockingFetch {
@@ -57,8 +65,11 @@ struct BlockingFetch {
     void operator()(const std::atomic<bool>& cancel, std::string&,
                     std::string&) {
         std::unique_lock<std::mutex> lock(mutex);
-        cv.wait_for(lock, std::chrono::seconds(30),
-                    [&cancel]() { return cancel.load(); });
+        const auto deadline =
+            std::chrono::steady_clock::now() + FAKE_FETCH_DEADLINE;
+        while (!cancel.load() && std::chrono::steady_clock::now() < deadline) {
+            cv.wait_for(lock, CANCEL_POLL);
+        }
         sawCancel = cancel.load();
     }
 };
