@@ -6,11 +6,10 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **Last status update:** 15 December 2026, at `2380682` plus the working
-  tree changes described below
+- **Last status update:** 17 December 2026, at `d3ac8ac`
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-f33af8c`
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-d3ac8ac`
 
 ## At a glance
 
@@ -19,6 +18,8 @@ is the state of the work.
 | Core client (session, list, add/remove, resume) | Working |
 | Metadata security analysis | Working, experimental wording rules |
 | Reputation by hash (VirusTotal, MalwareBazaar) | Working, opt-in per click; an upload waits for the analysis and shows the verdict |
+| Peer protocol encryption | Off / Prefer (default) / Require in Preferences; applied at session start |
+| Proxy and kill switch | SOCKS5 or HTTP with optional authentication; kill switch also disables DHT/LSD/UPnP/NAT-PMP; applied to the main, probe and quarantine sessions on restart |
 | Quarantine + protected download folder | Working, verified with the OS |
 | Archive index check (pre-download) | ZIP/RAR; other formats after download |
 | Search engines | 10 built in; see below |
@@ -103,10 +104,17 @@ Done:
 - Hashing opaque data that accompanies an installer: `QuarantineArchive`
   extracts and hashes opaque entries beside runnable ones under the same caps
   and sanitised names; an archive with nothing runnable is not unpacked.
+- Peer protocol encryption Off / Prefer / Require chosen in Preferences and
+  applied by `TorrentSession` through `PeerEncryption`, the single owner of the
+  libtorrent mapping; Prefer is the default and unknown values fall back to it.
+- SOCKS5/HTTP proxy with optional authentication and a torrent kill switch,
+  chosen in Preferences and owned by `ProxyConfig`; the proxy password goes
+  through `SecretStore`, never `settings.ini`. The main session, magnet probe,
+  archive probe and quarantine download all apply it.
 
 Still open:
-- Proxy/VPN binding and a kill switch.
-- Peer encryption policy (nothing is configured today).
+- VPN / network-interface binding (the proxy covers torrent traffic only and is
+  not an OS firewall).
 - A real anonymous mode (the old checkbox was removed because it did nothing).
 - Reading/extracting archives in an isolated, network-less process.
 - Showing an Authenticode signature without executing the file.
@@ -120,18 +128,19 @@ below.
 ## What is implemented, by area
 
 ### Engine and data
-- libtorrent session with DHT/PEX/LSD/UPnP/NAT-PMP preferences, rate limits,
-  connection limit, resume data, one instance, RAM modes that only touch disk
-  buffering.
+- libtorrent session with DHT/PEX/LSD/UPnP/NAT-PMP preferences, peer protocol
+  encryption policy (Off/Prefer/Require), SOCKS5/HTTP proxy and kill switch,
+  rate limits, connection limit, resume data, one instance, RAM modes that only
+  touch disk buffering.
 - Torrent list, details, trackers, peers, network monitor, create torrent.
 
 ### Security
 - Metadata-only analysis of names, flags, symlinks, torrent title. Never a
   verdict: "no known indicators", and opaque data stays Unknown.
 - Shield on search results, Add Torrent, torrent list and Details.
-- Provider keys outside `settings.ini` (DPAPI or 0600 file), provider calls
-  only after a click, only the hash by default, explicit upload with
-  confirmation and a 32 MiB cap.
+- Provider keys and the optional proxy password outside `settings.ini` (DPAPI
+  or 0600 file), provider calls only after a click, only the hash by default,
+  explicit upload with confirmation and a 32 MiB cap.
 - Quarantine: random sealed folder, inherited deny on Windows, re-sealed
   before reading on POSIX, archive extraction caps and sanitised names.
 - Upload to VirusTotal: only from the button or the optional checkbox; the
@@ -166,6 +175,11 @@ EliteTorrent.
 ## Recent commits
 
 ```
+d3ac8ac Add SOCKS5/HTTP proxy and torrent kill switch
+9cd17fa Make settings safe to read from worker threads
+f9fad76 Add peer protocol encryption policy
+4abc282 Accept libarchive builds without RAR5 encryption flags
+f27bc7f Keep opaque data unknown and hash it beside installers
 2380682 Move blocking work off the UI thread
 f33af8c Call opaque data unknown and list more local formats
 1362c4d Harden the session, its limits and the public IP answer
@@ -198,14 +212,19 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 40/40, warnings-as-errors, from an empty prefix outside the source tree |
-| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12) | 40/40, warnings-as-errors, clean configure |
+| Windows build + offline suite | 42/42, warnings-as-errors, from an empty prefix outside the source tree |
+| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 42/42, warnings-as-errors, clean configure |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 119 files, no findings |
-| ASan+UBSan (Linux, Debug) | 40/40 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| cppcheck 2.19, warning/performance/portability | 124 files, no findings |
+| ASan+UBSan (Linux, Debug) | 42/42 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI on the latest commits | **not run yet** - the last run was on `2beb012` |
+| GitHub CI on the latest commits | run #101 on `f9fad76`: all jobs green (`build-flatpak` and `release` skipped); run on `d3ac8ac` in progress |
+
+Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
+discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
+the reader what it exposes before asserting the lock, as the other archive tests
+already did.
 
 The CI failures on `2beb012` were Linux-only build errors (FLTK 1.3 private
 members, non-existent `perms::group_none`, a Windows-only helper, an X11
@@ -220,7 +239,7 @@ empty error. The same code failed identically before this change, which is how
 it was told apart from a regression; with the lock it passes on both platforms.
 
 Static analysis is cppcheck 2.19 over `src` and `tests`
-(`--enable=warning,performance,portability`, 117 files): no findings after the
+(`--enable=warning,performance,portability`, 124 files): no findings after the
 fixes below and three documented suppressions, listed with their reasons in
 `cppcheck-suppressions.txt`. `clang-tidy` is not installed on this machine and
 no package under `C:/msys64/mingw64/bin` provides it, so that half of the gate
@@ -288,6 +307,10 @@ other.
 - No code signing, no updater.
 - Flatpak parked, macOS unsupported.
 - CI has not validated the vcpkg rewiring.
+- The proxy and kill switch cover torrent traffic (including probes and
+  quarantine downloads), not search/provider/public-IP HTTP requests; they are
+  not a VPN, network-interface binding or OS firewall. HTTP proxies cannot carry
+  UDP trackers (use SOCKS5), and the proxy hostname itself is resolved locally.
 
 ## Product ideas not started
 
