@@ -5,6 +5,7 @@
 #include <sstream>
 #include <cstdlib>
 #include <cctype>
+#include <charconv>
 #include <algorithm>
 #include <filesystem>
 #include <system_error>
@@ -29,6 +30,7 @@ SettingsManager::~SettingsManager() {
 }
 
 bool SettingsManager::load() {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     std::ifstream file(m_settingsPath);
     if (!file.is_open()) {
         // File doesn't exist, use defaults
@@ -79,6 +81,7 @@ void SettingsManager::migrateUserAgent() {
 }
 
 bool SettingsManager::save() {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     namespace fs = std::filesystem;
     const fs::path target(m_settingsPath);
     std::error_code ec;
@@ -137,6 +140,14 @@ void SettingsManager::setDefaults() {
     setMaxUploadRate(0);   // Unlimited
     setMaxConnections(200);
     setListenPort(6881);
+
+    // Proxy. ProxyConfig owns these keys and stores the password separately
+    // in SecretStore; there is deliberately no ProxyPassword entry here.
+    setInt("ProxyType", 0);
+    setString("ProxyHost", "");
+    setInt("ProxyPort", 1080);
+    setString("ProxyUsername", "");
+    setBool("ProxyKillSwitch", false);
 
     // BitTorrent
     setDHTEnabled(true);
@@ -204,28 +215,42 @@ std::string SettingsManager::trim(const std::string& str) const {
 // Generic getters/setters
 std::string SettingsManager::getString(const std::string& key,
                                        const std::string& defaultValue) const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_settings.find(key);
     return (it != m_settings.end()) ? it->second : defaultValue;
 }
 
 void SettingsManager::setString(const std::string& key,
                                 const std::string& value) {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_settings[key] = value;
 }
 
 int SettingsManager::getInt(const std::string& key, int defaultValue) const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     std::string value = getString(key);
     if (value.empty()) {
         return defaultValue;
     }
-    return std::stoi(value);
+    // A hand-edited or corrupted file must not make the application throw
+    // during startup; a value that is not a whole number is the default.
+    int parsed = 0;
+    const char* first = value.data();
+    const char* last = first + value.size();
+    const auto result = std::from_chars(first, last, parsed);
+    if (result.ec != std::errc() || result.ptr != last) {
+        return defaultValue;
+    }
+    return parsed;
 }
 
 void SettingsManager::setInt(const std::string& key, int value) {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_settings[key] = std::to_string(value);
 }
 
 bool SettingsManager::getBool(const std::string& key, bool defaultValue) const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     std::string value = getString(key);
     if (value.empty()) {
         return defaultValue;
@@ -234,6 +259,7 @@ bool SettingsManager::getBool(const std::string& key, bool defaultValue) const {
 }
 
 void SettingsManager::setBool(const std::string& key, bool value) {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_settings[key] = value ? "true" : "false";
 }
 

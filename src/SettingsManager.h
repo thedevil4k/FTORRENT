@@ -4,6 +4,7 @@
 #include <string>
 #include <map>
 #include <memory>
+#include <mutex>
 
 /**
  * @brief Application settings manager
@@ -125,6 +126,10 @@ private:
     SettingsManager(const SettingsManager&) = delete;
     SettingsManager& operator=(const SettingsManager&) = delete;
 
+    // Worker threads read settings while the UI can change them (a probe
+    // session asks for the proxy configuration). Recursive because several
+    // convenience getters delegate to the generic ones.
+    mutable std::recursive_mutex m_mutex;
     std::string m_settingsPath;
     std::map<std::string, std::string> m_settings;
 

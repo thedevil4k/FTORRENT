@@ -42,6 +42,17 @@ int main() {
                         "C:/ftorrent-review/downloads",
                     "the saved value is read back");
 
+    testsupport::section("a malformed number falls back to the default");
+    settings.setString("MalformedInt", "abc");
+    testsupport::ok(settings.getInt("MalformedInt", 7) == 7,
+                    "a non-numeric value is the default");
+    settings.setString("MalformedInt", "12abc");
+    testsupport::ok(settings.getInt("MalformedInt", 7) == 7,
+                    "trailing characters are not silently ignored");
+    settings.setString("MalformedInt", "12");
+    testsupport::ok(settings.getInt("MalformedInt", 7) == 12,
+                    "a valid number is still read");
+
 #ifndef _WIN32
     testsupport::section("the files are private to this user");
     struct stat info{};
