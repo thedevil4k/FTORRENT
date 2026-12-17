@@ -6,10 +6,10 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **Last status update:** 17 December 2026, at `d3ac8ac`
+- **Last status update:** 17 December 2026, at `fad767a`
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-d3ac8ac`
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-fad767a`
 
 ## At a glance
 
@@ -181,6 +181,8 @@ EliteTorrent.
 ## Recent commits
 
 ```
+fad767a Add an IP blocklist for peers and trackers
+663679f Make the blocking fetch test react to cancellation
 d3ac8ac Add SOCKS5/HTTP proxy and torrent kill switch
 9cd17fa Make settings safe to read from worker threads
 f9fad76 Add peer protocol encryption policy
@@ -218,14 +220,20 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 42/42, warnings-as-errors, from an empty prefix outside the source tree |
-| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 42/42, warnings-as-errors, clean configure |
+| Windows build + offline suite | 43/43, warnings-as-errors, from an empty prefix outside the source tree |
+| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 43/43, warnings-as-errors, clean configure |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 124 files, no findings |
-| ASan+UBSan (Linux, Debug) | 42/42 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| cppcheck 2.19, warning/performance/portability | 126 files, no findings |
+| ASan+UBSan (Linux, Debug) | 43/43 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI on the latest commits | run #101 on `f9fad76`: all jobs green (`build-flatpak` and `release` skipped); run on `d3ac8ac` in progress |
+| GitHub CI on the latest commits | run #101 on `f9fad76`: all jobs green (`build-flatpak` and `release` skipped); run #103 on `fad767a` in progress |
+
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-fad767a` has 44 files
+and 18 DLLs; `FTorrent.exe` SHA-256 is
+`09fb3e0f222f6b8942aaef079e136c4f6ff595f9756672565dd30faa61222586` and the ZIP
+SHA-256 is
+`1e17357c8867d406670016e4cf3791421d208666e939dd3f998c1616010d734e`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
