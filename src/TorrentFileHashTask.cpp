@@ -3,6 +3,7 @@
 #include "ArchiveProbeSession.h"
 #include "FileHash.h"
 #include "Format.h"
+#include "ProxyConfig.h"
 #include "Quarantine.h"
 #include "QuarantineArchive.h"
 #include "TorrentFileList.h"
@@ -158,6 +159,9 @@ void TorrentFileHashTask::run() {
     settings.set_str(lt::settings_pack::user_agent, Version::httpUserAgent());
     settings.set_int(lt::settings_pack::active_limit, 2);
     settings.set_int(lt::settings_pack::alert_queue_size, 50000);
+    // The quarantine download is torrent traffic too: it follows the user's
+    // proxy and kill switch, which override the discovery switches above.
+    (void)ProxyConfig::applyTo(settings, ProxyConfig::load());
 
     lt::session_params sessionParams(settings);
     // Same reason as the archive probe: the multi-threaded pread disk I/O on

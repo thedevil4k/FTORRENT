@@ -361,11 +361,35 @@ start on its own:
   `Reputation.cpp` and sends it through the same `HttpClient`, with redirects
   off, so the key is never replayed to another host.
 
-**`SecurityKeys`** stores those keys outside `settings.ini`: DPAPI
-(`CryptProtectData`) on Windows, and a 0600 file inside a 0700 directory on
-Linux, created with `open()` rather than written and then chmod'ed. They are
+**`SecretStore`** (`src/SecretStore.{h,cpp}`) stores small secrets outside
+`settings.ini`: DPAPI (`CryptProtectData`) on Windows, and a 0600 file inside a
+0700 directory on Linux, created with `open()` rather than written and then
+chmod'ed. Each secret has a stable ASCII id (the provider ids and
+`proxy-password`) that is part of the protected payload, so one file cannot be
+swapped for another. **`SecurityKeys`** wraps it for provider keys; those are
 written only by `SecurityDialog`, the window behind the toolbar shield button;
 `PreferencesDialog` no longer has a Security tab.
+
+**`ProxyConfig`** (`src/ProxyConfig.{h,cpp}`) is the single owner of the proxy
+choice and the kill switch. Preferences offers SOCKS5 or HTTP, each with or
+without authentication; `validate()` refuses a kill switch without a proxy, a
+blank host, an invalid port and a missing username for authenticated types.
+The non-secret fields live in `settings.ini` (`ProxyType`, `ProxyHost`,
+`ProxyPort`, `ProxyUsername`, `ProxyKillSwitch`); the password goes through
+`SecretStore` under `proxy-password`, and switching to an unauthenticated type
+or None clears it. `applyTo()` maps the choice to libtorrent's `proxy_type`,
+hostname, port and credentials, sets `proxy_peer_connections`,
+`proxy_tracker_connections` and `proxy_hostnames` true so peer, tracker and
+web-seed traffic and destination hostnames use the proxy, and writes an invalid
+port as 0 so the configuration fails closed. Libtorrent never falls back to a
+direct connection while a proxy is configured, and uTP runs through the SOCKS5
+UDP tunnel (HTTP proxies cannot carry UDP trackers). The kill switch disables
+DHT, LSD, UPnP and NAT-PMP after the user's own discovery switches, so it wins
+over them. `TorrentSession`, `TorrentFileList`, `ArchiveProbeSession` and
+`TorrentFileHashTask` all apply it, so throwaway probes and quarantine
+downloads follow the same rule as the main session. Search, provider API and
+public-IP HTTP requests still use the system network; this is not an OS
+firewall and changes take effect on the next session start.
 
 `ProtectedDownload` (`src/ProtectedDownload.{h,cpp}`) is the preferred save
 path. `create()` accepts only a new or empty folder: sealing a populated one
@@ -420,7 +444,10 @@ assumes by default do not answer from every network. Expansions beyond the four
 keeps showing **Reading the file list...** while it waits.
 
 `ArchivePreflight` follows the same rule: it accepts the same `.torrent` link,
-checks it against the magnet, and falls back to the swarm.
+checks it against the magnet, and falls back to the swarm. Both the magnet
+probe and the archive probe, like the quarantine download, apply
+`ProxyConfig` so a configured proxy and kill switch cover throwaway sessions
+too.
 
 ## Threads and the UI thread
 
@@ -707,10 +734,12 @@ void update(); // Regular call from UI timer
 - Atomic save: a temporary file renamed over `settings.ini`, so a crash never leaves a truncated file
 - Reasonable default values
 - Cross-platform configuration (Windows/Linux)
+- Safe reads from worker threads (the map is guarded by a recursive mutex); a malformed integer falls back to the caller's default instead of throwing
+- Proxy and kill-switch keys are owned by `ProxyConfig`; the proxy password is not stored here
 
 **Settings Categories:**
 - **General:** download path, protected download folder, start with system
-- **Network:** rate limits, port, connections
+- **Network:** rate limits, port, connections, proxy and kill switch
 - **BitTorrent:** DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption (Off/Prefer/Require)
 - **UI:** window position and size, public IP, latency
 - **Advanced:** user agent, custom configurations

@@ -6,17 +6,20 @@
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
+#include <FL/Fl_Secret_Input.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Box.H>
+
+#include "ProxyConfig.h"
 
 /**
  * @brief Preferences window of FTorrent.
  *
  * Organised in tabs:
  * - General: paths and behaviour
- * - Connection: port, speed and connection limits
+ * - Connection: port, speed and connection limits, proxy and kill switch
  * - BitTorrent: DHT, PEX, LSD, UPnP, NAT-PMP and peer encryption policy
  * - Advanced: the user agent
  *
@@ -58,6 +61,13 @@ private:
     Fl_Int_Input* m_maxDownloadRate;
     Fl_Int_Input* m_maxUploadRate;
     Fl_Int_Input* m_maxConnections;
+    Fl_Choice* m_proxyType;
+    Fl_Input* m_proxyHost;
+    Fl_Int_Input* m_proxyPort;
+    Fl_Input* m_proxyUsername;
+    Fl_Secret_Input* m_proxyPassword;
+    Fl_Check_Button* m_killSwitch;
+    Fl_Box* m_proxyNote;
 
     // BitTorrent tab widgets
     Fl_Group* m_bittorrentTab;
@@ -97,6 +107,13 @@ private:
     // path and never writes anything.
     void updatePathStatus();
 
+    // Enables the proxy fields only when a proxy type is selected, and the
+    // credentials only for the types that use authentication.
+    void updateProxyControls();
+
+    // Reads the proxy fields into the structure ProxyConfig validates/saves.
+    ProxyConfig::Settings currentProxySettings() const;
+
     // Validation
     bool validateSettings();
 
@@ -105,6 +122,7 @@ private:
     static void onPathChanged(Fl_Widget* w, void* data);
     static void onUseProtectedPath(Fl_Widget* w, void* data);
     static void onRandomPort(Fl_Widget* w, void* data);
+    static void onProxyTypeChanged(Fl_Widget* w, void* data);
     static void onOK(Fl_Widget* w, void* data);
     static void onCancel(Fl_Widget* w, void* data);
     static void onApply(Fl_Widget* w, void* data);

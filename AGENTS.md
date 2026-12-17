@@ -52,7 +52,8 @@ compiles and the tests pass.
   Advanced. No other surface writes a provider key.
 - **No API key ships with the binary.** Keys belong to the user, are stored with
   DPAPI (Windows) or a 0600 file (Linux), and a provider without a key is
-  skipped, not asked anonymously.
+  skipped, not asked anonymously. The optional proxy password uses the same
+  store and never enters `settings.ini`.
 - **Never download a whole file to hash it.** When the metadata carries no
   whole-file SHA-256 and the file is not already on disk, the answer is exactly
   `VT no disponible antes de descargar el archivo completo.` That is about a
@@ -158,7 +159,8 @@ header.
 | Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
-| Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` |
+| Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` (provider ids and key normalisation) |
+| Secrets | `src/SecretStore.*` (DPAPI on Windows or a 0600 file on Linux, outside `settings.ini`; provider keys and the proxy password) |
 | Security window | `src/SecurityDialog.*` (the provider keys and the protected download folder, opened from the toolbar shield) |
 | Quarantine | `src/Quarantine.*` (the no-execute download folder), `src/QuarantineArchive.*` (what a RAR/ZIP in it holds, and the entries safe to extract and hash) |
 | No execute | `src/NoExecute.*` (the one folder-sealing rule quarantine and the protected download folder share) |
@@ -168,7 +170,7 @@ header.
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
-| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/PeerEncryption.*`, `src/AntivirusExclusion.*` |
+| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/AntivirusExclusion.*` |
 
 The window logo is the one binary payload in the tree. The PNG
 (`src/assets/window-logo.png`) is the source of truth and CMake turns it into
@@ -188,6 +190,8 @@ The owner of each rule:
 | Can its index be read before downloading? | `ArchiveInspector::canListBeforeDownload()` |
 | Which hash may be sent to a provider? | `SecurityHashes`, `findReputationTarget()` |
 | Which proxy settings does an HTTP session use? | `HttpClient::proxyFlagsWithoutDetection` (manual proxy and PAC kept; automatic discovery dropped) |
+| Which proxy and kill switch apply to torrent traffic? | `ProxyConfig` (validation, storage and libtorrent mapping; the password goes through `SecretStore`, never `settings.ini`) |
+| Where are provider keys and the proxy password stored? | `SecretStore` (DPAPI on Windows, 0600 file on Linux) |
 | Who waits for a VirusTotal analysis after an upload? | `VirusTotalProvider::waitForAnalysis` (bounded poll) |
 | Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
 | Can a file in a sealed folder run? | `NoExecute` (the ACE/permission rule and the OS check; used by `Quarantine` and `ProtectedDownload`) |
@@ -209,7 +213,7 @@ The owner of each rule:
 | What does an archive check print? | `archiveSummary()` + `archiveCheckMessage()` in `SecurityReputation.*` |
 | How is a size printed? | `Format::bytes()` / `Format::perSecond()` |
 | What does the peer encryption policy mean? | `PeerEncryption` (Off/Prefer/Require mapped to libtorrent's in/out policy and allowed level; unknown falls back to Prefer) |
-| Which libtorrent settings does a session use? | `TorrentSession` (download), `ArchiveProbeSession` (probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys |
+| Which libtorrent settings does a session use? | `TorrentSession` (download), `TorrentFileList` (magnet probe), `ArchiveProbeSession` (archive probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys and `ProxyConfig` writes the proxy and kill-switch keys |
 
 ## Conventions
 
@@ -251,6 +255,11 @@ The owner of each rule:
 - **A probe that already knows its peers does not join the DHT.** The
   discovery is off when the caller handed the session its endpoints, which
   also keeps the probe from talking to the public routers.
+- **Every libtorrent session follows the user's proxy and kill switch.**
+  `TorrentSession`, `TorrentFileList`, `ArchiveProbeSession` and
+  `TorrentFileHashTask` all call `ProxyConfig::applyTo()` with
+  `ProxyConfig::load()` after their own discovery switches, so the kill switch
+  wins and a new session must not skip it.
 
 ## Recipes
 

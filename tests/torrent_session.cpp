@@ -5,6 +5,7 @@
 // answer, or the next start rechecks from an older state. This test adds a real
 // torrent to a real session (no peers, no network) and checks that shutdown
 // leaves resume data behind.
+#include "ProxyConfig.h"
 #include "SettingsManager.h"
 #include "SystemUtils.h"
 #include "TorrentSession.h"
@@ -13,6 +14,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <string>
 #include <thread>
 
 int main() {
@@ -25,13 +27,26 @@ int main() {
     // Nothing in this test should reach the network: no discovery, no port
     // mapping, and an ephemeral listening port.
     settings.setListenPort(0);
-    settings.setDHTEnabled(false);
-    settings.setLSDEnabled(false);
-    settings.setUPnPEnabled(false);
-    settings.setNATPMPEnabled(false);
+    // Discovery preferences are on in the test on purpose: the proxy kill
+    // switch below must override them before the session starts. The proxy
+    // itself points at a closed loopback port, so nothing leaves the machine.
+    settings.setDHTEnabled(true);
+    settings.setLSDEnabled(true);
+    settings.setUPnPEnabled(true);
+    settings.setNATPMPEnabled(true);
     settings.setPEXEnabled(false);
     settings.setPeerEncryptionPolicy(2);
-    settings.save();
+    ProxyConfig::Settings proxy;
+    proxy.type = ProxyConfig::Socks5Auth;
+    proxy.host = "127.0.0.1";
+    proxy.port = 1;
+    proxy.username = "user";
+    proxy.password = "secret";
+    proxy.killSwitch = true;
+    std::string proxyError;
+    testsupport::ok(ProxyConfig::save(proxy, proxyError),
+                    "the proxy settings save%s%s",
+                    proxyError.empty() ? "" : ": ", proxyError.c_str());
 
     std::error_code ec;
     const fs::path root =
@@ -49,6 +64,27 @@ int main() {
                 active.get_int(lt::settings_pack::in_enc_policy) ==
                     lt::settings_pack::pe_forced,
             "the required peer encryption policy reaches the session");
+        testsupport::ok(
+            active.get_int(lt::settings_pack::proxy_type) ==
+                    lt::settings_pack::socks5_pw &&
+                active.get_str(lt::settings_pack::proxy_hostname) ==
+                    "127.0.0.1" &&
+                active.get_int(lt::settings_pack::proxy_port) == 1 &&
+                active.get_str(lt::settings_pack::proxy_username) == "user" &&
+                active.get_str(lt::settings_pack::proxy_password) == "secret",
+            "the authenticated proxy reaches the session");
+        testsupport::ok(
+            active.get_bool(lt::settings_pack::proxy_peer_connections) &&
+                active.get_bool(lt::settings_pack::proxy_tracker_connections) &&
+                active.get_bool(lt::settings_pack::proxy_hostnames),
+            "peers, trackers and hostnames all use the proxy");
+        testsupport::ok(
+            !active.get_bool(lt::settings_pack::enable_dht) &&
+                !active.get_bool(lt::settings_pack::enable_lsd) &&
+                !active.get_bool(lt::settings_pack::enable_upnp) &&
+                !active.get_bool(lt::settings_pack::enable_natpmp),
+            "the kill switch disables discovery even when its preferences are "
+            "on");
     }
     testsupport::ok(session.addTorrentFile(torrentPath.string(),
                                            (root / "download").string()),

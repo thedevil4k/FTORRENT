@@ -1,5 +1,6 @@
 #include "ArchiveProbeSession.h"
 
+#include "ProxyConfig.h"
 #include "TorrentFileList.h"
 #include "Version.h"
 
@@ -74,6 +75,9 @@ lt::settings_pack probeSettings(bool discovery) {
     sp.set_str(lt::settings_pack::user_agent, Version::httpUserAgent());
     sp.set_int(lt::settings_pack::active_limit, 2);
     sp.set_int(lt::settings_pack::alert_queue_size, 50000);
+    // The probe is torrent traffic too, so the user's proxy and kill switch
+    // apply; the kill switch wins over the discovery switches set above.
+    (void)ProxyConfig::applyTo(sp, ProxyConfig::load());
     return sp;
 }
 

@@ -7,6 +7,7 @@
 #include "FolderAccess.h"
 #include "PreferencesDialog.h"
 #include "ProtectedDownload.h"
+#include "ProxyConfig.h"
 #include "SettingsManager.h"
 #include "test_support.h"
 
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -59,6 +61,35 @@ Fl_Choice* firstChoice(Fl_Widget* widget) {
         }
     }
     return nullptr;
+}
+
+void collectInputs(Fl_Widget* widget, std::vector<Fl_Input*>& out) {
+    if (auto* input = dynamic_cast<Fl_Input*>(widget)) {
+        out.push_back(input);
+        return;
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            collectInputs(group->child(i), out);
+        }
+    }
+}
+
+bool hasOverlappingChildren(Fl_Group* group) {
+    if (!group) return false;
+    for (int i = 0; i < group->children(); ++i) {
+        Fl_Widget* a = group->child(i);
+        if (!a->visible()) continue;
+        for (int j = i + 1; j < group->children(); ++j) {
+            Fl_Widget* b = group->child(j);
+            if (!b->visible()) continue;
+            if (a->x() < b->x() + b->w() && b->x() < a->x() + a->w() &&
+                a->y() < b->y() + b->h() && b->y() < a->y() + a->h()) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 Fl_Box* boxStartingWith(Fl_Widget* widget, const char* prefix) {
@@ -270,13 +301,65 @@ int main() {
             "the unimplemented local-network switch is gone");
     }
 
+    testsupport::section("the proxy and kill switch reach the settings");
+    {
+        std::string error;
+        ProxyConfig::Settings cleared;
+        cleared.type = ProxyConfig::Off;
+        ProxyConfig::save(cleared, error);
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* connection =
+            dynamic_cast<Fl_Group*>(byLabel(&dialog, "Connection"));
+        Fl_Choice* proxyType = connection ? firstChoice(connection) : nullptr;
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        Fl_Check_Button* kill = dynamic_cast<Fl_Check_Button*>(
+            byLabel(&dialog, "Block all traffic outside the proxy "
+                             "(kill switch)"));
+        testsupport::ok(connection && proxyType && ok && kill,
+                        "the Connection tab has the proxy controls and OK");
+        if (connection && proxyType && ok && kill) {
+            testsupport::ok(!hasOverlappingChildren(connection),
+                            "no two Connection-tab widgets share pixels");
+            testsupport::ok(proxyType->value() == 0,
+                            "a fresh install starts with no proxy");
+            std::vector<Fl_Input*> inputs;
+            collectInputs(connection, inputs);
+            testsupport::ok(inputs.size() == 8,
+                            "the Connection tab has its four limit fields "
+                            "and four proxy fields");
+            if (inputs.size() == 8) {
+                // Creation order: listen port, max down, max up, max
+                // connections, then proxy host, port, username, password.
+                proxyType->value(ProxyConfig::Socks5Auth);
+                proxyType->do_callback();
+                inputs[4]->value("127.0.0.1");
+                inputs[5]->value("9050");
+                inputs[6]->value("alice");
+                inputs[7]->value("s3cret");
+                kill->value(1);
+                ok->do_callback();
+                const ProxyConfig::Settings saved = ProxyConfig::load();
+                testsupport::ok(
+                    saved.type == ProxyConfig::Socks5Auth &&
+                        saved.host == "127.0.0.1" && saved.port == 9050 &&
+                        saved.username == "alice" &&
+                        saved.password == "s3cret" && saved.killSwitch,
+                    "OK stored the authenticated proxy and the kill switch");
+            }
+        }
+        ProxyConfig::save(cleared, error);
+    }
+
     testsupport::section("the peer encryption choice reaches the settings");
     {
         settings.setPeerEncryptionPolicy(1);
         settings.save();
         PreferencesDialog dialog;
         testsupport::forceLayout(&dialog);
-        Fl_Choice* encryption = firstChoice(&dialog);
+        Fl_Group* bittorrent =
+            dynamic_cast<Fl_Group*>(byLabel(&dialog, "BitTorrent"));
+        Fl_Choice* encryption = bittorrent ? firstChoice(bittorrent) : nullptr;
         Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
         testsupport::ok(encryption != nullptr && ok != nullptr,
                         "the encryption choice and OK are in the window");

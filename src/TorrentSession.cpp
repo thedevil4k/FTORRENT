@@ -16,6 +16,7 @@
 #include "SystemUtils.h"
 #include "PeerLatency.h"
 #include "PeerEncryption.h"
+#include "ProxyConfig.h"
 #include "RamMode.h"
 #include "SecurityEvents.h"
 #include "TorrentItem.h"
@@ -99,6 +100,11 @@ bool TorrentSession::initialize() {
         // Peer protocol encryption follows the user's policy; see
         // PeerEncryption for why the payload level stays negotiable.
         PeerEncryption::applyTo(params.settings, sm.getPeerEncryptionPolicy());
+
+        // Proxy and kill switch come after the discovery switches above so an
+        // enabled kill switch can override them and keep DHT/LSD/UPnP/NAT-PMP
+        // off even when the stored toggles are on.
+        (void)ProxyConfig::applyTo(params.settings, ProxyConfig::load());
 
         // Default trackers for bootstrapping if needed
         params.settings.set_str(

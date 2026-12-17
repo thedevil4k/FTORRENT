@@ -31,6 +31,11 @@ Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
 - RAM usage mode: **ECO** (zero buffer), **NORMAL** (balanced), **TURBO** (max buffer)
 - Global up/down rate limits, connection limits and listen port in Preferences
 
+**Proxy and kill switch**
+- The Connection tab can route tracker, peer and web-seed traffic through a SOCKS5 or HTTP proxy, with optional authentication and destination hostnames resolved through the proxy; the kill switch also turns off DHT, LSD, UPnP and NAT-PMP and leaves torrent traffic failing closed when the proxy cannot be reached
+- The same rule covers the throwaway magnet, archive and quarantine sessions; the proxy password is stored with DPAPI on Windows or a 0600 file on Linux, never in `settings.ini`, and changes apply on restart
+- It is not an OS firewall: search, provider and public-IP requests still use the system network, HTTP proxies cannot carry UDP trackers (use SOCKS5), and the proxy hostname itself is resolved locally
+
 **Search**
 - Search torrents from the toolbar across SolidTorrents, BitSearch, Nyaa.si, The Pirate Bay (HTML and its apibay API), BTDig, Pirate Face, LimeTorrents, YTS Movies and EliteTorrent — with a proxy/mirror fallback wherever the site offers one
 - A status dot next to each engine: green = reachable, red = unreachable, gray = not checked yet (checked once per session, in the background, when you first open search)
@@ -42,7 +47,7 @@ Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
 
 **Network monitor** — the globe button opens what the engine is connected to: every peer link with its torrent, address, port, direction, encryption state, client, rates and progress, plus the events libtorrent reported (peers banned, invalid requests, torrent, file and tracker errors). It shows the connections FTorrent has, not packet contents: there is no capture in this build.
 
-**Preferences** — four tabs: General (download path with separate read/write/execute permissions the OS reports for it, a button to switch to the protected folder, antivirus exclusion status, autostart, tray, public IP), Connection (listen port, rate and connection limits), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption Off/Prefer/Require, applied on restart) and Advanced (user agent).
+**Preferences** — four tabs: General (download path with separate read/write/execute permissions the OS reports for it, a button to switch to the protected folder, antivirus exclusion status, autostart, tray, public IP), Connection (listen port, rate and connection limits, SOCKS5/HTTP proxy with optional authentication and the kill switch), BitTorrent (DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption Off/Prefer/Require, applied on restart) and Advanced (user agent).
 
 **Security** — the shield button in the toolbar (its icon is `security.png`) opens the provider keys in their own window: the VirusTotal API key and the MalwareBazaar Auth-Key, each with **Get free key**, **Save key** and **Remove key**. They are stored by the OS rather than in `settings.ini`, and the window shows the full path of the file that holds each one, selectable so it can be copied. The window is the only place that writes them. It also offers a **protected download folder**: a new or empty folder that becomes the default save path for every torrent (Add Torrent can still pick another one for that download), with the files inside denied execute permission.
 
@@ -171,17 +176,18 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `archive_local` | a downloaded archive read in place through `ArchiveCheckTask`: a plain ZIP lists, a password-protected RAR reports the lock instead of an empty listing (built when libarchive is found) |
 | `security_analyzer` | metadata heuristics: file families, hostile names, activation keywords, the torrent title, symlinks, torrent-level counts and the non-verdict wording |
 | `security_badge` | risk labels/palette, name sanitising and the rendered shield |
-| `security_keys` | the key store: round trip, removal, per-file separation and the absence of the key from the stored bytes |
+| `security_keys` | the secret store through the provider key layer: round trip, removal, per-file separation and the absence of the key from the stored bytes |
+| `proxy_config` | SOCKS5/HTTP mapping, the kill switch turning discovery off, the invalid port failing closed, the password stored outside `settings.ini`, and credentials cleared when the proxy stops using them |
 | `security_dialog` | the Security window: one secret field and one Save/Remove pair per provider, the real key-file path shown for each, pasted keys normalised, removing one key leaving the other alone, and creating a protected folder that seals a file written afterwards |
 | `quarantine` | the no-execute download folder: creation under the temp directory, a file still readable for hashing after sealing, a nested file inheriting the rule, and complete removal |
 | `protected_download` | the preferred download folder: a new or empty folder is accepted, a populated one is refused and keeps its permissions, files written later inherit the rule, and a deleted folder is recreated and sealed before use |
 | `folder_access` | the OS's answer for a path: a real folder is readable/writable/enterable, a sealed file stays readable but cannot run, a missing path claims nothing, and an ordinary executable is still reported as executable |
-| `preferences_dialog` | the General tab: read/write/execute shown and colored separately, the antivirus line present, the protected folder shown when it is on, the button switching to it, and OK either keeping it or turning it off with a warning |
+| `preferences_dialog` | the General tab: read/write/execute shown and colored separately, the antivirus line present, the protected folder shown when it is on, the button switching to it, and OK either keeping it or turning it off with a warning; the Connection tab's proxy controls have no overlapping widgets and save an authenticated proxy and kill switch; the BitTorrent encryption choice is stored |
 | `peer_latency` | how peer round-trip samples become one number: unusable samples dropped, the median chosen, and no sample reported as -1 |
-| `settings_manager` | one configuration directory, an atomic save that leaves no truncated file behind, and 0700/0600 permissions on POSIX |
+| `settings_manager` | one configuration directory, an atomic save that leaves no truncated file behind, malformed numbers falling back to the default, and 0700/0600 permissions on POSIX |
 | `antivirus_exclusion` | the exclusion match by whole path component, separators and case, and the platform probe's honest "not available" |
 | `single_instance` | one process per configuration directory: the first acquires the lock, the second is refused with a reason |
-| `torrent_session` | a real session adds a torrent and writes its resume data on shutdown (no peers, no network) |
+| `torrent_session` | a real session adds a torrent, applies the peer encryption policy and the authenticated proxy with the kill switch overriding discovery, and writes its resume data on shutdown (no peers, no network) |
 | `open_folder` | the POSIX opener gets a path as one literal argument and no shell interprets it (skipped where the opener is not xdg-open) |
 | `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), and a RAR/ZIP read in place: runnable entries and accompanying opaque data extracted and hashed under the shared cap, a traversal name kept inside the folder, opaque data alone left packed, a password-protected archive reported, and everything sealed (built when libarchive is found) |
 | `reputation` | provider parsing from canned answers, the service's states and wording, and the exact no-hash sentence |
@@ -231,6 +237,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 
 ## What changed recently
 
+- **Proxy and kill switch.** The Connection tab can route tracker, peer and web-seed traffic through SOCKS5 or HTTP (with optional authentication), with destination hostnames resolved through the proxy; the kill switch also turns off DHT, LSD, UPnP and NAT-PMP and fails closed when the proxy is unreachable. Probes and quarantine downloads follow the same rule, the proxy password never enters `settings.ini`, and settings can now be read safely from worker threads.
 - **The suite can run under sanitizers.** A CMake option builds the tests with ASan and UBSan (GCC/Clang), and a CI job runs the headless half with leak detection and the UI half under xvfb. The first run is clean: 35/35 offline tests, with only FLTK/fontconfig leaks at exit.
 - **More search engines.** LimeTorrents, YTS Movies and EliteTorrent join the catalogue: the first two turn the info hash the listing publishes into a magnet, and EliteTorrent's magnet is decoded from the ad shortener on each result's detail page.
 - **A huge file list no longer freezes Add Torrent.** The first 5000 rows are drawn, every file stays selected in a model, and **Show all** adds the rest; the same model feeds the priority list, the hash and archive targets, so nothing hidden is silently skipped.

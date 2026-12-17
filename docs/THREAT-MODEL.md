@@ -8,8 +8,8 @@ it.
 
 - **The user's files and machine.** A downloaded file must never start on its
   own, and FTorrent must never write outside the folder the user chose.
-- **Provider credentials.** The VirusTotal API key and the MalwareBazaar
-  Auth-Key are the user's, not the application's.
+- **Credentials.** The VirusTotal API key, the MalwareBazaar Auth-Key and an
+  optional proxy password are the user's, not the application's.
 - **Privacy.** Which torrents the user opens, which files are hashed or looked
   up, and the user's IP address.
 - **Integrity of the answer.** A risk level or a reputation line must not be
@@ -63,8 +63,9 @@ same-user attackers are outside what the no-execute rule can stop.
   entries, and reading a downloaded file for hashing or archive listing
   requires a plain relative path inside the torrent (no absolute path, no
   symlink, no `..`).
-- **Keys.** Stored with DPAPI on Windows or a 0600 file in a 0700 directory on
-  Linux, outside `settings.ini`.
+- **Keys and passwords.** Provider keys and the optional proxy password are
+  stored with DPAPI on Windows or a 0600 file in a 0700 directory on Linux,
+  outside `settings.ini`.
 - **Providers.** Asked only after a click; a lookup sends only the SHA-256;
   the file itself is uploaded only from the explicit button or the opt-in
   checkbox, with confirmation and a 32 MiB cap.
@@ -81,6 +82,16 @@ same-user attackers are outside what the no-execute rule can stop.
   unencrypted peers in both directions). It raises the cost of passive traffic
   inspection but is not anonymity and does not hide the user's address from
   trackers or peers.
+- **Torrent traffic can go through a proxy, with a kill switch.** Preferences
+  offers SOCKS5 or HTTP, with optional authentication, for tracker, peer and
+  web-seed traffic, resolving destination hostnames through the proxy when
+  supported. Libtorrent does not fall back to a direct connection while a proxy
+  is selected; the kill switch additionally turns off DHT, LSD, UPnP and
+  NAT-PMP. The main session and every throwaway probe or quarantine download
+  apply the same rule. It is not a VPN, network-interface binding or OS
+  firewall: search, provider API and public-IP HTTP requests still use the
+  system network, an HTTP proxy cannot carry UDP trackers, the proxy hostname
+  is resolved locally, and changes apply on restart.
 
 ## Known gaps and accepted risks
 
@@ -118,10 +129,13 @@ These are real today; the list is not an excuse, it is the backlog.
 - **Public IP lookup contacts a third party.** When the user turns it on,
   FTorrent asks `ipinfo.io` over HTTPS for the public address, which reveals the
   user's address to that service. It is opt-in and off by default.
-- **Trackers and discovery are on by default** (DHT, LSD, PEX, UPnP, NAT-PMP,
-  and the trackers embedded in the torrent). Peer encryption defaults to Prefer
-  only; a privacy-conscious user has to turn discovery off and can require
-  encryption, but there is no proxy or VPN binding or kill switch yet.
+- **Trackers and discovery are on by default and there is no OS-level kill
+  switch.** DHT, LSD, PEX, UPnP, NAT-PMP and the trackers embedded in the
+  torrent are enabled by default; peer encryption defaults to Prefer and the
+  proxy is off. The Connection tab's proxy and kill switch cover torrent
+  traffic and its throwaway sessions, but not search/provider HTTP requests,
+  and they are not a VPN, network-interface binding or firewall. A
+  privacy-conscious user has to configure those explicitly.
 
 ## Non-goals
 

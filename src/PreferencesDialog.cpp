@@ -3,6 +3,7 @@
 #include "FolderAccess.h"
 #include "PeerEncryption.h"
 #include "ProtectedDownload.h"
+#include "ProxyConfig.h"
 #include "SettingsManager.h"
 #include "Version.h"
 #include <FL/Fl.H>
@@ -155,6 +156,69 @@ void PreferencesDialog::createConnectionTab() {
     m_maxConnections = new Fl_Int_Input(180, 160, 100, 25);
     m_maxConnections->value("200");
 
+    // Proxy and kill switch. The mapping to libtorrent lives in ProxyConfig;
+    // this tab only collects the values and validates them before saving.
+    Fl_Box* proxyHeader =
+        new Fl_Box(20, 190, 540, 20, "Proxy (BitTorrent traffic)");
+    proxyHeader->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    proxyHeader->labelfont(FL_BOLD);
+
+    Fl_Box* proxyLabel = new Fl_Box(20, 214, 80, 25, "Proxy:");
+    proxyLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_proxyType = new Fl_Choice(100, 214, 220, 25);
+    m_proxyType->add("None");
+    m_proxyType->add("SOCKS5");
+    m_proxyType->add("SOCKS5 with authentication");
+    m_proxyType->add("HTTP");
+    m_proxyType->add("HTTP with authentication");
+    m_proxyType->callback(onProxyTypeChanged, this);
+    m_proxyType->tooltip(
+        "Proxy for trackers, peers and web seeds. SOCKS5 also carries UDP "
+        "trackers; an HTTP proxy cannot. None means a direct connection.");
+
+    Fl_Box* proxyHint =
+        new Fl_Box(335, 214, 240, 25, "Changes apply on restart");
+    proxyHint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    proxyHint->labelsize(11);
+    proxyHint->labelcolor(fl_rgb_color(100, 100, 100));
+
+    Fl_Box* proxyHostLabel = new Fl_Box(20, 244, 80, 25, "Host:");
+    proxyHostLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_proxyHost = new Fl_Input(100, 244, 200, 25);
+
+    Fl_Box* proxyPortLabel = new Fl_Box(310, 244, 45, 25, "Port:");
+    proxyPortLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_proxyPort = new Fl_Int_Input(360, 244, 70, 25);
+
+    Fl_Box* proxyUserLabel = new Fl_Box(20, 274, 80, 25, "Username:");
+    proxyUserLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_proxyUsername = new Fl_Input(100, 274, 140, 25);
+
+    Fl_Box* proxyPasswordLabel = new Fl_Box(250, 274, 90, 25, "Password:");
+    proxyPasswordLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_proxyPassword = new Fl_Secret_Input(345, 274, 140, 25);
+    m_proxyPassword->tooltip(
+        "Stored outside settings.ini: encrypted with Windows DPAPI on "
+        "Windows, or in a 0600 file on Linux.");
+
+    m_killSwitch = new Fl_Check_Button(
+        20, 302, 540, 25, "Block all traffic outside the proxy (kill switch)");
+    m_killSwitch->tooltip(
+        "Routes tracker, peer and web-seed traffic through the proxy, turns "
+        "off DHT, LSD, UPnP and NAT-PMP, and blocks torrent traffic if the "
+        "proxy cannot be reached. This is not an OS firewall: other apps are "
+        "unaffected.");
+
+    m_proxyNote = new Fl_Box(
+        20, 332, 550, 48,
+        "All torrent traffic goes through the proxy and hostnames are resolved "
+        "there. The kill switch also turns off DHT, LSD, UPnP and NAT-PMP and "
+        "blocks torrent traffic if the proxy is unreachable. Search and report "
+        "requests still use the system network.");
+    m_proxyNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    m_proxyNote->labelsize(11);
+    m_proxyNote->labelcolor(fl_rgb_color(100, 100, 100));
+
     m_connectionTab->end();
 }
 
@@ -289,6 +353,16 @@ void PreferencesDialog::loadSettings() {
     m_maxDownloadRate->value(maxDown.str().c_str());
     m_maxUploadRate->value(maxUp.str().c_str());
     m_maxConnections->value(maxConn.str().c_str());
+
+    const ProxyConfig::Settings proxy = ProxyConfig::load();
+    m_proxyType->value(ProxyConfig::normalizeType(proxy.type));
+    m_proxyHost->value(proxy.host.c_str());
+    const std::string proxyPortText = std::to_string(proxy.port);
+    m_proxyPort->value(proxyPortText.c_str());
+    m_proxyUsername->value(proxy.username.c_str());
+    m_proxyPassword->value(proxy.password.c_str());
+    m_killSwitch->value(proxy.killSwitch ? 1 : 0);
+    updateProxyControls();
 
     // BitTorrent
     m_enableDHT->value(settings.getDHTEnabled() ? 1 : 0);
@@ -426,8 +500,52 @@ void PreferencesDialog::saveSettings() {
     // Advanced
     settings.setUserAgent(m_userAgent->value());
 
-    settings.save();
+    std::string proxyError;
+    // ProxyConfig::save writes settings.ini too, so the ordinary settings
+    // above and the proxy keys are persisted in the same atomic save.
+    if (!ProxyConfig::save(currentProxySettings(), proxyError)) {
+        fl_alert("Could not save the proxy settings:\n%s", proxyError.c_str());
+    }
     updatePathStatus();
+}
+
+ProxyConfig::Settings PreferencesDialog::currentProxySettings() const {
+    ProxyConfig::Settings proxy;
+    proxy.type = m_proxyType ? ProxyConfig::normalizeType(m_proxyType->value())
+                             : ProxyConfig::Off;
+    proxy.host =
+        m_proxyHost && m_proxyHost->value() ? m_proxyHost->value() : "";
+    proxy.port =
+        m_proxyPort && m_proxyPort->value() ? atoi(m_proxyPort->value()) : 0;
+    proxy.username = m_proxyUsername && m_proxyUsername->value()
+                         ? m_proxyUsername->value()
+                         : "";
+    proxy.password = m_proxyPassword && m_proxyPassword->value()
+                         ? m_proxyPassword->value()
+                         : "";
+    proxy.killSwitch = m_killSwitch && m_killSwitch->value() != 0;
+    return proxy;
+}
+
+void PreferencesDialog::updateProxyControls() {
+    if (!m_proxyType) return;
+    const int type = ProxyConfig::normalizeType(m_proxyType->value());
+    const bool enabled = type != ProxyConfig::Off;
+    const bool auth = ProxyConfig::requiresAuthentication(type);
+    const auto setEnabled = [](Fl_Widget* widget, bool on) {
+        if (!widget) return;
+        if (on) {
+            widget->activate();
+        } else {
+            widget->deactivate();
+        }
+    };
+    setEnabled(m_proxyHost, enabled);
+    setEnabled(m_proxyPort, enabled);
+    setEnabled(m_proxyUsername, auth);
+    setEnabled(m_proxyPassword, auth);
+    setEnabled(m_killSwitch, enabled);
+    if (!enabled && m_killSwitch) m_killSwitch->value(0);
 }
 
 void PreferencesDialog::applySettings() {
@@ -458,6 +576,13 @@ bool PreferencesDialog::validateSettings() {
     int maxConn = atoi(m_maxConnections->value());
     if (maxConn < 2 || maxConn > 10000) {
         fl_alert("Max connections must be between 2 and 10000");
+        m_tabs->value(m_connectionTab);
+        return false;
+    }
+
+    std::string proxyError;
+    if (!ProxyConfig::validate(currentProxySettings(), proxyError)) {
+        fl_alert("%s", proxyError.c_str());
         m_tabs->value(m_connectionTab);
         return false;
     }
@@ -532,6 +657,11 @@ void PreferencesDialog::onUseProtectedPath(Fl_Widget*, void* data) {
 
     dlg->m_downloadPath->value(path.c_str());
     dlg->updatePathStatus();
+}
+
+void PreferencesDialog::onProxyTypeChanged(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<PreferencesDialog*>(data);
+    if (dlg) dlg->updateProxyControls();
 }
 
 void PreferencesDialog::onRandomPort(Fl_Widget*, void* data) {

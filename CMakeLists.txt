@@ -124,6 +124,8 @@ set(SOURCES
     src/MagnetDecoder.cpp
     src/RamMode.cpp
     src/PeerEncryption.cpp
+    src/ProxyConfig.cpp
+    src/SecretStore.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
     src/MainWindowSearch.cpp
@@ -207,6 +209,8 @@ set(HEADERS
     src/MagnetDecoder.h
     src/RamMode.h
     src/PeerEncryption.h
+    src/ProxyConfig.h
+    src/SecretStore.h
     src/AssetLoader.h
     src/ToolbarLayout.h
     src/MainWindow.h

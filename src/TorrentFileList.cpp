@@ -1,5 +1,6 @@
 #include "TorrentFileList.h"
 #include "HttpClient.h"
+#include "ProxyConfig.h"
 #include "SystemUtils.h"
 #include "SecurityHashes.h"
 #include "Version.h"
@@ -190,6 +191,10 @@ bool resolveFromMagnet(const std::string& magnet,
     sp.set_int(lt::settings_pack::alert_queue_size, 50000);
     // Keep the probe from becoming an upload source; see below.
     sp.set_int(lt::settings_pack::upload_rate_limit, 16 * 1024);
+    // A throwaway probe is still torrent traffic: it follows the user's proxy
+    // and kill switch like the main session, and the kill switch overrides the
+    // discovery switches above.
+    (void)ProxyConfig::applyTo(sp, ProxyConfig::load());
 
     lt::session_params params(sp);
     std::unique_ptr<lt::session> ses;
