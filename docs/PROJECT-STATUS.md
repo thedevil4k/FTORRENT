@@ -6,7 +6,8 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `0df7cef` (Bind torrent traffic to a network interface)
+- **HEAD:** `f253857` (Take torrent status from the engine instead of polling
+  each handle)
 - **Last status update:** 18 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
@@ -15,8 +16,16 @@ is the state of the work.
 
 ## Where we stopped (read this first)
 
-The **network-interface (VPN) binding batch is committed and pushed** as
-`0df7cef`, on top of `16ac032`. What landed, in order:
+The **event-driven engine update is committed and pushed** as `f253857`, the
+first item of Phase 2 that was still open. `TorrentSession` asks for
+`post_torrent_updates()` and `TorrentItem::updateFromStatus()` copies what
+libtorrent built on its own thread, so the UI thread no longer calls `status()`
+once per handle; see the phase 2 notes below for the rate rule that came out of
+reading libtorrent's source and for the test that pins it. CI run #105 on that
+commit is green on every job.
+
+Before it, the **network-interface (VPN) binding batch is committed and pushed**
+as `0df7cef`, on top of `16ac032`. What landed, in order:
 
 1. `src/NetworkBinding.{h,cpp}` - the single owner of what a chosen interface
    means for libtorrent, including adapter enumeration, validation and the
@@ -58,6 +67,12 @@ commit (`0df7cef`), the push, the Linux and sanitizer runs above, the portable
 package rebuilt from `0df7cef` (path and hashes below) and CI run #104 (every
 job green, `build-flatpak` and `release` skipped) all landed in the same
 sitting.
+
+The `f253857` batch that followed it was verified the same way on its own tree
+(all of it with the uncommitted work in the build): Windows 44/44, Linux 44/44,
+ASan+UBSan 44/44, cppcheck 128/128 with no findings, `check_invariants.py`
+17/17, `clang-format` clean on every file it touches, and CI run #105 green on
+every job.
 
 ## The batch, in detail
 
@@ -137,7 +152,7 @@ embedded newline (`wg0\neth1`) as the rejected case.
 | Fuzzing | Harnesses for four parsers, no crashes found |
 | Code signing / signed updates | Deferred to 1.0 |
 | `std::regex` cost | **Measured**: linear on the shipped selectors, bounded by the 5 MiB body cap, guarded by a test |
-| Work on the UI thread | The public-IP lookup, the peer-latency sample, the hash download, the archive check, the local file hash and the resume-data write all run on workers; nothing in the UI timer blocks |
+| Work on the UI thread | The public-IP lookup, the peer-latency sample, the hash download, the archive check, the local file hash and the resume-data write all run on workers; the per-torrent status is built by libtorrent and handed over in batches, not polled per handle; nothing in the UI timer blocks |
 
 ## The phase plan
 
@@ -309,6 +324,7 @@ EliteTorrent.
 ## Recent commits
 
 ```
+f253857 Take torrent status from the engine instead of polling each handle
 0df7cef Bind torrent traffic to a network interface
 fad767a Add an IP blocklist for peers and trackers
 663679f Make the blocking fetch test react to cancellation
@@ -349,15 +365,15 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 44/44 in 21.6 s, warnings-as-errors, on `0df7cef` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 44/44 on `0df7cef`, warnings-as-errors, incremental reconfigure |
+| Windows build + offline suite | 44/44 in 21.6 s, warnings-as-errors, on `0df7cef` and again on `f253857` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 44/44 on `0df7cef` and on `f253857`, warnings-as-errors, incremental reconfigure |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 128 files, exit 0, no findings (on the tree that became `0df7cef`) |
+| cppcheck 2.19, warning/performance/portability | 128 files, exit 0, no findings (on `0df7cef` and on `f253857`) |
 | `check_invariants.py` | 17/17 |
-| ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` and on `f253857` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #104 on `0df7cef`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #103 on `fad767a` and run #102 on `3f26641` were also green |
+| GitHub CI | run #105 on `f253857`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #104 on `0df7cef`, run #103 on `fad767a` and run #102 on `3f26641` were also green |
 
 The portable build `D:\FTorrent-0.6.0-win64-portable-test-0df7cef` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
