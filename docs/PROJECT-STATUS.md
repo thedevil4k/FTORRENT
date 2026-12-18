@@ -6,7 +6,7 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `8adea5a` (Measure the engine tick instead of arguing about it)
+- **HEAD:** `b8eafdd` (Report the engine timings without gating on them)
 - **Last status update:** 18 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
@@ -15,13 +15,14 @@ is the state of the work.
 
 ## Where we stopped (read this first)
 
-The **benchmark batch is committed and pushed** as `8adea5a`: Phase 2's last
-open item that was about measurement rather than about features. It adds
-`tests/engine_benchmark.cpp`, which runs the old per-handle `status()` sweep and
-one engine tick side by side on the same session and prints both, and it fixes
-the flaky `add_torrent_dialog_hash` on the way (`2d1ccf2`). What the benchmark
-found, and why its scaling ratio is printed but not asserted, is under Phase 2
-below.
+The **benchmark batch is committed and pushed** as `8adea5a`, corrected by
+`b8eafdd`: Phase 2's last open item that was about measurement rather than about
+features. It adds `tests/engine_benchmark.cpp`, which runs the old per-handle
+`status()` sweep and one engine tick side by side on the same session and prints
+both, and it fixes the flaky `add_torrent_dialog_hash` on the way (`2d1ccf2`).
+The follow-up removed the timing gates the first version asserted: CI's
+sanitizer runner reversed the comparison, which is exactly what the numbers are
+too fragile for. CI run #107 on `b8eafdd` is green on every job.
 
 Before it, the **event-driven engine update is committed and pushed** as
 `f253857`, the other Phase 2 item that was open. `TorrentSession` asks for
@@ -355,6 +356,7 @@ EliteTorrent.
 ## Recent commits
 
 ```
+b8eafdd Report the engine timings without gating on them
 8adea5a Measure the engine tick instead of arguing about it
 2d1ccf2 Join the quarantine worker before the dialog test exits
 f253857 Take torrent status from the engine instead of polling each handle
@@ -406,7 +408,7 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` and on `f253857` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #105 on `f253857`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #104 on `0df7cef`, run #103 on `fad767a` and run #102 on `3f26641` were also green |
+| GitHub CI | run #107 on `b8eafdd`: every job green, including `test-windows` and the sanitizer job; run #106 on `8adea5a` failed only `engine_benchmark` under ASan (the gate this batch removed); run #105 on `f253857`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #104 on `0df7cef`, run #103 on `fad767a` and run #102 on `3f26641` were also green |
 
 The portable build `D:\FTorrent-0.6.0-win64-portable-test-f253857` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
