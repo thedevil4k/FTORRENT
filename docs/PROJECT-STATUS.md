@@ -11,8 +11,8 @@ is the state of the work.
 - **Last status update:** 18 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-0df7cef`
-  (rebuilt from `0df7cef`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-f253857`
+  (rebuilt from `f253857`)
 
 ## Where we stopped (read this first)
 
@@ -375,13 +375,14 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
 | GitHub CI | run #105 on `f253857`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #104 on `0df7cef`, run #103 on `fad767a` and run #102 on `3f26641` were also green |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-0df7cef` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-f253857` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`3d16120abb834b9b3aa5b54ea7439ea88cd72851f2806a4ef2a759b987c73267` and the ZIP
+`751735d32f3970efa2c574ffe18f180c908752a4648934047eaf7ffadcb2b025` and the ZIP
 SHA-256 is
-`0fd55e27ddab402b2e7e839ff651923302ff940663a0cb23001cd8fc00eb876b`. It was built
-from `0df7cef`; its README-TEST-BUILD.txt lists the network-interface binding
-among the changes since the previous package (`...-fad767a`).
+`91640db01b53c9f852f444ddb8355f7dca3cd9315b7f52cf9aab4a2cfb276cc4`. It was built
+from `f253857`; the previous package (`...-0df7cef`) had exe
+`3d16120abb834b9b3aa5b54ea7439ea88cd72851f2806a4ef2a759b987c73267` and ZIP
+`0fd55e27ddab402b2e7e839ff651923302ff940663a0cb23001cd8fc00eb876b`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
