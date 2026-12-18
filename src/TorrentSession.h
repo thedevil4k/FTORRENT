@@ -70,8 +70,22 @@ public:
     // Process alerts
     void processAlerts();
 
+    // Asks libtorrent to post one state_update_alert carrying the status of
+    // every torrent that changed since the previous request. This is the
+    // event-driven replacement for calling status() on every handle: the
+    // snapshot is built on libtorrent's own thread, and the alert arrives
+    // through processAlerts() like any other.
+    void requestTorrentUpdates();
+
     // Callbacks
     void setErrorCallback(ErrorCallback cb) { m_errorCallback = cb; }
+    // One torrent_status per torrent libtorrent reported as changed. Called
+    // from processAlerts(), on the thread that runs it.
+    using TorrentStatusCallback =
+        std::function<void(const std::vector<lt::torrent_status>&)>;
+    void setTorrentStatusCallback(TorrentStatusCallback cb) {
+        m_statusCallback = std::move(cb);
+    }
 
 private:
     std::unique_ptr<lt::session> m_session;
@@ -79,6 +93,7 @@ private:
     // what tells both of them whether the session below is usable.
     std::atomic<bool> m_initialized;
     ErrorCallback m_errorCallback;
+    TorrentStatusCallback m_statusCallback;
     // Declared last, so it stops and joins before the session it describes is
     // destroyed.
     ResumeDataWriter m_resumeWriter;

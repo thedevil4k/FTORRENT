@@ -68,6 +68,19 @@ bool TorrentManager::initialize() {
     m_session->setErrorCallback(
         [this](const std::string& error) { notifyError(error); });
 
+    // The engine hands its own snapshot over here, already built on its thread.
+    // Only m_pendingMutex is taken: this callback runs inside processAlerts(),
+    // which update() calls *before* taking the torrents lock, and a caller that
+    // ever ran it with that lock held would deadlock against a non-recursive
+    // mutex. A lock of its own makes the order impossible to get wrong.
+    m_session->setTorrentStatusCallback(
+        [this](const std::vector<lt::torrent_status>& statuses) {
+            std::lock_guard<std::mutex> lock(m_pendingMutex);
+            for (const lt::torrent_status& status : statuses) {
+                m_pendingUpdates.push_back(status);
+            }
+        });
+
     m_running.store(true);
     m_initialized.store(true);
 
@@ -351,7 +364,8 @@ void TorrentManager::update() {
         return;
     }
 
-    // Process alerts from libtorrent
+    // Process alerts from libtorrent. The state_update_alert inside fills
+    // m_pendingUpdates, which the block below applies.
     m_session->processAlerts();
 
     // Sync and update torrents
@@ -361,13 +375,12 @@ void TorrentManager::update() {
         // Sync with libtorrent session
         syncTorrentsInternal();
 
-        // Update all torrent items once, and take the totals from the same
-        // status snapshot instead of asking every handle again for the status
-        // bar.
+        // Apply what the engine reported, and take the totals from those same
+        // statuses instead of asking every handle again for the status bar.
         int totalDown = 0;
         int totalUp = 0;
+        applyPendingUpdates();
         for (auto& torrent : m_torrents) {
-            torrent->update();
             totalDown += torrent->getDownloadRate();
             totalUp += torrent->getUploadRate();
             notifyTorrentUpdated(torrent.get());
@@ -400,6 +413,12 @@ void TorrentManager::update() {
 
     // Notify UI about updates (outside lock to prevent deadlock)
     notifyStatsUpdated();
+
+    // Ask for the next snapshot. It is built on libtorrent's thread and applied
+    // by the following update(), so this tick never waits for it. Asking at the
+    // end also means the request covers everything this tick just did (a
+    // torrent added, paused or removed above).
+    requestTorrentUpdates();
 }
 
 void TorrentManager::processAlerts() {
@@ -407,6 +426,54 @@ void TorrentManager::processAlerts() {
         return;
     }
     m_session->processAlerts();
+}
+
+void TorrentManager::requestTorrentUpdates() {
+    if (!m_initialized.load()) return;
+    m_session->requestTorrentUpdates();
+}
+
+void TorrentManager::applyPendingUpdates() {
+    // IMPORTANT: Caller must hold m_torrentsMutex
+
+    // Swapped out under its own lock, so the engine's callback never waits on
+    // the torrents lock and this function never holds two at once.
+    std::vector<lt::torrent_status> pending;
+    {
+        std::lock_guard<std::mutex> lock(m_pendingMutex);
+        pending.swap(m_pendingUpdates);
+    }
+    if (pending.empty()) return;
+
+    // The statuses are matched by info hash for the same reason syncTorrents()
+    // does: the handle in a torrent_status can be a copy libtorrent built on
+    // its own thread, and comparing handles is not what makes two entries the
+    // same torrent. The hash is computed once per torrent and never changes.
+    std::unordered_map<std::string, const lt::torrent_status*> byHash;
+    byHash.reserve(pending.size());
+    for (const lt::torrent_status& status : pending) {
+        byHash[TorrentItem::toHex(status.info_hashes.v1)] = &status;
+    }
+
+    for (auto& torrent : m_torrents) {
+        if (!torrent) continue;
+        const auto found = byHash.find(torrent->getHash());
+        if (found != byHash.end() && found->second) {
+            torrent->updateFromStatus(*found->second);
+        } else {
+            // Not in the snapshot: libtorrent only lists a torrent that
+            // changed, so a torrent sitting idle (finished, paused, stopped)
+            // is absent on purpose. Asking its handle here would rebuild the
+            // per-torrent status this whole path exists to avoid, so it keeps
+            // the last one it was given.
+            //
+            // One field would otherwise go stale: a torrent that just stopped
+            // transferring is not updated once its rate reaches 0, so the last
+            // non-zero rate would stay on screen forever. Anything that is not
+            // reporting a transfer is showing nothing.
+            torrent->clearRates();
+        }
+    }
 }
 
 // Callback setters (thread-safe)

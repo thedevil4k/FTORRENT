@@ -34,6 +34,25 @@ public:
     // Update torrent information
     void update();
 
+    // Applies one status the engine already captured.
+    //
+    // status() is the expensive half of update(): it makes libtorrent build a
+    // full torrent_status for this handle on the calling thread. The engine
+    // hands its updates over in a state_update_alert, which carries one
+    // torrent_status per torrent that changed, so the manager can apply those
+    // instead of asking every handle again. This only copies fields, so it
+    // takes the item's own lock and never calls libtorrent.
+    void updateFromStatus(const lt::torrent_status& status);
+
+    // Zeroes the transfer rates, keeping everything else.
+    //
+    // libtorrent only reports a torrent as changed while its rate is non-zero
+    // (torrent::second_tick calls state_updated() only when the low-pass rate
+    // is above 0), so the last status a stopped torrent sent can carry the
+    // rate it had a moment before it stopped. Without this, a torrent that
+    // finished or lost its peers would show a frozen rate forever.
+    void clearRates();
+
     // Getters - Basic Info
     std::string getName() const {
         std::lock_guard<std::mutex> lock(m_mutex);

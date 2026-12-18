@@ -214,6 +214,7 @@ The owner of each rule:
 | What colour is an Add Torrent file row? | `SecurityFileBrowser` (runnable is maximum risk) |
 | What does an archive check print? | `archiveSummary()` + `archiveCheckMessage()` in `SecurityReputation.*` |
 | How is a size printed? | `Format::bytes()` / `Format::perSecond()` |
+| How does a torrent's status reach the UI? | `TorrentSession::requestTorrentUpdates()` (`post_torrent_updates()`) fills `TorrentManager`'s pending statuses through a `state_update_alert`, and `TorrentItem::updateFromStatus()` copies them; never `status()` per handle on the UI thread |
 | What does the peer encryption policy mean? | `PeerEncryption` (Off/Prefer/Require mapped to libtorrent's in/out policy and allowed level; unknown falls back to Prefer) |
 | Which libtorrent settings does a session use? | `TorrentSession` (download), `TorrentFileList` (magnet probe), `ArchiveProbeSession` (archive probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys, `ProxyConfig` writes the proxy and kill-switch keys, `NetworkBinding` writes `listen_interfaces` and `outgoing_interfaces`, and `IpBlocklist` sets the `ip_filter` and `apply_ip_filter_to_trackers` |
 

@@ -198,9 +198,22 @@ Done:
   `tests/ui_workers.cpp` pins the scheduling, the delivery thread, the
   cancel-then-join path, a hash download cancelled mid-flight and the
   cancelled latency sample.
+- **The engine reports its own status instead of being polled per handle.**
+  `TorrentSession::requestTorrentUpdates()` calls `post_torrent_updates()`, so
+  libtorrent builds one `torrent_status` per changed torrent on its own thread
+  and delivers it in a `state_update_alert`. `TorrentManager::update()` applies
+  those through `TorrentItem::updateFromStatus()` instead of calling `status()`
+  once per handle on the UI thread, and asks for the next snapshot at the end
+  of the tick, so nothing waits for the engine.
+  One rule came out of reading libtorrent's source: `torrent::second_tick()`
+  only marks a torrent changed while its low-pass rate is above 0, so a torrent
+  that stops transferring drops out of the snapshot with its last non-zero rate
+  still attached. `TorrentItem::clearRates()` zeroes the rates of every torrent
+  absent from the snapshot, so a finished torrent shows 0 B/s instead of a
+  frozen number. `tests/torrent_manager.cpp` pins both halves: the engine's
+  status reaching an item, and a stopped rate being cleared.
 
 Still open:
-- Event-driven engine instead of polling `status()` on a timer.
 - Full virtualization of the file list if 5000 rows is not enough.
 - No benchmarks yet, so performance claims are reasoned, not measured.
 

@@ -96,6 +96,11 @@ public:
     void update();
     void processAlerts();
 
+    // Asks the engine for the status of every torrent that changed since the
+    // previous request. The answer arrives through processAlerts() and is
+    // applied by the next update(), so this never waits for it.
+    void requestTorrentUpdates();
+
     // Callbacks (called from UI thread)
     void setOnTorrentAdded(TorrentAddedCallback callback);
     void setOnTorrentRemoved(TorrentRemovedCallback callback);
@@ -140,6 +145,12 @@ private:
     mutable std::mutex m_torrentsMutex;
     mutable std::mutex m_callbacksMutex;
 
+    // The statuses the engine reported since the last update(), waiting to be
+    // applied. Its own mutex: the engine's callback runs inside processAlerts()
+    // and must not need the torrents lock to be free.
+    std::vector<lt::torrent_status> m_pendingUpdates;
+    mutable std::mutex m_pendingMutex;
+
     // Callbacks (protected by m_callbacksMutex)
     TorrentAddedCallback m_onTorrentAdded;
     TorrentRemovedCallback m_onTorrentRemoved;
@@ -149,6 +160,7 @@ private:
 
     // Helper methods (require mutex to be held by caller)
     void syncTorrentsInternal();
+    void applyPendingUpdates();
     TorrentItem* findTorrentInternal(const std::string& hash);
     const TorrentItem* findTorrentInternal(const std::string& hash) const;
 

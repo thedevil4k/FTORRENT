@@ -494,6 +494,13 @@ void TorrentSession::processAlerts() {
     m_session->pop_alerts(&alerts);
 
     for (lt::alert* alert : alerts) {
+        // The engine's own snapshot of what changed. It is handed over as one
+        // callback rather than turned into events here, so the manager stays
+        // the only place that decides what a status update means.
+        if (auto* update = lt::alert_cast<lt::state_update_alert>(alert)) {
+            if (m_statusCallback) m_statusCallback(update->status);
+            continue;
+        }
         // Handle different alert types
         if (auto* err = lt::alert_cast<lt::torrent_error_alert>(alert)) {
             // torrent_alert::torrent_name() was removed in libtorrent 2.1
@@ -575,6 +582,16 @@ void TorrentSession::processAlerts() {
                                            "Invalid request", inv->message());
         }
     }
+}
+
+void TorrentSession::requestTorrentUpdates() {
+    if (!m_initialized || !m_session) return;
+
+    // The alert is built on libtorrent's thread and carries one torrent_status
+    // per torrent that changed since the last request. That is the whole point
+    // of asking this way: status() builds the same object on *this* thread, so
+    // a list of N torrents costs N round trips into the engine every tick.
+    m_session->post_torrent_updates();
 }
 
 void TorrentSession::triggerSaveResumeData() {

@@ -34,7 +34,16 @@ void TorrentItem::update() {
     }
 
     try {
-        lt::torrent_status status = m_handle.status();
+        updateFromStatus(m_handle.status());
+    } catch (const std::exception& e) {
+        // Torrent might have been removed or something else went wrong
+        m_state = State::Error;
+    }
+}
+
+void TorrentItem::updateFromStatus(const lt::torrent_status& status) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
 
         // Basic info
         m_name = status.name;
@@ -81,10 +90,13 @@ void TorrentItem::update() {
         if (status.completed_time > 0) {
             m_completedTime = status.completed_time;
         }
-    } catch (const std::exception& e) {
-        // Torrent might have been removed or something else went wrong
-        m_state = State::Error;
     }
+}
+
+void TorrentItem::clearRates() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_downloadRate = 0;
+    m_uploadRate = 0;
 }
 
 std::string TorrentItem::getStateString() const {

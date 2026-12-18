@@ -839,18 +839,40 @@ UI → TorrentManager::addTorrentFile()
 ```
 Timer (10 Hz) → every other tick (5 Hz): TorrentManager::update()
       → TorrentSession::processAlerts()
+      → a state_update_alert inside it fills the pending statuses
       → TorrentManager::syncTorrents()   (hash map, linear in torrents)
-      → For each TorrentItem::update()   (one status() snapshot)
-      → Sum the rates from that same snapshot
+      → applyPendingUpdates()            (copies the engine's statuses)
+      → Sum the rates from those statuses
       → Callback: onTorrentUpdated(item)
       → UI updates speeds/progress
       → Status bar reads the cached totals, not the handles again
+      → TorrentManager::requestTorrentUpdates() asks for the next snapshot
 ```
 
 The timer stays at 10 Hz for the engine-check spinner, but the engine snapshot
 and repaint run at 5 Hz: progress bars are still smooth and the work per second
 is halved. `TorrentManager::getTotalDownloadRate()`/`getTotalUploadRate()`
 return the totals of the last snapshot.
+
+The statuses themselves are collected by the engine, not by the UI thread.
+`TorrentSession::requestTorrentUpdates()` calls `post_torrent_updates()`, and
+libtorrent builds one `torrent_status` per torrent that changed **on its own
+thread**, delivering them in a `state_update_alert` that `processAlerts()`
+hands to `TorrentManager`. `update()` then copies those statuses into its
+items through `TorrentItem::updateFromStatus()` instead of calling `status()`
+once per handle on the UI thread. Asking at the end of a tick means the request
+covers everything that tick did, and the answer is applied by the next one, so
+no tick ever waits for the engine.
+
+One consequence is deliberate: libtorrent only lists a torrent that changed,
+and `torrent::second_tick()` marks it changed only while its low-pass rate is
+above 0. A torrent that just stopped transferring therefore stops appearing in
+the snapshot, and the last status it sent still carries the rate it had a
+moment before. `TorrentItem::clearRates()` zeroes the two rates for every
+torrent that is not in the snapshot, so a finished or disconnected torrent
+shows 0 B/s instead of a frozen number. Every other field keeps the last value
+the engine reported, which is why an idle torrent still shows its name, size
+and progress.
 
 ### Configuration:
 ```
