@@ -4,6 +4,7 @@
 #include "FileHash.h"
 #include "Format.h"
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "ProxyConfig.h"
 #include "Quarantine.h"
 #include "QuarantineArchive.h"
@@ -163,6 +164,17 @@ void TorrentFileHashTask::run() {
     // The quarantine download is torrent traffic too: it follows the user's
     // proxy and kill switch, which override the discovery switches above.
     (void)ProxyConfig::applyTo(settings, ProxyConfig::load());
+
+    // The quarantine download follows the network-interface binding too; an
+    // invalid stored value is reported instead of falling back to any route.
+    std::string bindingError;
+    (void)NetworkBinding::applyTo(settings, 0, NetworkBinding::load(),
+                                  &bindingError);
+    if (!bindingError.empty()) {
+        result.error = bindingError;
+        Fl::awake(&TorrentFileHashTask::deliverOnUiThread, delivery);
+        return;
+    }
 
     lt::session_params sessionParams(settings);
     // The quarantine download is torrent traffic too: it follows the user's IP

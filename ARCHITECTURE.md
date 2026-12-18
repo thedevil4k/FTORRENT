@@ -413,6 +413,32 @@ it lists: it is not anonymity and does not hide the user's address from
 trackers or peers. `TorrentSession` also exposes the active filter for tests
 through `getSessionIpFilter()`.
 
+**`NetworkBinding`** (`src/NetworkBinding.{h,cpp}`) is the single owner of the
+network-interface choice. The Connection tab of Preferences offers what the OS
+reports: `GetAdaptersAddresses` on Windows, where the stored identifier is
+`AdapterName` (the GUID libtorrent resolves) and the label is the friendly name,
+and `getifaddrs` on Linux, where it is the device name. **Any interface** is
+the default and leaves libtorrent's own behaviour alone. `validate()` trims the
+value and accepts only a single identifier: at most 128 characters, no control
+character or whitespace, and none of `, : " [ ]`, the characters libtorrent's
+listen syntax uses as delimiters, so a stored `wg0,eth0` cannot turn into two
+listen entries. `applyTo()` writes `listen_interfaces` as `<id>:<port>` and
+`outgoing_interfaces` as `<id>`; with no interface chosen it returns false and
+leaves the session's default listen string untouched, which is why every caller
+applies it after writing that string. A stored value that fails validation
+fails closed: no listen sockets, and `outgoing_interfaces` naming
+`ftorrent-no-such-interface`, a device that cannot exist, so a hand-edited
+`settings.ini` never silently means "any interface". The adapter list keeps a
+saved identifier that is absent right now as "(not present)", so pressing OK
+cannot drop a binding. `TorrentSession`, `TorrentFileList`,
+`ArchiveProbeSession` and `TorrentFileHashTask` all apply it, with the user's
+port for the main session and `0` for the throwaway ones. It binds torrent
+traffic only: search, provider and public-IP requests and the resolver's DNS
+lookups still use the system network, and it is not an OS firewall. Libtorrent
+documents that a configured proxy overrides `listen_interfaces` and opens a
+single interface to reach the proxy, while `outgoing_interfaces` still applies;
+proxy and binding are two rules with the proxy's own precedence, not one rule.
+
 `ProtectedDownload` (`src/ProtectedDownload.{h,cpp}`) is the preferred save
 path. `create()` accepts only a new or empty folder: sealing a populated one
 would stop programs the user already has from running, and deleting them is not
@@ -468,8 +494,8 @@ keeps showing **Reading the file list...** while it waits.
 `ArchivePreflight` follows the same rule: it accepts the same `.torrent` link,
 checks it against the magnet, and falls back to the swarm. Both the magnet
 probe and the archive probe, like the quarantine download, apply
-`ProxyConfig` and `IpBlocklist` so a configured proxy, kill switch and
-blocklist cover throwaway sessions too.
+`ProxyConfig`, `NetworkBinding` and `IpBlocklist` so a configured proxy, kill
+switch, network interface and blocklist cover throwaway sessions too.
 
 ## Threads and the UI thread
 
@@ -759,10 +785,11 @@ void update(); // Regular call from UI timer
 - Safe reads from worker threads (the map is guarded by a recursive mutex); a malformed integer falls back to the caller's default instead of throwing
 - Proxy and kill-switch keys are owned by `ProxyConfig`; the proxy password is not stored here
 - IP blocklist keys are owned by `IpBlocklist`; only the flag and the file path are stored, never the list itself
+- The network-interface key is owned by `NetworkBinding`; an empty value means any interface
 
 **Settings Categories:**
 - **General:** download path, protected download folder, start with system
-- **Network:** rate limits, port, connections, proxy and kill switch
+- **Network:** rate limits, port, connections, proxy and kill switch, network interface
 - **BitTorrent:** DHT, PEX, LSD, UPnP, NAT-PMP, peer encryption (Off/Prefer/Require)
 - **UI:** window position and size, public IP, latency
 - **Advanced:** user agent, IP blocklist, custom configurations

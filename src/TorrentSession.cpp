@@ -18,6 +18,7 @@
 #include "PeerEncryption.h"
 #include "ProxyConfig.h"
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "RamMode.h"
 #include "SecurityEvents.h"
 #include "TorrentItem.h"
@@ -127,6 +128,17 @@ bool TorrentSession::initialize() {
             ",[::]:" + std::to_string(sm.getListenPort());
         params.settings.set_str(lt::settings_pack::listen_interfaces,
                                 listen_if);
+
+        // A chosen network interface overrides the default listen string and
+        // binds outgoing connections to it. A stored value that cannot be
+        // parsed fails closed inside NetworkBinding instead of listening on
+        // every interface.
+        std::string bindingError;
+        (void)NetworkBinding::applyTo(params.settings, sm.getListenPort(),
+                                      NetworkBinding::load(), &bindingError);
+        if (!bindingError.empty()) {
+            std::cerr << "Network interface: " << bindingError << std::endl;
+        }
 
         // Limits
         params.settings.set_int(lt::settings_pack::active_downloads, 20);

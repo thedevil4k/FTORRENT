@@ -88,10 +88,25 @@ same-user attackers are outside what the no-execute rule can stop.
   supported. Libtorrent does not fall back to a direct connection while a proxy
   is selected; the kill switch additionally turns off DHT, LSD, UPnP and
   NAT-PMP. The main session and every throwaway probe or quarantine download
-  apply the same rule. It is not a VPN, network-interface binding or OS
-  firewall: search, provider API and public-IP HTTP requests still use the
-  system network, an HTTP proxy cannot carry UDP trackers, the proxy hostname
-  is resolved locally, and changes apply on restart.
+  apply the same rule. It is not a VPN or an OS firewall: search, provider API
+  and public-IP HTTP requests still use the system network, an HTTP proxy cannot
+  carry UDP trackers, the proxy hostname is resolved locally, and changes apply
+  on restart. The network-interface binding below is a separate control.
+- **Torrent traffic can be bound to one network interface.** Preferences lists
+  what the operating system reports (a VPN adapter, a physical adapter, a Linux
+  device such as `wg0`) and binds every session to it: the main download session
+  listens there, and the magnet and archive probes and the quarantine download
+  use the same device for listening and for outgoing connections.
+  `NetworkBinding` accepts only a single identifier and fails closed when the
+  stored value cannot be used - no listening socket, and outgoing connections
+  aimed at a device that cannot exist - so a hand-edited `settings.ini` never
+  silently means "any interface". A bound interface that is missing or down has
+  the same effect: a VPN that drops leaves torrent traffic with no route to fall
+  back to. Like the proxy, it covers torrent traffic only: search, provider API
+  and public-IP HTTP requests and the resolver's DNS lookups still use the
+  system network, and it is not an OS firewall. When a proxy is configured,
+  libtorrent gives the proxy precedence on the listening side while outgoing
+  connections still use the bound interface. Changes apply on restart.
 - **Listed peers and trackers can be blocked.** Preferences' Advanced tab
   accepts a user-provided blocklist in CIDR/single-address, range, eMule
   `ipfilter.dat` or PeerGuardian `.p2p` form. `IpBlocklist` parses it under
@@ -142,11 +157,11 @@ These are real today; the list is not an excuse, it is the backlog.
 - **Trackers and discovery are on by default and there is no OS-level kill
   switch.** DHT, LSD, PEX, UPnP, NAT-PMP and the trackers embedded in the
   torrent are enabled by default; peer encryption defaults to Prefer and the
-  proxy and IP blocklist are off. The Connection tab's proxy and kill switch
-  and the Advanced tab's blocklist cover torrent traffic and its throwaway
-  sessions, but not search/provider HTTP requests, and they are not a VPN,
-  network-interface binding or firewall. A privacy-conscious user has to
-  configure those explicitly.
+  proxy, network-interface binding and IP blocklist are off. The Connection
+  tab's proxy, kill switch and interface binding and the Advanced tab's
+  blocklist cover torrent traffic and its throwaway sessions, but not
+  search/provider HTTP requests, and they are not a VPN or a firewall. A
+  privacy-conscious user has to configure those explicitly.
 
 ## Non-goals
 

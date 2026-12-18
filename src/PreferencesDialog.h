@@ -13,14 +13,19 @@
 #include <FL/Fl_Box.H>
 
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "ProxyConfig.h"
+
+#include <string>
+#include <vector>
 
 /**
  * @brief Preferences window of FTorrent.
  *
  * Organised in tabs:
  * - General: paths and behaviour
- * - Connection: port, speed and connection limits, proxy and kill switch
+ * - Connection: port, speed and connection limits, proxy and kill switch,
+ *   and the network interface (VPN) binding
  * - BitTorrent: DHT, PEX, LSD, UPnP, NAT-PMP and peer encryption policy
  * - Advanced: the user agent and the IP blocklist
  *
@@ -69,6 +74,10 @@ private:
     Fl_Secret_Input* m_proxyPassword;
     Fl_Check_Button* m_killSwitch;
     Fl_Box* m_proxyNote;
+    Fl_Choice* m_networkInterface;
+    Fl_Box* m_networkStatus;
+    // Identifier each choice index selects; index 0 is "any interface".
+    std::vector<std::string> m_networkInterfaceIds;
 
     // BitTorrent tab widgets
     Fl_Group* m_bittorrentTab;
@@ -119,6 +128,17 @@ private:
     // Reads the proxy fields into the structure ProxyConfig validates/saves.
     ProxyConfig::Settings currentProxySettings() const;
 
+    // Fills the network-interface choice from the interfaces the OS reports.
+    void populateNetworkInterfaces();
+
+    // Rewrites the network-interface status line for the selected choice,
+    // including whether a bound interface is up, down or absent.
+    void updateNetworkStatus();
+
+    // Reads the interface choice into the structure NetworkBinding validates
+    // and saves.
+    NetworkBinding::Settings currentNetworkBindingSettings() const;
+
     // Enables the blocklist path controls only while the blocklist is on.
     void updateBlocklistControls();
 
@@ -139,6 +159,7 @@ private:
     static void onUseProtectedPath(Fl_Widget* w, void* data);
     static void onRandomPort(Fl_Widget* w, void* data);
     static void onProxyTypeChanged(Fl_Widget* w, void* data);
+    static void onNetworkInterfaceChanged(Fl_Widget* w, void* data);
     static void onBlocklistToggled(Fl_Widget* w, void* data);
     static void onBrowseBlocklist(Fl_Widget* w, void* data);
     static void onOK(Fl_Widget* w, void* data);

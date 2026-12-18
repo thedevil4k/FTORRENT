@@ -55,6 +55,9 @@
 #                   off, and the password stored outside settings.ini
 #   ip_blocklist    CIDR/range/eMule/PeerGuardian parsing, the file and rule
 #                   caps, the settings round-trip and the fail-closed filter
+#   network_binding interface validation, the settings round-trip, the
+#                   libtorrent listen/outgoing mapping, the fail-closed filter
+#                   and the OS adapter list
 #   public_ip       the ipinfo/ipapi answer parser keeps a plausible address
 #                   and a two-letter country, and nothing from markup
 #   single_instance one process per configuration directory: the first gets
@@ -148,6 +151,7 @@ ftorrent_add_test(ram_mode ram_mode.cpp)
 ftorrent_add_test(peer_encryption peer_encryption.cpp)
 ftorrent_add_test(proxy_config proxy_config.cpp)
 ftorrent_add_test(ip_blocklist ip_blocklist.cpp)
+ftorrent_add_test(network_binding network_binding.cpp)
 ftorrent_add_test(public_ip public_ip.cpp)
 ftorrent_add_test(single_instance single_instance.cpp)
 ftorrent_add_test(torrent_session torrent_session.cpp)
@@ -231,6 +235,7 @@ add_test(NAME ram_mode COMMAND ram_mode)
 add_test(NAME peer_encryption COMMAND peer_encryption)
 add_test(NAME proxy_config COMMAND proxy_config)
 add_test(NAME ip_blocklist COMMAND ip_blocklist)
+add_test(NAME network_binding COMMAND network_binding)
 add_test(NAME public_ip COMMAND public_ip)
 add_test(NAME single_instance COMMAND single_instance)
 add_test(NAME torrent_session COMMAND torrent_session)
@@ -291,8 +296,8 @@ set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
     protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
-    ip_blocklist public_ip single_instance torrent_session torrent_manager
-    open_folder preferences_dialog
+    ip_blocklist network_binding public_ip single_instance torrent_session
+    torrent_manager open_folder preferences_dialog
     icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
@@ -328,8 +333,8 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
 set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
-    ip_blocklist public_ip single_instance torrent_session torrent_manager
-    open_folder PROPERTIES LABELS "unit")
+    ip_blocklist network_binding public_ip single_instance torrent_session
+    torrent_manager open_folder PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")

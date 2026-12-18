@@ -1,6 +1,7 @@
 #include "TorrentFileList.h"
 #include "HttpClient.h"
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "ProxyConfig.h"
 #include "SystemUtils.h"
 #include "SecurityHashes.h"
@@ -196,6 +197,16 @@ bool resolveFromMagnet(const std::string& magnet,
     // and kill switch like the main session, and the kill switch overrides the
     // discovery switches above.
     (void)ProxyConfig::applyTo(sp, ProxyConfig::load());
+
+    // The probe follows the user's network-interface binding as well. A stored
+    // value that cannot be parsed fails the probe instead of opening sockets
+    // on another route.
+    std::string bindingError;
+    (void)NetworkBinding::applyTo(sp, 0, NetworkBinding::load(), &bindingError);
+    if (!bindingError.empty()) {
+        error = "Network interface: " + bindingError;
+        return false;
+    }
 
     lt::session_params params(sp);
     // The user's IP blocklist is torrent traffic policy too; an enabled list

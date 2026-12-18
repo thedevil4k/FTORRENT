@@ -6,6 +6,7 @@
 // button to switch to it and a note before saving turns it off.
 #include "FolderAccess.h"
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "PreferencesDialog.h"
 #include "ProtectedDownload.h"
 #include "ProxyConfig.h"
@@ -73,6 +74,18 @@ void collectInputs(Fl_Widget* widget, std::vector<Fl_Input*>& out) {
     if (Fl_Group* group = widget->as_group()) {
         for (int i = 0; i < group->children(); ++i) {
             collectInputs(group->child(i), out);
+        }
+    }
+}
+
+void collectChoices(Fl_Widget* widget, std::vector<Fl_Choice*>& out) {
+    if (auto* choice = dynamic_cast<Fl_Choice*>(widget)) {
+        out.push_back(choice);
+        return;
+    }
+    if (Fl_Group* group = widget->as_group()) {
+        for (int i = 0; i < group->children(); ++i) {
+            collectChoices(group->child(i), out);
         }
     }
 }
@@ -351,6 +364,73 @@ int main() {
             }
         }
         ProxyConfig::save(cleared, error);
+    }
+
+    testsupport::section("the network interface choice reaches the settings");
+    {
+        std::string error;
+        NetworkBinding::Settings cleared;
+        NetworkBinding::save(cleared, error);
+        const std::vector<NetworkBinding::Interface> interfaces =
+            NetworkBinding::listInterfaces();
+        testsupport::ok(!interfaces.empty(),
+                        "the OS reports an interface to choose");
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* connection =
+            dynamic_cast<Fl_Group*>(byLabel(&dialog, "Connection"));
+        std::vector<Fl_Choice*> choices;
+        if (connection) collectChoices(connection, choices);
+        // Creation order: proxy type first, then the network interface.
+        Fl_Choice* network = choices.size() == 2 ? choices[1] : nullptr;
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(connection && network && ok,
+                        "the Connection tab has the interface choice and OK");
+        if (connection && network && ok) {
+            testsupport::ok(!hasOverlappingChildren(connection),
+                            "no two Connection-tab widgets share pixels after "
+                            "adding the interface choice");
+            testsupport::ok(network->value() == 0,
+                            "a fresh install binds to any interface");
+            Fl_Box* initial = boxStartingWith(connection, "Any interface:");
+            testsupport::ok(initial != nullptr,
+                            "the status line starts on any interface");
+            if (!interfaces.empty()) {
+                network->value(1);
+                network->do_callback();
+                Fl_Box* bound = boxStartingWith(connection, "Bound to");
+                testsupport::ok(bound != nullptr,
+                                "selecting an interface describes the binding");
+                ok->do_callback();
+                testsupport::ok(NetworkBinding::load().interfaceName ==
+                                    interfaces[0].id,
+                                "OK stored the selected network interface");
+            }
+        }
+
+        NetworkBinding::Settings missing;
+        missing.interfaceName = "wg-missing0";
+        NetworkBinding::save(missing, error);
+        PreferencesDialog missingDialog;
+        testsupport::forceLayout(&missingDialog);
+        Fl_Group* missingConnection =
+            dynamic_cast<Fl_Group*>(byLabel(&missingDialog, "Connection"));
+        Fl_Button* missingOk =
+            dynamic_cast<Fl_Button*>(byLabel(&missingDialog, "OK"));
+        testsupport::ok(missingConnection && missingOk,
+                        "a saved missing interface still opens the dialog");
+        if (missingConnection && missingOk) {
+            Fl_Box* status = boxStartingWith(missingConnection, "Bound to");
+            testsupport::ok(
+                status &&
+                    labelOf(status).find("fails closed") != std::string::npos,
+                "a saved interface that is absent is reported as fail-closed");
+            missingOk->do_callback();
+            testsupport::ok(
+                NetworkBinding::load().interfaceName == "wg-missing0",
+                "OK keeps a saved absent interface instead of dropping it");
+        }
+        NetworkBinding::save(cleared, error);
     }
 
     testsupport::section("the peer encryption choice reaches the settings");

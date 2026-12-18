@@ -154,6 +154,11 @@ void SettingsManager::setDefaults() {
     setBool("IpBlocklistEnabled", false);
     setString("IpBlocklistPath", "");
 
+    // Network interface binding. NetworkBinding owns the mapping to libtorrent;
+    // an empty interface means any interface. NetworkBinding also lists the
+    // adapters so the stored value is the identifier libtorrent resolves.
+    setString("NetworkInterface", "");
+
     // BitTorrent
     setDHTEnabled(true);
     setPEXEnabled(true);

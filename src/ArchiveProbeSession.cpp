@@ -1,6 +1,7 @@
 #include "ArchiveProbeSession.h"
 
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "ProxyConfig.h"
 #include "TorrentFileList.h"
 #include "Version.h"
@@ -143,6 +144,16 @@ ArchiveProbeSession::ArchiveProbeSession(const lt::add_torrent_params& params,
         // talks to them directly, and the swarm's discovery stays out of it.
         const bool discovery = params.peers.empty();
         lt::session_params settings(probeSettings(discovery));
+        // The probe follows the user's network-interface binding too; an
+        // invalid stored value fails here instead of listening on all
+        // interfaces.
+        std::string bindingError;
+        (void)NetworkBinding::applyTo(settings.settings, 0,
+                                      NetworkBinding::load(), &bindingError);
+        if (!bindingError.empty()) {
+            error = bindingError;
+            return;
+        }
         // The probe follows the user's blocklist as well as the proxy; an
         // enabled list that cannot be read fails closed inside IpBlocklist.
         (void)IpBlocklist::applyTo(settings);

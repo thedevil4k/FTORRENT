@@ -1,6 +1,7 @@
 #include "PreferencesDialog.h"
 #include "AntivirusExclusion.h"
 #include "FolderAccess.h"
+#include "NetworkBinding.h"
 #include "PeerEncryption.h"
 #include "ProtectedDownload.h"
 #include "ProxyConfig.h"
@@ -10,17 +11,18 @@
 #include <FL/Fl_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include "PathUtils.h"
+#include <algorithm>
 #include <cstdlib>
 #include <ctime>
 #include <sstream>
 #include <string>
 
 PreferencesDialog::PreferencesDialog()
-    : Fl_Window(600, 450, "Preferences")
+    : Fl_Window(600, 560, "Preferences")
     , m_tabs(nullptr)
     , m_okClicked(false) {
     // Create tabs
-    m_tabs = new Fl_Tabs(10, 10, 580, 380);
+    m_tabs = new Fl_Tabs(10, 10, 580, 500);
 
     createGeneralTab();
     createConnectionTab();
@@ -42,7 +44,7 @@ PreferencesDialog::PreferencesDialog()
 PreferencesDialog::~PreferencesDialog() {}
 
 void PreferencesDialog::createGeneralTab() {
-    m_generalTab = new Fl_Group(10, 35, 580, 355, "General");
+    m_generalTab = new Fl_Group(10, 35, 580, 475, "General");
     m_generalTab->begin();
 
     // Download path
@@ -114,7 +116,7 @@ void PreferencesDialog::createGeneralTab() {
 }
 
 void PreferencesDialog::createConnectionTab() {
-    m_connectionTab = new Fl_Group(10, 35, 580, 355, "Connection");
+    m_connectionTab = new Fl_Group(10, 35, 580, 475, "Connection");
     m_connectionTab->hide();
     m_connectionTab->begin();
 
@@ -219,11 +221,48 @@ void PreferencesDialog::createConnectionTab() {
     m_proxyNote->labelsize(11);
     m_proxyNote->labelcolor(fl_rgb_color(100, 100, 100));
 
+    // Network interface binding (VPN). The mapping to libtorrent lives in
+    // NetworkBinding; this tab only chooses an adapter the OS reports.
+    Fl_Box* networkHeader =
+        new Fl_Box(20, 392, 540, 20, "Network interface (VPN)");
+    networkHeader->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    networkHeader->labelfont(FL_BOLD);
+
+    Fl_Box* networkLabel = new Fl_Box(20, 418, 80, 25, "Interface:");
+    networkLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_networkInterface = new Fl_Choice(100, 418, 330, 25);
+    m_networkInterface->callback(onNetworkInterfaceChanged, this);
+    m_networkInterface->tooltip(
+        "Binds every torrent session (downloads, magnets, archive checks and "
+        "quarantine downloads) to this interface for listening and outgoing "
+        "connections. If the interface is missing or down, torrent traffic "
+        "fails closed instead of using the default route.");
+
+    Fl_Box* networkHint =
+        new Fl_Box(440, 418, 135, 25, "Changes apply on restart");
+    networkHint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    networkHint->labelsize(11);
+    networkHint->labelcolor(fl_rgb_color(100, 100, 100));
+
+    m_networkStatus = new Fl_Box(20, 448, 555, 20);
+    m_networkStatus->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_networkStatus->labelsize(11);
+
+    Fl_Box* networkNote = new Fl_Box(
+        20, 470, 555, 36,
+        "All torrent traffic listens and connects only through the chosen "
+        "interface, for example a VPN adapter. Search, report and public-IP "
+        "requests still use the system network, and this is not an OS "
+        "firewall.");
+    networkNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    networkNote->labelsize(11);
+    networkNote->labelcolor(fl_rgb_color(100, 100, 100));
+
     m_connectionTab->end();
 }
 
 void PreferencesDialog::createBitTorrentTab() {
-    m_bittorrentTab = new Fl_Group(10, 35, 580, 355, "BitTorrent");
+    m_bittorrentTab = new Fl_Group(10, 35, 580, 475, "BitTorrent");
     m_bittorrentTab->hide();
     m_bittorrentTab->begin();
 
@@ -287,7 +326,7 @@ void PreferencesDialog::createBitTorrentTab() {
 }
 
 void PreferencesDialog::createAdvancedTab() {
-    m_advancedTab = new Fl_Group(10, 35, 580, 355, "Advanced");
+    m_advancedTab = new Fl_Group(10, 35, 580, 475, "Advanced");
     m_advancedTab->hide();
     m_advancedTab->begin();
 
@@ -345,7 +384,7 @@ void PreferencesDialog::createAdvancedTab() {
 }
 
 void PreferencesDialog::createButtons() {
-    int btn_y = 400;
+    int btn_y = 520;
     int btn_w = 80;
     int btn_h = 30;
 
@@ -399,6 +438,26 @@ void PreferencesDialog::loadSettings() {
     m_proxyPassword->value(proxy.password.c_str());
     m_killSwitch->value(proxy.killSwitch ? 1 : 0);
     updateProxyControls();
+
+    populateNetworkInterfaces();
+    const NetworkBinding::Settings binding = NetworkBinding::load();
+    int selectedInterface = 0;
+    for (std::size_t i = 0; i < m_networkInterfaceIds.size(); ++i) {
+        if (m_networkInterfaceIds[i] == binding.interfaceName) {
+            selectedInterface = static_cast<int>(i);
+            break;
+        }
+    }
+    if (!binding.interfaceName.empty() && selectedInterface == 0) {
+        // Keep a saved identifier visible even when the adapter is absent
+        // right now, so pressing OK does not silently drop the binding.
+        const std::string label = binding.interfaceName + " (not present)";
+        m_networkInterface->add(label.c_str());
+        m_networkInterfaceIds.push_back(binding.interfaceName);
+        selectedInterface = static_cast<int>(m_networkInterfaceIds.size() - 1);
+    }
+    m_networkInterface->value(selectedInterface);
+    updateNetworkStatus();
 
     // BitTorrent
     m_enableDHT->value(settings.getDHTEnabled() ? 1 : 0);
@@ -556,8 +615,15 @@ void PreferencesDialog::saveSettings() {
     if (!ProxyConfig::save(currentProxySettings(), proxyError)) {
         fl_alert("Could not save the proxy settings:\n%s", proxyError.c_str());
     }
+
+    std::string networkError;
+    if (!NetworkBinding::save(currentNetworkBindingSettings(), networkError)) {
+        fl_alert("Could not save the network interface setting:\n%s",
+                 networkError.c_str());
+    }
     updatePathStatus();
     updateBlocklistStatus();
+    updateNetworkStatus();
 }
 
 ProxyConfig::Settings PreferencesDialog::currentProxySettings() const {
@@ -597,6 +663,73 @@ void PreferencesDialog::updateProxyControls() {
     setEnabled(m_proxyPassword, auth);
     setEnabled(m_killSwitch, enabled);
     if (!enabled && m_killSwitch) m_killSwitch->value(0);
+}
+
+void PreferencesDialog::populateNetworkInterfaces() {
+    if (!m_networkInterface) return;
+    m_networkInterface->clear();
+    m_networkInterfaceIds.clear();
+    m_networkInterface->add("Any interface (default route)");
+    m_networkInterfaceIds.push_back(std::string());
+    for (const NetworkBinding::Interface& iface :
+         NetworkBinding::listInterfaces()) {
+        if (iface.id.empty()) continue;
+        m_networkInterface->add(iface.label.c_str());
+        m_networkInterfaceIds.push_back(iface.id);
+    }
+}
+
+NetworkBinding::Settings
+PreferencesDialog::currentNetworkBindingSettings() const {
+    NetworkBinding::Settings binding;
+    const int selected = m_networkInterface ? m_networkInterface->value() : -1;
+    if (selected >= 0 &&
+        static_cast<std::size_t>(selected) < m_networkInterfaceIds.size()) {
+        binding.interfaceName =
+            m_networkInterfaceIds[static_cast<std::size_t>(selected)];
+    }
+    return binding;
+}
+
+void PreferencesDialog::updateNetworkStatus() {
+    if (!m_networkStatus) return;
+    const NetworkBinding::Settings binding = currentNetworkBindingSettings();
+    Fl_Color color = fl_rgb_color(110, 110, 110);
+    std::string text;
+    if (binding.interfaceName.empty()) {
+        text = "Any interface: torrent traffic uses the system route.";
+    } else {
+        std::string error;
+        if (!NetworkBinding::validate(binding, error)) {
+            text = "Network interface: " + error;
+            color = fl_rgb_color(200, 50, 50);
+        } else {
+            const auto interfaces = NetworkBinding::listInterfaces();
+            const auto found = std::find_if(
+                interfaces.begin(), interfaces.end(),
+                [&binding](const NetworkBinding::Interface& iface) {
+                    return iface.id == binding.interfaceName;
+                });
+            if (found == interfaces.end()) {
+                text = "Bound to " + binding.interfaceName +
+                       ": not present now, so torrent traffic fails closed "
+                       "until it exists.";
+                color = fl_rgb_color(150, 110, 0);
+            } else if (!found->up) {
+                text = "Bound to " + found->label +
+                       ": the interface is down, so torrent traffic fails "
+                       "closed until it comes up.";
+                color = fl_rgb_color(150, 110, 0);
+            } else {
+                text = "Bound to " + found->label +
+                       ": incoming and outgoing torrent traffic use only it.";
+                color = fl_rgb_color(0, 130, 0);
+            }
+        }
+    }
+    m_networkStatus->copy_label(text.c_str());
+    m_networkStatus->labelcolor(color);
+    m_networkStatus->redraw();
 }
 
 IpBlocklist::Settings PreferencesDialog::currentBlocklistSettings() const {
@@ -701,6 +834,15 @@ bool PreferencesDialog::validateSettings() {
         return false;
     }
 
+    std::string networkError;
+    if (!NetworkBinding::validate(currentNetworkBindingSettings(),
+                                  networkError)) {
+        updateNetworkStatus();
+        fl_alert("%s", networkError.c_str());
+        m_tabs->value(m_connectionTab);
+        return false;
+    }
+
     return true;
 }
 
@@ -776,6 +918,11 @@ void PreferencesDialog::onUseProtectedPath(Fl_Widget*, void* data) {
 void PreferencesDialog::onProxyTypeChanged(Fl_Widget*, void* data) {
     auto* dlg = static_cast<PreferencesDialog*>(data);
     if (dlg) dlg->updateProxyControls();
+}
+
+void PreferencesDialog::onNetworkInterfaceChanged(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<PreferencesDialog*>(data);
+    if (dlg) dlg->updateNetworkStatus();
 }
 
 void PreferencesDialog::onBlocklistToggled(Fl_Widget*, void* data) {

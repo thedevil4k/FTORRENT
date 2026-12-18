@@ -6,6 +6,7 @@
 // torrent to a real session (no peers, no network) and checks that shutdown
 // leaves resume data behind.
 #include "IpBlocklist.h"
+#include "NetworkBinding.h"
 #include "ProxyConfig.h"
 #include "SettingsManager.h"
 #include "SystemUtils.h"
@@ -70,6 +71,20 @@ int main() {
                     "the IP blocklist settings save%s%s",
                     blocklistError.empty() ? "" : ": ", blocklistError.c_str());
 
+    // A syntactically valid interface that does not exist: the session must
+    // still start, with listen and outgoing connections kept on that device
+    // (fail closed) rather than falling back to any interface. The listen port
+    // is 0, so the bound listen string is "<interface>:0". This session also
+    // carries the proxy above, which is the combination libtorrent documents as
+    // "the proxy overrides the listen side": the app's answer is that both keys
+    // are written and the proxy keeps its own precedence inside libtorrent.
+    NetworkBinding::Settings binding;
+    binding.interfaceName = "wg-test0";
+    std::string bindingError;
+    testsupport::ok(NetworkBinding::save(binding, bindingError),
+                    "the network interface binding saves%s%s",
+                    bindingError.empty() ? "" : ": ", bindingError.c_str());
+
     testsupport::section("a torrent is added to a real session");
     TorrentSession session;
     testsupport::ok(session.initialize(), "the session starts");
@@ -115,6 +130,12 @@ int main() {
         testsupport::ok(
             active.get_bool(lt::settings_pack::apply_ip_filter_to_trackers),
             "the IP blocklist applies to peers and trackers");
+        testsupport::ok(
+            active.get_str(lt::settings_pack::listen_interfaces) ==
+                    "wg-test0:0" &&
+                active.get_str(lt::settings_pack::outgoing_interfaces) ==
+                    "wg-test0",
+            "the network interface binding reaches the session");
     }
     testsupport::ok(session.addTorrentFile(torrentPath.string(),
                                            (root / "download").string()),
