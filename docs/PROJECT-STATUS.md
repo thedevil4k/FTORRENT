@@ -6,10 +6,117 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **Last status update:** 17 December 2026, at `fad767a`
+- **HEAD:** `0df7cef` (Bind torrent traffic to a network interface)
+- **Last status update:** 18 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-fad767a`
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-0df7cef`
+  (rebuilt from `0df7cef`)
+
+## Where we stopped (read this first)
+
+The **network-interface (VPN) binding batch is committed and pushed** as
+`0df7cef`, on top of `16ac032`. What landed, in order:
+
+1. `src/NetworkBinding.{h,cpp}` - the single owner of what a chosen interface
+   means for libtorrent, including adapter enumeration, validation and the
+   fail-closed mapping.
+2. Wired into all four libtorrent sessions: `TorrentSession` (main, the user's
+   listen port), `TorrentFileList` (magnet probe, port 0),
+   `ArchiveProbeSession` (archive probe, port 0) and `TorrentFileHashTask`
+   (quarantine download, port 0), each right after `ProxyConfig::applyTo()` and
+   before `IpBlocklist::applyTo()`.
+3. `SettingsManager` gained the `NetworkInterface` key (empty = any).
+4. Preferences > Connection gained the interface choice, a status line and a
+   note; the window grew from 600x450 to 600x560 to fit them.
+5. New unit suite `network_binding`; `torrent_session` and
+   `preferences_dialog` extended.
+6. `AGENTS.md`, `ARCHITECTURE.md`, `README.md`, `USER-GUIDE.md` and
+   `docs/THREAT-MODEL.md` describe the batch; the proxy interaction is stated
+   as libtorrent documents it, not as a guess.
+
+Verified on this machine for the committed tree:
+
+| Check | Result |
+| :--- | :--- |
+| Windows build (warnings-as-errors) + offline suite | 44/44 in 21.6 s |
+| Linux (WSL Ubuntu) build + offline suite | 44/44 in 10.6 s |
+| Linux ASan+UBSan (`detect_leaks=0`) | 44/44 in 19.8 s |
+| clang-format 23.1.5 over the changed files | clean, except 31 findings in `src/TorrentFileHashTask.cpp` that predate the batch and sit outside its hunks |
+| `check_invariants.py` | 17/17 |
+
+One flake, recorded so it is not mistaken for a regression: the first offline
+run on `0df7cef` lost `add_torrent_dialog_hash` to its 600 s timeout; the same
+binary passed in 5.5 s alone and in the next full run. That test clicks
+**Download to quarantine**, which starts a real libtorrent session against a
+fake magnet, so the hang is the upstream session-teardown problem already
+described under `archive_preflight_network`. The test's scratch config has no
+interface chosen, so the binding is not in that path.
+
+Nothing is open for this batch. `clang-format` over the changed ranges, the
+commit (`0df7cef`), the push, the Linux and sanitizer runs above, the portable
+package rebuilt from `0df7cef` (path and hashes below) and CI run #104 (every
+job green, `build-flatpak` and `release` skipped) all landed in the same
+sitting.
+
+## The batch, in detail
+
+### Design decisions to keep
+
+- `NetworkBinding` is the single owner of the mapping. Each session still
+  writes its own default listen string, which is what survives when no
+  interface is chosen; `applyTo()` replaces it only when a binding is
+  configured, and it is the only place that writes the fail-closed device.
+- Setting key `NetworkInterface`; **empty means any interface**, which is
+  exactly libtorrent's default. There is no "Off" flag to get out of sync.
+- A stored value must be a *single* identifier: 128 characters at most, no
+  control characters, no whitespace, and none of `, : " [ ]`, because libtorrent
+  reads `listen_interfaces` as a comma-separated list of `device:port` entries.
+  Windows adapter GUIDs (`{E4F0B674-...}`, uppercase, in curly braces) and Linux
+  device names (`wg0`, `tun0`) both pass.
+- `applyTo(pack, port, settings, error)`:
+  - empty setting: returns `false`, leaves `pack` untouched, so the caller's
+    default listen string survives;
+  - valid identifier: `listen_interfaces = "<id>:<port>"` and
+    `outgoing_interfaces = "<id>"`;
+  - invalid syntax: **fail closed** - `listen_interfaces` becomes the empty
+    string and `outgoing_interfaces` names
+    `ftorrent-no-such-interface`, a device that cannot exist. It returns `true`
+    (a decision was written) and fills the error, so the three probes abort with
+    that reason and the main session only logs it.
+- The fail-closed value is deliberate: a hand-edited `settings.ini` must not
+  silently turn into "any interface", which is what a VPN user is trying to
+  avoid.
+- Probes use port `0` (ephemeral) exactly like the rest of their settings.
+- Adapter enumeration for the UI: Windows `GetAdaptersAddresses` with
+  `AdapterName` (the GUID libtorrent resolves) as the id and `FriendlyName` in
+  the label; Linux `getifaddrs` with the interface name. Unsupported platforms
+  return an empty list and the saved identifier still applies.
+- A saved adapter that is absent right now stays in the choice as
+  "(not present)", so pressing OK cannot silently drop a binding.
+- Like the blocklist, the choice applies on restart; the hint text in the tab
+  says so.
+
+### The proxy + binding answer
+
+libtorrent documents that when a proxy is configured, `listen_interfaces` is
+overridden and only a single interface is created to reach the proxy. The
+answer recorded in `AGENTS.md`, `ARCHITECTURE.md`, `README.md`,
+`USER-GUIDE.md` and `docs/THREAT-MODEL.md` is that same documented behaviour:
+the app writes both keys, the proxy keeps its own precedence inside libtorrent,
+and `outgoing_interfaces` still applies. None of the docs claims the binding is
+unchanged by a proxy. `tests/torrent_session.cpp` starts one session that
+carries both a SOCKS5 proxy with the kill switch and `wg-test0` and asserts
+both keys, so the combination is pinned at the settings level; what libtorrent
+does with `listen_interfaces` inside that session is its own documented
+behaviour and is not asserted.
+
+### One bug found while testing
+
+`NetworkBinding::validate` trims before checking, so a trailing newline in a
+hand-edited `settings.ini` is trimmed, not refused. That is the documented
+behaviour ("normalize trims surrounding whitespace") and the test now uses an
+embedded newline (`wg0\neth1`) as the rejected case.
 
 ## At a glance
 
@@ -21,11 +128,12 @@ is the state of the work.
 | Peer protocol encryption | Off / Prefer (default) / Require in Preferences; applied at session start |
 | Proxy and kill switch | SOCKS5 or HTTP with optional authentication; kill switch also disables DHT/LSD/UPnP/NAT-PMP; applied to the main, probe and quarantine sessions on restart |
 | IP blocklist | Off by default; CIDR, range, eMule and PeerGuardian files parsed under caps; applied to peers and trackers in the main and throwaway sessions; fails closed if an enabled file cannot be read |
+| Network interface (VPN) binding | Working, committed as `0df7cef`; `NetworkBinding` owns validation, the listen/outgoing mapping and the fail-closed device, applied to all four sessions; binding + proxy documented as libtorrent's own precedence and pinned by `torrent_session` |
 | Quarantine + protected download folder | Working, verified with the OS |
 | Archive index check (pre-download) | ZIP/RAR; other formats after download |
 | Search engines | 10 built in; see below |
-| Windows CI dependency pin | Added (`vcpkg.json` + pinned checkout), not yet CI-validated |
-| Sanitizer gate | ASan+UBSan job added and locally clean |
+| Windows CI dependency pin | Added (`vcpkg.json` + pinned checkout), CI green on the last runs |
+| Sanitizer gate | ASan+UBSan job in CI; locally clean on `0df7cef` (44/44, `detect_leaks=0`) |
 | Fuzzing | Harnesses for four parsers, no crashes found |
 | Code signing / signed updates | Deferred to 1.0 |
 | `std::regex` cost | **Measured**: linear on the shipped selectors, bounded by the 5 MiB body cap, guarded by a test |
@@ -57,9 +165,7 @@ Done:
   same vcpkg commit.
 
 Still open:
-- **Validate the vcpkg pin in CI** (the only unverified part; the manifest
-  resolves in WSL).
-- cppcheck 2.19 over `src` and `tests` (warning, performance, portability):
+- **cppcheck 2.19 over `src` and `tests`** (warning, performance, portability):
   no findings; the suppressions file says which three patterns are on purpose.
 - TSan in CI: it only reports races inside libcrypto/libtorrent teardown today.
 - Code signing and signed updates: explicitly deferred to a stable 1.0.
@@ -117,10 +223,13 @@ Done:
   PeerGuardian `.p2p` files under fixed file, line and rule caps, with a
   process-wide cache and a fail-closed filter. The main session, magnet probe,
   archive probe and quarantine download all apply it for peers and trackers.
+- Network interface binding owned by `NetworkBinding` and chosen in
+  Preferences' Connection tab: the OS adapter list, a single-identifier
+  validation, `listen_interfaces`/`outgoing_interfaces` for the main session,
+  the magnet and archive probes and the quarantine download, and a fail-closed
+  device when the stored value cannot be used. Committed as `0df7cef`.
 
 Still open:
-- VPN / network-interface binding (the proxy covers torrent traffic only and is
-  not an OS firewall).
 - A real anonymous mode (the old checkbox was removed because it did nothing).
 - Reading/extracting archives in an isolated, network-less process.
 - Showing an Authenticode signature without executing the file.
@@ -137,6 +246,11 @@ below.
   encryption policy (Off/Prefer/Require), SOCKS5/HTTP proxy and kill switch,
   IP blocklist, rate limits, connection limit, resume data, one instance, RAM
   modes that only touch disk buffering.
+- Network interface binding: `listen_interfaces` and `outgoing_interfaces`
+  written by `NetworkBinding` in all four sessions, with a fail-closed device
+  when the stored identifier is unusable; the Connection tab offers the
+  interfaces the OS reports and says whether the bound one is up, down or
+  absent.
 - Torrent list, details, trackers, peers, network monitor, create torrent.
 
 ### Security
@@ -176,11 +290,13 @@ EliteTorrent.
 - Add Torrent shows the save folder's permissions and whether it is sealed.
 - Preferences shows read/write/execute separately and the antivirus exclusion
   when it can be read (Windows Defender needs administrator access), plus the
-  proxy controls on Connection and the IP blocklist on Advanced.
+  proxy controls on Connection, the network interface choice on Connection and
+  the IP blocklist on Advanced.
 
 ## Recent commits
 
 ```
+0df7cef Bind torrent traffic to a network interface
 fad767a Add an IP blocklist for peers and trackers
 663679f Make the blocking fetch test react to cancellation
 d3ac8ac Add SOCKS5/HTTP proxy and torrent kill switch
@@ -220,20 +336,23 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 43/43, warnings-as-errors, from an empty prefix outside the source tree |
-| Linux (WSL Ubuntu 26.04, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 43/43, warnings-as-errors, clean configure |
+| Windows build + offline suite | 44/44 in 21.6 s, warnings-as-errors, on `0df7cef` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 44/44 on `0df7cef`, warnings-as-errors, incremental reconfigure |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 126 files, no findings |
-| ASan+UBSan (Linux, Debug) | 43/43 with `ASAN_OPTIONS=detect_leaks=0`; with leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| cppcheck 2.19, warning/performance/portability | 128 files, exit 0, no findings (on the tree that became `0df7cef`) |
+| `check_invariants.py` | 17/17 |
+| ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI on the latest commits | run #101 on `f9fad76`: all jobs green (`build-flatpak` and `release` skipped); run #103 on `fad767a` in progress |
+| GitHub CI | run #104 on `0df7cef`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #103 on `fad767a` and run #102 on `3f26641` were also green |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-fad767a` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-0df7cef` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`09fb3e0f222f6b8942aaef079e136c4f6ff595f9756672565dd30faa61222586` and the ZIP
+`3d16120abb834b9b3aa5b54ea7439ea88cd72851f2806a4ef2a759b987c73267` and the ZIP
 SHA-256 is
-`1e17357c8867d406670016e4cf3791421d208666e939dd3f998c1616010d734e`.
+`0fd55e27ddab402b2e7e839ff651923302ff940663a0cb23001cd8fc00eb876b`. It was built
+from `0df7cef`; its README-TEST-BUILD.txt lists the network-interface binding
+among the changes since the previous package (`...-fad767a`).
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
@@ -253,8 +372,8 @@ empty error. The same code failed identically before this change, which is how
 it was told apart from a regression; with the lock it passes on both platforms.
 
 Static analysis is cppcheck 2.19 over `src` and `tests`
-(`--enable=warning,performance,portability`, 124 files): no findings after the
-fixes below and three documented suppressions, listed with their reasons in
+(`--enable=warning,performance,portability`): no findings after the fixes below
+and three documented suppressions, listed with their reasons in
 `cppcheck-suppressions.txt`. `clang-tidy` is not installed on this machine and
 no package under `C:/msys64/mingw64/bin` provides it, so that half of the gate
 still needs a machine that has it; TSan still only reports inside
@@ -320,11 +439,14 @@ other.
   to let Add Torrent close while it runs, so its owner cannot go away first.
 - No code signing, no updater.
 - Flatpak parked, macOS unsupported.
-- CI has not validated the vcpkg rewiring.
 - The proxy and kill switch cover torrent traffic (including probes and
   quarantine downloads), not search/provider/public-IP HTTP requests; they are
-  not a VPN, network-interface binding or OS firewall. HTTP proxies cannot carry
-  UDP trackers (use SOCKS5), and the proxy hostname itself is resolved locally.
+  not a VPN or an OS firewall. HTTP proxies cannot carry UDP trackers (use
+  SOCKS5), and the proxy hostname itself is resolved locally.
+- The interface binding is also not an OS firewall: it does not cover search,
+  provider or public-IP HTTP requests, nor the resolver's DNS lookups, and a
+  proxy overrides `listen_interfaces` inside libtorrent while
+  `outgoing_interfaces` still applies.
 
 ## Product ideas not started
 
