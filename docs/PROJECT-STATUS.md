@@ -62,6 +62,14 @@ fake magnet, so the hang is the upstream session-teardown problem already
 described under `archive_preflight_network`. The test's scratch config has no
 interface chosen, so the binding is not in that path.
 
+That test was fixed afterwards: it now joins its worker through
+`WorkerRegistry::joinAll()` before returning, the way `main()` does after
+`Fl::run()`, instead of leaving a thread to tear a libtorrent session down while
+the runtime exits. Its CTest timeout also dropped from 600 s to 120 s, so a
+future hang costs two minutes instead of ten. It hit the 600 s ceiling three
+times before the fix and has not hung since (eight consecutive runs, 3.6-5.6 s
+each).
+
 Nothing is open for this batch. `clang-format` over the changed ranges, the
 commit (`0df7cef`), the push, the Linux and sanitizer runs above, the portable
 package rebuilt from `0df7cef` (path and hashes below) and CI run #104 (every
@@ -227,10 +235,22 @@ Done:
   absent from the snapshot, so a finished torrent shows 0 B/s instead of a
   frozen number. `tests/torrent_manager.cpp` pins both halves: the engine's
   status reaching an item, and a stopped rate being cleared.
+- **There is a benchmark now.** `tests/engine_benchmark.cpp` runs both paths on
+  the same session and prints what each costs. On this machine, with the fleet
+  paused so the measurement is the bookkeeping and not libtorrent's peer
+  searching, a `status()` sweep of 16 torrents costs ~380 us and one tick costs
+  ~60 us, so the claim the tick now makes is measured rather than argued. The
+  fleet is built from magnets, so the measurement needs no fixture files and no
+  swarm.
+  The scaling ratio is printed but **not** asserted: at tens of microseconds a
+  tick, consecutive runs on this desktop produced 4x to 20x for a 4x fleet, so a
+  gate would fail on the machine rather than on the code. Turning that number
+  into a gate needs a heavier harness (and the tick broken into named stages so
+  the microseconds can be attributed); that is the remaining work on this item.
 
 Still open:
 - Full virtualization of the file list if 5000 rows is not enough.
-- No benchmarks yet, so performance claims are reasoned, not measured.
+- A scaling gate in the benchmark, and a per-stage breakdown of the tick.
 
 ### Phase 3 - "definitive" security: IN PROGRESS
 Done:
@@ -365,10 +385,10 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 44/44 in 21.6 s, warnings-as-errors, on `0df7cef` and again on `f253857` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 44/44 on `0df7cef` and on `f253857`, warnings-as-errors, incremental reconfigure |
+| Windows build + offline suite | 45/45 in 21 s, warnings-as-errors, on the benchmark batch; 44/44 on `0df7cef` and `f253857` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 45/45 on the benchmark batch; 44/44 on `0df7cef` and `f253857` |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 128 files, exit 0, no findings (on `0df7cef` and on `f253857`) |
+| cppcheck 2.19, warning/performance/portability | 129 files, exit 0, no findings |
 | `check_invariants.py` | 17/17 |
 | ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` and on `f253857` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |

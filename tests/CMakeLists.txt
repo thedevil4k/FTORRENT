@@ -64,6 +64,9 @@
 #                   the lock, the second is refused with a reason
 #   torrent_session a real session adds a torrent and saves its resume data
 #                   on shutdown (no peers, no network)
+#   engine_benchmark the engine tick measured against the status() sweep it
+#                   replaced: one tick costs no more than the sweep, and the
+#                   scaling ratio is printed for the record
 #   torrent_manager the manager's engine list: one torrent listed once, rates
 #                   from one snapshot, a removal reflected by the next sync
 #   open_folder     the POSIX opener gets the path as one argument, not as a
@@ -147,6 +150,7 @@ ftorrent_add_test(peer_latency peer_latency.cpp)
 ftorrent_add_test(settings_manager settings_manager.cpp)
 ftorrent_add_test(antivirus_exclusion antivirus_exclusion.cpp)
 ftorrent_add_test(magnet_decoder magnet_decoder.cpp)
+ftorrent_add_test(engine_benchmark engine_benchmark.cpp)
 ftorrent_add_test(ram_mode ram_mode.cpp)
 ftorrent_add_test(peer_encryption peer_encryption.cpp)
 ftorrent_add_test(proxy_config proxy_config.cpp)
@@ -231,6 +235,7 @@ add_test(NAME peer_latency COMMAND peer_latency)
 add_test(NAME settings_manager COMMAND settings_manager)
 add_test(NAME antivirus_exclusion COMMAND antivirus_exclusion)
 add_test(NAME magnet_decoder COMMAND magnet_decoder)
+add_test(NAME engine_benchmark COMMAND engine_benchmark)
 add_test(NAME ram_mode COMMAND ram_mode)
 add_test(NAME peer_encryption COMMAND peer_encryption)
 add_test(NAME proxy_config COMMAND proxy_config)
@@ -297,7 +302,7 @@ set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
     ip_blocklist network_binding public_ip single_instance torrent_session
-    torrent_manager open_folder preferences_dialog
+    torrent_manager engine_benchmark open_folder preferences_dialog
     icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
@@ -338,7 +343,7 @@ set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
     ip_blocklist network_binding public_ip single_instance torrent_session
-    torrent_manager open_folder PROPERTIES LABELS "unit")
+    torrent_manager engine_benchmark open_folder PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")
