@@ -11,14 +11,15 @@
 // and it needs no fixture on disk and no swarm to exist. That keeps the
 // measurement about the tick instead of about writing files.
 //
-// The numbers are printed, and only the claims that do not depend on the
-// machine are asserted, so a loaded CI runner cannot turn this into a flake:
-//   - the fleet is listed exactly once (correctness of the sync),
-//   - one tick costs no more than the status() sweep it replaced,
-//   - a tick stays far below a frame.
-//
-// The scaling ratio is reported but deliberately not asserted; see the comment
-// where it is printed.
+// The numbers are printed and not asserted. Both are measurements of this
+// machine in this build: a CI runner under ASan+UBSan reversed their order, so
+// any gate built on the comparison would fail on the build rather than on the
+// code. The assertions here are the deterministic ones only:
+//   - the benchmark starts from an empty fleet,
+//   - the sync lists every torrent exactly once,
+//   - a tick stays far below a frame (orders of magnitude of headroom).
+// Compare the printed numbers between builds by hand; that is what they are
+// for.
 #include "SettingsManager.h"
 #include "TorrentManager.h"
 #include "TorrentItem.h"
@@ -192,12 +193,17 @@ int main() {
 
         std::printf("    small fleet (%d): sweep %.1f us, tick %.1f us\n",
                     kSmallFleet, sweep * 1e6, smallTick * 1e6);
-        testsupport::ok(smallTick <= sweep,
-                        "one tick costs no more than the sweep it replaced");
+        // Reporting, not a gate. The two numbers measure different things: the
+        // sweep is one call per handle into libtorrent, the tick is the alert
+        // processing plus the sync. Under ASan+UBSan the balance flips (the
+        // sweep dropped to 8.9 us/torrent while the tick rose to 198 us in CI),
+        // so asserting the comparison would fail on how the build was made, not
+        // on the code. Compare the printed numbers between builds by hand.
 
-        // Half a second is generous by two orders of magnitude: the point is to
-        // catch a tick that started doing real work on this thread again, not
-        // to pin a machine speed.
+        // The one timing claim with room to spare: a tick that started doing
+        // real work on this thread again would land orders of magnitude above
+        // this, and every measurement seen so far is tens to hundreds of
+        // microseconds.
         testsupport::ok(smallTick < 0.5,
                         "a tick on a small fleet stays far below a frame");
 

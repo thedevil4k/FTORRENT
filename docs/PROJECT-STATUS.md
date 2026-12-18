@@ -6,18 +6,25 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `f253857` (Take torrent status from the engine instead of polling
-  each handle)
+- **HEAD:** `8adea5a` (Measure the engine tick instead of arguing about it)
 - **Last status update:** 18 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
 - **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-f253857`
-  (rebuilt from `f253857`)
+  (rebuilt from `f253857`, so it predates the benchmark batch)
 
 ## Where we stopped (read this first)
 
-The **event-driven engine update is committed and pushed** as `f253857`, the
-first item of Phase 2 that was still open. `TorrentSession` asks for
+The **benchmark batch is committed and pushed** as `8adea5a`: Phase 2's last
+open item that was about measurement rather than about features. It adds
+`tests/engine_benchmark.cpp`, which runs the old per-handle `status()` sweep and
+one engine tick side by side on the same session and prints both, and it fixes
+the flaky `add_torrent_dialog_hash` on the way (`2d1ccf2`). What the benchmark
+found, and why its scaling ratio is printed but not asserted, is under Phase 2
+below.
+
+Before it, the **event-driven engine update is committed and pushed** as
+`f253857`, the other Phase 2 item that was open. `TorrentSession` asks for
 `post_torrent_updates()` and `TorrentItem::updateFromStatus()` copies what
 libtorrent built on its own thread, so the UI thread no longer calls `status()`
 once per handle; see the phase 2 notes below for the rate rule that came out of
@@ -238,19 +245,23 @@ Done:
 - **There is a benchmark now.** `tests/engine_benchmark.cpp` runs both paths on
   the same session and prints what each costs. On this machine, with the fleet
   paused so the measurement is the bookkeeping and not libtorrent's peer
-  searching, a `status()` sweep of 16 torrents costs ~380 us and one tick costs
-  ~60 us, so the claim the tick now makes is measured rather than argued. The
-  fleet is built from magnets, so the measurement needs no fixture files and no
-  swarm.
-  The scaling ratio is printed but **not** asserted: at tens of microseconds a
-  tick, consecutive runs on this desktop produced 4x to 20x for a 4x fleet, so a
-  gate would fail on the machine rather than on the code. Turning that number
-  into a gate needs a heavier harness (and the tick broken into named stages so
-  the microseconds can be attributed); that is the remaining work on this item.
+  searching, a `status()` sweep of 16 torrents costs ~140-380 us and one tick
+  ~40-60 us. The fleet is built from magnets, so the measurement needs no
+  fixture files and no swarm.
+  **None of the timings is asserted.** A CI runner under ASan+UBSan reversed
+  the comparison outright (sweep 8.9 us/torrent, tick 198 us), and the scaling
+  ratio ranged from 4x to 20x for a 4x fleet on a loaded desktop, so any gate
+  built on them would fail on the build or the machine rather than on the code.
+  The benchmark asserts only what is deterministic - an empty start, the fleet
+  listed exactly once, and a tick far below a frame - and prints the rest for
+  comparing one build against the next by hand. That is the honest state of
+  this item: measured, not guaranteed.
 
 Still open:
 - Full virtualization of the file list if 5000 rows is not enough.
-- A scaling gate in the benchmark, and a per-stage breakdown of the tick.
+- A timing gate in the benchmark. It needs a harness whose result survives a
+  shared CI runner (a stable baseline committed next to it, or a comparison
+  against the same binary built two ways), not a threshold picked by hand.
 
 ### Phase 3 - "definitive" security: IN PROGRESS
 Done:
@@ -344,6 +355,8 @@ EliteTorrent.
 ## Recent commits
 
 ```
+8adea5a Measure the engine tick instead of arguing about it
+2d1ccf2 Join the quarantine worker before the dialog test exits
 f253857 Take torrent status from the engine instead of polling each handle
 0df7cef Bind torrent traffic to a network interface
 fad767a Add an IP blocklist for peers and trackers

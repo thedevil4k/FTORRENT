@@ -200,7 +200,7 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `antivirus_exclusion` | the exclusion match by whole path component, separators and case, and the platform probe's honest "not available" |
 | `single_instance` | one process per configuration directory: the first acquires the lock, the second is refused with a reason |
 | `torrent_session` | a real session adds a torrent, applies the peer encryption policy, the authenticated proxy with the kill switch overriding discovery and the network interface binding, and writes its resume data on shutdown (no peers, no network) |
-| `engine_benchmark` | the engine tick measured against the per-handle `status()` sweep it replaced, and printed side by side: one tick on a 16-torrent fleet costs a fraction of one sweep, and the timing stays far below a frame |
+| `engine_benchmark` | the engine tick measured against the per-handle `status()` sweep it replaced, both printed side by side for comparing builds; only the deterministic checks are asserted (an empty start, the fleet listed once, a tick far below a frame) |
 | `open_folder` | the POSIX opener gets a path as one literal argument and no shell interprets it (skipped where the opener is not xdg-open) |
 | `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), and a RAR/ZIP read in place: runnable entries and accompanying opaque data extracted and hashed under the shared cap, a traversal name kept inside the folder, opaque data alone left packed, a password-protected archive reported, and everything sealed (built when libarchive is found) |
 | `reputation` | provider parsing from canned answers, the service's states and wording, and the exact no-hash sentence |
