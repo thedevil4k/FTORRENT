@@ -12,6 +12,7 @@
 //   - clicking it shows where the pieces are being isolated
 #include "AddTorrentDialog.h"
 #include "TorrentFileList.h"
+#include "WorkerRegistry.h"
 #include "test_support.h"
 
 #include <FL/Fl.H>
@@ -19,6 +20,7 @@
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Widget.H>
 
+#include <chrono>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -138,8 +140,19 @@ int main() {
     ok(openButton && static_cast<Fl_Button*>(openButton)->active(),
        "the button is enabled while a quarantine folder exists");
 
-    // The click started a task whose flow is pinned by torrent_file_hash; the
-    // dialog (and the task, which it cancels) dies when the scope ends.
+    // The click started a task whose flow is pinned by torrent_file_hash. The
+    // dialog cancels it when the scope ends, but the thread belongs to
+    // WorkerRegistry, so the run is joined here, exactly as main() does after
+    // Fl::run(). Leaving it for process exit is what this test used to do, and
+    // a worker still tearing a libtorrent session down while the runtime is
+    // shutting down hangs instead of exiting: it has cost this suite its 600 s
+    // timeout three times.
+    const auto joinStart = std::chrono::steady_clock::now();
+    WorkerRegistry::instance().joinAll();
+    const std::chrono::duration<double> joinElapsed =
+        std::chrono::steady_clock::now() - joinStart;
+    ok(joinElapsed.count() < 30.0,
+       "the quarantine worker is joined before exit");
 
     testsupport::removeScratchConfig("add_torrent_dialog_hash");
     printf("\nadd torrent dialog hash checks=%d failures=%d\n", checks,

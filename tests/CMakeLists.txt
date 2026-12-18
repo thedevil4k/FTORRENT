@@ -322,6 +322,10 @@ foreach(t ${FTORRENT_TESTS})
     )
 endforeach()
 set_tests_properties(toolbar_layout PROPERTIES TIMEOUT 300)
+# The one test that clicks a button which starts a real quarantine download.
+# Its worker is joined before exit now, but when that path did hang it sat on
+# the 600 s ceiling, and ten minutes is not what a hang should cost the suite.
+set_tests_properties(add_torrent_dialog_hash PROPERTIES TIMEOUT 120)
 
 # Labels let CI choose a subset without naming tests one by one: `unit` is
 # headless and offline, `ui` needs FLTK but not the network, and `network`
