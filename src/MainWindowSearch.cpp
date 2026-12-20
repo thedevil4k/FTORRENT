@@ -336,11 +336,13 @@ void MainWindow::startEngineStatusCheck() {
     m_engineCheckFrame = 0;
     for (const auto& d : SearchManager::instance().engines()) {
         if (!d.enabled) continue;
-        SearchEngine::Definition def = d; // the worker must not read the UI
+        // Copied because the worker must not read the UI, then moved into the
+        // probe's capture so the copy is the only one made.
+        SearchEngine::Definition def = d;
         // Amber from the first moment: the row is being asked, not ignored.
         setEngineStatus(def.name, EngineStatus::Checking);
         ++m_engineChecksPending;
-        m_engineProbes.emplace_back([this, def] {
+        m_engineProbes.emplace_back([this, def = std::move(def)] {
             if (!isAlive() || m_probesStop.load()) return;
             SearchEngine engine(def);
             HttpClient::Response resp = HttpClient::get(

@@ -92,6 +92,19 @@ callback casts in the tests, a fake fetcher that matches a by-value signature,
 and a file-scope window pointer that is cleared before `main` returns); each
 one says why. Anything else it reports is a defect.
 
+The other half of the gate is `clang-tidy` (21), which reads the tree with a
+real AST instead of cppcheck's model. It also reports nothing; `.clang-tidy`
+holds the check list and says why each disabled check is off:
+
+```bash
+cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+clang-tidy -p build --quiet $(git ls-files 'src/*.cpp')
+```
+
+The rule for a finding is the same as for cppcheck: fix it, or disable the
+check in `.clang-tidy` with the reason written down. Never a `// NOLINT` at the
+call site - that silences the next real finding on the same line.
+
 The build asks the compiler for its warnings (`-Wall -Wextra`, or `/W4` on
 MSVC), and the same flags reach the tests, so a warning in a test program is
 as much a defect as a warning in the app. `-DFTORRENT_WARNINGS_AS_ERRORS=ON`

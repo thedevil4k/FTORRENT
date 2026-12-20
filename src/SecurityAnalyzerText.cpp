@@ -86,7 +86,7 @@ std::string SecurityAnalyzer::severityLabel(Severity severity) {
 }
 
 std::string SecurityAnalyzer::describeFinding(const Finding& finding) {
-    const std::string title = findingTitle(finding.code);
+    std::string title = findingTitle(finding.code);
     if (finding.detail.empty()) return title;
     return title + ": " + finding.detail;
 }

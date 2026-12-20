@@ -123,7 +123,9 @@ bool ProxyConfig::save(const Settings& input, std::string& error) {
 }
 
 bool ProxyConfig::applyTo(lt::settings_pack& pack, const Settings& input) {
-    Settings config = input;
+    // A copy is not needed: nothing below writes to the settings, it only
+    // reads them into libtorrent.
+    const Settings& config = input;
     const int type = normalizeType(config.type);
     if (type == Off) return false;
 

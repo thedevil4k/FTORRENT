@@ -472,27 +472,27 @@ void TorrentManager::applyPendingUpdates() {
 // Callback setters (thread-safe)
 void TorrentManager::setOnTorrentAdded(TorrentAddedCallback callback) {
     std::lock_guard<std::mutex> lock(m_callbacksMutex);
-    m_onTorrentAdded = callback;
+    m_onTorrentAdded = std::move(callback);
 }
 
 void TorrentManager::setOnTorrentRemoved(TorrentRemovedCallback callback) {
     std::lock_guard<std::mutex> lock(m_callbacksMutex);
-    m_onTorrentRemoved = callback;
+    m_onTorrentRemoved = std::move(callback);
 }
 
 void TorrentManager::setOnTorrentUpdated(TorrentUpdatedCallback callback) {
     std::lock_guard<std::mutex> lock(m_callbacksMutex);
-    m_onTorrentUpdated = callback;
+    m_onTorrentUpdated = std::move(callback);
 }
 
 void TorrentManager::setOnStatsUpdated(StatsUpdatedCallback callback) {
     std::lock_guard<std::mutex> lock(m_callbacksMutex);
-    m_onStatsUpdated = callback;
+    m_onStatsUpdated = std::move(callback);
 }
 
 void TorrentManager::setOnError(ErrorCallback callback) {
     std::lock_guard<std::mutex> lock(m_callbacksMutex);
-    m_onError = callback;
+    m_onError = std::move(callback);
 }
 
 // ====================

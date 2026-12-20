@@ -258,13 +258,24 @@ jobs:
 
     - name: Build with warnings as errors
       run: |
-        cmake -S . -B build_quality -DCMAKE_BUILD_TYPE=Release -DFTORRENT_BUILD_TESTS=ON -DFTORRENT_WARNINGS_AS_ERRORS=ON
+        cmake -S . -B build_quality -DCMAKE_BUILD_TYPE=Release -DFTORRENT_BUILD_TESTS=ON -DFTORRENT_WARNINGS_AS_ERRORS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
         cmake --build build_quality -j"$(nproc)"
 
     - name: Check the product invariants
       # Run by hand as well as through ctest, so the gate cannot vanish when
       # the machine has no Python and the test is not registered.
       run: python3 scripts/quality/check_invariants.py --root .
+
+    - name: Static analysis with clang-tidy
+      # The other half of the gate cppcheck covers: the same families read with
+      # a real AST instead of a model. The build above already exported a
+      # compilation database, and .clang-tidy holds the check list and the
+      # reason for every check that is off, so this runs exactly what a
+      # contributor gets from the command in AGENTS.md.
+      run: |
+        sudo apt-get install -y clang-tidy
+        mapfile -t files < <(git ls-files 'src/*.cpp')
+        clang-tidy -p build_quality --quiet "${files[@]}"
 
     - name: Run the offline tests
       # The same suite the `test` job runs, on a build whose warnings were

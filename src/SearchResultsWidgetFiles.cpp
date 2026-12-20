@@ -268,7 +268,10 @@ void SearchResultsWidget::drawFileList(int row, int x, int y, int w, int h) {
         const int tagsW = static_cast<int>(fl_width(tagsText.c_str()));
         std::string path = SecurityBadge::displayText(f.path);
         path = elideToWidth(path, avail - bulletW - suffixW - tagsW);
-        const std::string label = "- " + path + suffix + tagsText;
+        std::string label = "- ";
+        label += path;
+        label += suffix;
+        label += tagsText;
         const FileAssessment assessment = SecurityAnalyzer::assessFile(f);
         fl_color(SecurityBadge::hasWarning(assessment.level)
                      ? SecurityBadge::riskColor(assessment.level)

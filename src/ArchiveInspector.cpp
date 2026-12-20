@@ -396,6 +396,10 @@ ArchiveInspector::ListingAll ArchiveInspector::listEntriesFromWindows(
     stream.head = head;
     stream.tail = tail;
     if (fetch) stream.fetch = &fetch;
+    // 'fetch' is taken by value on purpose: the address above is handed to
+    // libarchive and outlives this function's frame only because the local
+    // copy lives as long as the archive does. A const reference would leave
+    // the stream pointing at the caller's temporary.
     archive_read_set_seek_callback(archive.get(), &windowSeek);
     if (archive_read_open2(archive.get(), &stream, nullptr, &windowRead,
                            &windowSkip, nullptr) != ARCHIVE_OK) {

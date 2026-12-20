@@ -116,7 +116,6 @@ bool extensionIn(const std::string& extension,
 }
 
 bool hasDoubleExtension(const std::string& path) {
-    const std::string extension = SecurityAnalyzer::extensionLower(path);
     if (!SecurityAnalyzer::isExecutablePath(path) &&
         !SecurityAnalyzer::isInstallerPath(path) &&
         !SecurityAnalyzer::isScriptPath(path) &&

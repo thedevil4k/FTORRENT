@@ -217,24 +217,25 @@ void AddTorrentDialog::fetchMagnetFileList() {
     // dialog's alive flag first, the same rule as the other async flows.
     std::shared_ptr<bool> alive = m_alive;
     AddTorrentDialog* self = this;
-    const std::string magnetValue = magnet;
+    // The lambda takes it by value, so the copy is the capture itself.
+    std::string magnetValue = magnet;
     // The registry owns the thread and the resolve loop polls the same flag,
     // so closing the dialog stops the swarm instead of leaving a worker to
     // wake a window that no longer exists.
     auto cancel = std::make_shared<std::atomic<bool>>(false);
-    WorkerRegistry::instance().start(cancel, [self, alive, magnetValue,
-                                              cancel]() {
-        std::vector<TorrentFileEntry> files;
-        std::string error;
-        TorrentFileList::resolve(magnetValue, "", files, error,
-                                 TorrentFileList::DEFAULT_TIMEOUT_SECONDS,
-                                 nullptr,
-                                 [cancel]() { return cancel->load(); });
-        if (!alive || !*alive || cancel->load()) return;
-        auto* delivery =
-            new MagnetListDelivery{self, std::move(files), alive, magnetValue};
-        Fl::awake(onMagnetFilesReady, delivery);
-    });
+    WorkerRegistry::instance().start(
+        cancel, [self, alive, magnetValue = std::move(magnetValue), cancel]() {
+            std::vector<TorrentFileEntry> files;
+            std::string error;
+            TorrentFileList::resolve(magnetValue, "", files, error,
+                                     TorrentFileList::DEFAULT_TIMEOUT_SECONDS,
+                                     nullptr,
+                                     [cancel]() { return cancel->load(); });
+            if (!alive || !*alive || cancel->load()) return;
+            auto* delivery = new MagnetListDelivery{self, std::move(files),
+                                                    alive, magnetValue};
+            Fl::awake(onMagnetFilesReady, delivery);
+        });
 }
 
 void AddTorrentDialog::onMagnetFilesReady(void* data) {

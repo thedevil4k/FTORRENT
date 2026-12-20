@@ -128,11 +128,14 @@ void FileListService::pump(const std::shared_ptr<Shared>& shared) {
     }
 }
 
-void FileListService::startWorker(std::shared_ptr<Shared> shared,
+void FileListService::startWorker(std::shared_ptr<Shared> sharedIn,
                                   const std::string& key,
                                   const std::string& magnet,
                                   const std::string& torrentUrl,
                                   const Completion& done) {
+    // Taken by value and moved into the lambda, so the worker owns one
+    // reference and the caller's copy is not made again on the way in.
+    std::shared_ptr<Shared> shared = std::move(sharedIn);
     // The worker captures the shared block, never the service. That is what
     // makes it safe for the fetch to outlive its owner.
     shared->workers.push_back(std::async(

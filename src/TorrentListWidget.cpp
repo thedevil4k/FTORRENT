@@ -446,6 +446,12 @@ void TorrentListWidget::drawCell(int row, int col, int x, int y, int w, int h) {
                     FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
             break;
         }
+
+        default:
+            // 'col' is an int, not the enum, so the compiler cannot prove the
+            // cases above cover every column. Every column is handled; this
+            // only stops a future one from drawing whatever 'text' held.
+            break;
     }
 
     fl_pop_clip();

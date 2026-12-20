@@ -9,6 +9,7 @@
 #include <FL/fl_draw.H>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -77,8 +78,11 @@ Fl_Image* variantCopy(Fl_Image* source, bool invert, double alphaScale) {
         }
         if (d == 4) {
             const double alpha = static_cast<unsigned char>(rgb->array[i + 3]);
+            // lround, not (x + 0.5) cast: the cast truncates towards zero, so
+            // the two only agree for the non-negative range an alpha byte has.
+            // Naming the rounding keeps it correct if the range ever widens.
             pixels[i + 3] =
-                static_cast<unsigned char>(alpha * alphaScale + 0.5);
+                static_cast<unsigned char>(std::lround(alpha * alphaScale));
         }
     }
 

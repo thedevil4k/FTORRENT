@@ -70,7 +70,8 @@ AddTorrentDialogReputation::AddTorrentDialogReputation(AddTorrentDialog* dlg)
 
 ReputationTarget AddTorrentDialogReputation::prepareReputation(
     const std::vector<TorrentFileEntry>& selected) {
-    const ReputationTarget target = findReputationTarget(selected);
+    // Not const: the only use is the return, which moves it out.
+    ReputationTarget target = findReputationTarget(selected);
 
     if (target.found()) return target;
 
@@ -271,10 +272,12 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
 
     AddTorrentDialog* self = dlg;
     std::shared_ptr<bool> alive = dlg->m_alive;
-    const std::string uploadPath = path;
+    // The lambda takes it by value, so the copy is the capture itself.
+    std::string uploadPath = path;
     const std::string apiKey = key;
     const std::string digest = dlg->m_fileHashSha256;
-    std::thread([self, alive, uploadPath, apiKey, digest]() {
+    std::thread([self, alive, uploadPath = std::move(uploadPath), apiKey,
+                 digest]() {
         std::atomic<bool> cancel{false};
         const UploadResult answer =
             VirusTotalProvider::uploadFile(uploadPath, apiKey, cancel);
@@ -308,13 +311,17 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
                     // shield click runs, so the verdict and its colour are the
                     // ones the rest of the dialog already uses.
                     dialog->requestHashLookup(delivery->digest);
-                } else if (!delivery->answer.ok) {
-                    dialog->m_checkLine = "Upload: " + delivery->answer.message;
-                } else if (!delivery->outcome.message.empty()) {
-                    dialog->m_checkLine =
-                        "Upload: " + delivery->outcome.message;
                 } else {
-                    dialog->m_checkLine = "Upload: " + delivery->answer.message;
+                    // The message to show, in the order that makes it useful:
+                    // the provider's own failure if the call failed, otherwise
+                    // what it said about the upload, otherwise its answer.
+                    const std::string& reason =
+                        !delivery->answer.ok
+                            ? delivery->answer.message
+                            : (!delivery->outcome.message.empty()
+                                   ? delivery->outcome.message
+                                   : delivery->answer.message);
+                    dialog->m_checkLine = "Upload: " + reason;
                 }
                 dialog->m_reputationHelper->refreshUploadState();
                 dialog->m_reputationHelper->refreshReputationLabel();

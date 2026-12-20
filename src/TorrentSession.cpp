@@ -536,7 +536,12 @@ void TorrentSession::processAlerts() {
             std::string metaName = "torrent";
             try {
                 if (auto ti = ma->handle.torrent_file()) metaName = ti->name();
-            } catch (...) {}
+            } catch (...) {
+                // torrent_file() throws on a handle that went stale between
+                // the alert and this loop. The name is only printed, so the
+                // placeholder is the answer and the resume data below is still
+                // saved.
+            }
             std::cout << "Metadata received for: " << metaName << std::endl;
             ma->handle.save_resume_data();
         } else if (auto* rd =

@@ -185,7 +185,9 @@ std::string ProtectedDownload::defaultSavePath(std::string& error) {
     error.clear();
 
     auto& settings = SettingsManager::instance();
-    const std::string folder = settings.getProtectedDownloadFolder();
+    // Not const: the last use is `return folder`, which can then move the
+    // string out instead of copying it.
+    std::string folder = settings.getProtectedDownloadFolder();
     if (!settings.getProtectedDownloadEnabled() || folder.empty()) {
         return settings.getDefaultSavePath();
     }

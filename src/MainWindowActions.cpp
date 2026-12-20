@@ -54,12 +54,13 @@ bool MainWindow::showAddTorrentDialog(
             for (const TorrentFileEntry& file : prefilledFiles) {
                 expectedFiles = std::max(expectedFiles, file.fileIndex + 1);
             }
-            if (magnet != prefilledMagnet) {
-                filePriorities.clear();
-            } else if (filePriorities.size() !=
-                       static_cast<std::size_t>(expectedFiles)) {
-                filePriorities.clear();
-            }
+            // Two ways the vector stops describing this magnet, and both mean
+            // "download all" rather than a shifted file order.
+            const bool describesThisMagnet =
+                magnet == prefilledMagnet &&
+                filePriorities.size() ==
+                    static_cast<std::size_t>(expectedFiles);
+            if (!describesThisMagnet) filePriorities.clear();
             success =
                 m_manager->addMagnetLink(magnet, savePath, filePriorities);
         }
