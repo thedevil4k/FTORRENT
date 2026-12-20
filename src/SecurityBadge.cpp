@@ -122,7 +122,9 @@ Fl_Color SecurityBadge::riskColor(RiskLevel level) {
     return riskColor(level, backgroundIsDark());
 }
 
-bool SecurityBadge::darkBackground() { return backgroundIsDark(); }
+bool SecurityBadge::darkBackground() {
+    return backgroundIsDark();
+}
 
 Fl_Color SecurityBadge::riskColor(RiskLevel level, bool darkMode) {
     switch (level) {
@@ -305,8 +307,8 @@ Fl_Image* SecurityBadge::loadContentBadge(ContentBadge badge, bool darkMode,
     // drawn as designed on both backgrounds.
     const Fl_RGB_Image* rgb = dynamic_cast<const Fl_RGB_Image*>(loaded.get());
     const bool invert = !darkMode && isInkArt(rgb);
-    Fl_Image* adapted = variantCopy(loaded.get(), invert,
-                                    hinted ? kHintedAlpha : 1.0);
+    Fl_Image* adapted =
+        variantCopy(loaded.get(), invert, hinted ? kHintedAlpha : 1.0);
     if (!adapted) return loaded.release();
     return adapted;
 }

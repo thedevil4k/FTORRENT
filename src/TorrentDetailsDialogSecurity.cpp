@@ -369,9 +369,9 @@ void TorrentDetailsDialog::startLocalHash(const std::string& relativePath) {
                     std::unique_ptr<Delivery> delivery(
                         static_cast<Delivery*>(data));
                     if (!delivery->alive || !*delivery->alive) return;
-                    delivery->dialog->onLocalHashDone(
-                        delivery->relativePath, delivery->ok,
-                        delivery->digestOrError);
+                    delivery->dialog->onLocalHashDone(delivery->relativePath,
+                                                      delivery->ok,
+                                                      delivery->digestOrError);
                 },
                 delivery);
         });

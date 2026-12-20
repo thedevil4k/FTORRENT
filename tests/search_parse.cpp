@@ -336,10 +336,9 @@ int main() {
         const auto start = std::chrono::steady_clock::now();
         const std::vector<SearchResult> rows =
             parse(builtin("BitSearch"), body);
-        const double seconds =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                          start)
-                .count();
+        const double seconds = std::chrono::duration<double>(
+                                   std::chrono::steady_clock::now() - start)
+                                   .count();
 
         std::cout << "    (" << static_cast<int>(seconds * 1000) << " ms)\n";
         ok(rows.empty(), "a page with no magnet yields no row");

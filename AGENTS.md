@@ -228,8 +228,12 @@ The owner of each rule:
   `SCREAMING_SNAKE` constants. Files are named after their primary type.
 - **Formatting:** 4 spaces, 80 columns, one statement per line. `.clang-format`
   describes the current style, and the tree is formatted with it: a
-  `clang-format --dry-run` over `src/` and `tests/` reports nothing. Do not
-  reformat a whole file in a behaviour commit.
+  `clang-format --dry-run` over `src/` and `tests/` reports nothing **with
+  clang-format 23.1.5**, the version the last whole-tree pass used. Another
+  major version may disagree about wrapping and one-line functions, so do not
+  "fix" the tree with a different one: a version change is its own pass, and a
+  whole-tree reformat is its own commit, never mixed with a behaviour change.
+  Do not reformat a whole file in a behaviour commit.
 - **Errors:** a library function returns `false` and fills a human-readable
   reason; UI code prefixes it with what was being attempted. Do not swallow an
   exception without a comment saying why the failure is irrelevant.

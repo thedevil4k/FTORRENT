@@ -63,9 +63,8 @@ void ResumeDataWriter::run() {
         Job job;
         {
             std::unique_lock<std::mutex> lock(m_mutex);
-            m_wake.wait(lock, [this]() {
-                return m_stopping || !m_jobs.empty();
-            });
+            m_wake.wait(lock,
+                        [this]() { return m_stopping || !m_jobs.empty(); });
             // Stopping with an empty queue is the only exit. A queued file is
             // written even while stopping.
             if (m_jobs.empty()) return;
@@ -98,13 +97,11 @@ void ResumeDataWriter::applyJob(const Job& job) {
 
     std::ofstream os(fileName, std::ios::binary);
     if (!os.is_open()) return;
-    os.write(job.bytes.data(),
-             static_cast<std::streamsize>(job.bytes.size()));
+    os.write(job.bytes.data(), static_cast<std::streamsize>(job.bytes.size()));
     os.close();
 #ifndef _WIN32
     // Resume data is the user's torrent state, not public information.
-    fs::permissions(fileName,
-                    fs::perms::owner_read | fs::perms::owner_write,
+    fs::permissions(fileName, fs::perms::owner_read | fs::perms::owner_write,
                     fs::perm_options::replace, ec);
 #endif
 }

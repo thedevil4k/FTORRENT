@@ -49,8 +49,9 @@ std::string sha256Of(const std::string& path) {
     return digest;
 }
 
-const QuarantineArchiveFile* findByPath(
-    const std::vector<QuarantineArchiveFile>& files, const std::string& path) {
+const QuarantineArchiveFile*
+findByPath(const std::vector<QuarantineArchiveFile>& files,
+           const std::string& path) {
     for (const QuarantineArchiveFile& file : files) {
         if (file.path == path) return &file;
     }
@@ -121,10 +122,10 @@ int main() {
     section("the download is not left paused");
     {
         lt::error_code ec;
-        lt::add_torrent_params params = lt::parse_magnet_uri(
-            "magnet:?xt=urn:btih:"
-            "0123456789abcdef0123456789abcdef01234567",
-            ec);
+        lt::add_torrent_params params =
+            lt::parse_magnet_uri("magnet:?xt=urn:btih:"
+                                 "0123456789abcdef0123456789abcdef01234567",
+                                 ec);
         ok(!ec, "the test magnet parses");
         ok(static_cast<bool>(params.flags & lt::torrent_flags::paused),
            "a freshly parsed magnet starts paused (the behaviour under test)");

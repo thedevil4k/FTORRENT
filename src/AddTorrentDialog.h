@@ -78,7 +78,9 @@ public:
     const std::string& getSavePath() const { return m_savePath; }
     bool getStartImmediately() const { return m_startImmediatelyResult; }
     Priority getPriority() const { return m_priority; }
-    const std::vector<int>& getFilePriorities() const { return m_filePriorities; }
+    const std::vector<int>& getFilePriorities() const {
+        return m_filePriorities;
+    }
     bool isMagnet() const { return !m_magnetLink.empty(); }
 
     // Setters for pre-filling
@@ -149,7 +151,7 @@ private:
         std::string diskPath; // Where it was written in quarantine
         std::string sha256;
         std::int64_t size = 0;
-        std::string skipped;  // Why it was not extracted, empty when it was
+        std::string skipped; // Why it was not extracted, empty when it was
         ReputationResult reputation;
     };
     std::vector<QuarantineFileCheck> m_quarantineFiles;

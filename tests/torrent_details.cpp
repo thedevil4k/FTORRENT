@@ -69,7 +69,8 @@ void pressClose(void*) {
         g_dialog->do_callback();
         return;
     }
-    Fl_Widget* button = g_affordance ? byLabel(g_dialog, g_affordance) : nullptr;
+    Fl_Widget* button =
+        g_affordance ? byLabel(g_dialog, g_affordance) : nullptr;
     if (button) {
         button->do_callback();
     } else {
@@ -79,8 +80,7 @@ void pressClose(void*) {
 }
 
 // One modal run and one deferred teardown, exactly like the torrent list.
-void closeAndTearDown(const char* label, bool windowClose,
-                      const char* what) {
+void closeAndTearDown(const char* label, bool windowClose, const char* what) {
     auto* dialog = new TorrentDetailsDialog(g_item);
     g_dialog = dialog;
     testsupport::ok(dialog->parent() == nullptr,
@@ -96,8 +96,8 @@ void closeAndTearDown(const char* label, bool windowClose,
     Fl::add_timeout(0.1, pressClose, nullptr);
     dialog->show_modal();
     testsupport::ok(!dialog->shown(), "%s hides the details window", what);
-    testsupport::ok(g_main && g_main->shown(),
-                    "%s leaves the main window open", what);
+    testsupport::ok(g_main && g_main->shown(), "%s leaves the main window open",
+                    what);
 #ifdef _WIN32
     testsupport::ok(g_hasNativeTitleBar,
                     "%s is a window with a native title bar", what);

@@ -189,15 +189,13 @@ int main() {
             for (std::size_t j = i + 1; j < visible.size(); ++j) {
                 const Fl_Widget* a = visible[i];
                 const Fl_Widget* b = visible[j];
-                const bool hit = a->x() < b->x() + b->w() &&
-                                 b->x() < a->x() + a->w() &&
-                                 a->y() < b->y() + b->h() &&
-                                 b->y() < a->y() + a->h();
+                const bool hit =
+                    a->x() < b->x() + b->w() && b->x() < a->x() + a->w() &&
+                    a->y() < b->y() + b->h() && b->y() < a->y() + a->h();
                 if (hit && !overlap) {
                     overlap = true;
                     firstOverlap = std::string(a->label() ? a->label() : "?") +
-                                   " / " +
-                                   (b->label() ? b->label() : "?");
+                                   " / " + (b->label() ? b->label() : "?");
                 }
             }
         }
@@ -248,8 +246,8 @@ int main() {
                             "a .rar row carries the archive icon");
         }
 
-        dialog.setFileList({file(0, "movie.mkv"), file(1, "disc.iso"),
-                            file(2, "pack.zip")});
+        dialog.setFileList(
+            {file(0, "movie.mkv"), file(1, "disc.iso"), file(2, "pack.zip")});
         testsupport::forceLayout(&dialog);
         if (styled) {
             const auto hasBadge = [styled](int row, ContentBadge badge) {

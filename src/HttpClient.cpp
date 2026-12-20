@@ -148,9 +148,8 @@ ProxyOptions readProxyOptions() {
 bool applyProxyOptions(HINTERNET internet, const ProxyOptions& config) {
     const bool hasProxy =
         (config.flags & PROXY_TYPE_PROXY) != 0 && !config.proxy.empty();
-    const bool hasPac =
-        (config.flags & PROXY_TYPE_AUTO_PROXY_URL) != 0 &&
-        !config.autoConfigUrl.empty();
+    const bool hasPac = (config.flags & PROXY_TYPE_AUTO_PROXY_URL) != 0 &&
+                        !config.autoConfigUrl.empty();
     const DWORD flags = static_cast<DWORD>(
         HttpClient::proxyFlagsWithoutDetection(config.flags, hasProxy, hasPac));
 
@@ -207,17 +206,17 @@ std::string wininetFailure(const char* what, DWORD error) {
     text += std::to_string(static_cast<unsigned long>(error));
     text += ')';
     switch (error) {
-    case ERROR_INTERNET_TIMEOUT:
-        text += ": the request timed out";
-        break;
-    case ERROR_INTERNET_NAME_NOT_RESOLVED:
-        text += ": the site name could not be resolved";
-        break;
-    case ERROR_INTERNET_CANNOT_CONNECT:
-        text += ": the site could not be reached";
-        break;
-    default:
-        break;
+        case ERROR_INTERNET_TIMEOUT:
+            text += ": the request timed out";
+            break;
+        case ERROR_INTERNET_NAME_NOT_RESOLVED:
+            text += ": the site name could not be resolved";
+            break;
+        case ERROR_INTERNET_CANNOT_CONNECT:
+            text += ": the site could not be reached";
+            break;
+        default:
+            break;
     }
     return text;
 }
@@ -236,9 +235,9 @@ bool finalUrlIsSecure(HINTERNET request) {
 
 } // namespace
 
-unsigned long
-HttpClient::proxyFlagsWithoutDetection(unsigned long configured, bool hasProxy,
-                                       bool hasPac) {
+unsigned long HttpClient::proxyFlagsWithoutDetection(unsigned long configured,
+                                                     bool hasProxy,
+                                                     bool hasPac) {
     DWORD flags = static_cast<DWORD>(configured) & ~PROXY_TYPE_AUTO_DETECT;
     if (!hasProxy) flags &= ~PROXY_TYPE_PROXY;
     if (!hasPac) flags &= ~PROXY_TYPE_AUTO_PROXY_URL;

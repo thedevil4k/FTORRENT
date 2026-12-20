@@ -406,8 +406,8 @@ ArchiveInspector::ListingAll ArchiveInspector::listEntriesFromWindows(
         return result;
     }
     bool encryptedData = false;
-    if (!readOpenArchive(archive.get(), result.entries, result.error,
-                         cancelled, encryptedData)) {
+    if (!readOpenArchive(archive.get(), result.entries, result.error, cancelled,
+                         encryptedData)) {
         result.encryptedData = encryptedData;
         // A failed fetch says more than libarchive's "truncated header": the
         // caller stopped it on purpose (a piece budget, a timeout) or the

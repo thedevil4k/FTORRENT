@@ -118,7 +118,7 @@ int main() {
     ok(!Quarantine::exists(second), "the second folder is gone");
     ok(!std::filesystem::exists(file), "the file went with its folder");
 
-    std::cout << "\nquarantine checks=" << checks
-              << " failures=" << failures << '\n';
+    std::cout << "\nquarantine checks=" << checks << " failures=" << failures
+              << '\n';
     return failures ? 1 : 0;
 }

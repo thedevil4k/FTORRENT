@@ -48,8 +48,7 @@ public:
 
     void draw() override {
         const bool dark = SecurityBadge::darkBackground();
-        fl_color(dark ? fl_rgb_color(56, 56, 56)
-                      : fl_rgb_color(226, 226, 226));
+        fl_color(dark ? fl_rgb_color(56, 56, 56) : fl_rgb_color(226, 226, 226));
         fl_rectf(x(), y(), w(), h());
 
         const double span = maximum() - minimum();
@@ -142,8 +141,8 @@ void AddTorrentDialog::createUI() {
     fileLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     m_filePathInput = new Fl_Input(kLeft, kFileInputY, kFieldWidth, 28);
-    m_browseFile = new Fl_Button(kBrowseX, kFileInputY, kBrowseWidth, 28,
-                                 "Browse...");
+    m_browseFile =
+        new Fl_Button(kBrowseX, kFileInputY, kBrowseWidth, 28, "Browse...");
     m_browseFile->callback(onBrowseFile, this);
 
     Fl_Box* magnetLabel =
@@ -153,8 +152,8 @@ void AddTorrentDialog::createUI() {
     m_magnetInput = new Fl_Input(kLeft, kMagnetInputY, kContentWidth, 28);
     m_magnetInput->tooltip("Paste magnet link here (magnet:?xt=...)");
     // Marks the magnet field while this import is the one going through it.
-    m_magnetOriginDot = new OriginDot(kLeft + kContentWidth - 18,
-                                      kMagnetInputY + 8, 12, 12);
+    m_magnetOriginDot =
+        new OriginDot(kLeft + kContentWidth - 18, kMagnetInputY + 8, 12, 12);
     m_magnetOriginDot->hide();
     // FL_WHEN_CHANGED so the dot follows what is actually in the field while
     // the user types or pastes, instead of only on release.
@@ -170,8 +169,8 @@ void AddTorrentDialog::createUI() {
     m_savePathInput->tooltip(
         "Where this torrent is saved. It starts in the protected folder when "
         "one is enabled, and can be changed for this download only.");
-    m_browseSavePath = new Fl_Button(kBrowseX, kSaveInputY, kBrowseWidth, 28,
-                                     "Browse...");
+    m_browseSavePath =
+        new Fl_Button(kBrowseX, kSaveInputY, kBrowseWidth, 28, "Browse...");
     m_browseSavePath->callback(onBrowseSavePath, this);
 
     // What the operating system says the folder in the field allows, and
@@ -187,8 +186,8 @@ void AddTorrentDialog::createUI() {
     m_savePathProtection->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     m_savePathProtection->labelsize(11);
 
-    m_startImmediately = new Fl_Check_Button(
-        kLeft, kOptionsY, 210, 24, "Start download immediately");
+    m_startImmediately = new Fl_Check_Button(kLeft, kOptionsY, 210, 24,
+                                             "Start download immediately");
     m_startImmediately->value(1);
 
     Fl_Box* priorityLabel = new Fl_Box(240, kOptionsY, 70, 24, "Priority:");
@@ -220,13 +219,12 @@ void AddTorrentDialog::createUI() {
     m_fileBrowser->when(FL_WHEN_CHANGED);
     m_fileBrowser->callback(onFileSelectionChanged, this);
 
-    m_securityPanel =
-        new Fl_Box(kLeft, kPanelTop, kContentWidth, kPanelHeight);
+    m_securityPanel = new Fl_Box(kLeft, kPanelTop, kContentWidth, kPanelHeight);
     m_securityPanel->box(FL_THIN_DOWN_BOX);
     m_securityPanel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
-    m_securityShield = new SecurityShieldBox(
-        kLeft + 10, kPanelTop + kShieldOffset, 20, 20);
+    m_securityShield =
+        new SecurityShieldBox(kLeft + 10, kPanelTop + kShieldOffset, 20, 20);
     m_securityShield->setRisk(RiskLevel::Unknown,
                               "No file list is available yet.");
     // The shield is the only thing that starts a reputation lookup.
@@ -244,23 +242,21 @@ void AddTorrentDialog::createUI() {
     m_securitySummary->labelfont(FL_HELVETICA_BOLD);
     m_securitySummary->labelsize(12);
 
-    m_securityDetail = new Fl_Box(kLeft + 10,
-                                  kPanelTop + kDetailOffset, 460,
-                                  kDetailHeight);
+    m_securityDetail =
+        new Fl_Box(kLeft + 10, kPanelTop + kDetailOffset, 460, kDetailHeight);
     m_securityDetail->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP |
                             FL_ALIGN_CLIP);
     m_securityDetail->labelsize(11);
 
-    m_securityHint =
-        new Fl_Box(kLeft + 10, kPanelTop + kHintOffset, 460, 15,
-                   "Metadata only. No file contents were read.");
+    m_securityHint = new Fl_Box(kLeft + 10, kPanelTop + kHintOffset, 460, 15,
+                                "Metadata only. No file contents were read.");
     m_securityHint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
     m_securityHint->labelsize(10);
     m_securityHint->labelcolor(fl_rgb_color(140, 140, 140));
 
-    m_selectNonExecutables = new Fl_Button(
-        kLeft + 10, kPanelTop + kButtonsOffset, 215, 26,
-        "Select only non-executables");
+    m_selectNonExecutables =
+        new Fl_Button(kLeft + 10, kPanelTop + kButtonsOffset, 215, 26,
+                      "Select only non-executables");
     m_selectNonExecutables->callback(onSelectNonExecutables, this);
     m_selectNonExecutables->tooltip(
         "Uncheck files that run code: executables, scripts, shortcuts and "
@@ -268,8 +264,8 @@ void AddTorrentDialog::createUI() {
 
     // Second explicit check: read a RAR/ZIP's index without downloading the
     // archive. Disabled until there is an archive in the selection.
-    m_checkArchive = new Fl_Button(kLeft + 245, kPanelTop + kButtonsOffset,
-                                   235, 26, "Check archive");
+    m_checkArchive = new Fl_Button(kLeft + 245, kPanelTop + kButtonsOffset, 235,
+                                   26, "Check archive");
     m_checkArchive->callback(onCheckArchive, this);
     m_checkArchive->tooltip(
         "Reads only the archive index (first and last piece for ZIP/RAR5, a "
@@ -282,9 +278,8 @@ void AddTorrentDialog::createUI() {
     // cannot run, then hash them. The file is kept there so the optional
     // upload has something to send, and the whole folder is deleted when this
     // dialog closes.
-    m_calculateHashButton = new Fl_Button(
-        kLeft + 10, kPanelTop + kUploadOffset, 215, 26,
-        "Download to quarantine");
+    m_calculateHashButton = new Fl_Button(kLeft + 10, kPanelTop + kUploadOffset,
+                                          215, 26, "Download to quarantine");
     m_calculateHashButton->callback(onCalculateHash, this);
     m_calculateHashButton->tooltip(
         "Downloads only the pieces that cover the highlighted file into a "
@@ -295,8 +290,8 @@ void AddTorrentDialog::createUI() {
         "uploaded unless you ask.");
     m_calculateHashButton->deactivate();
 
-    m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset,
-                                   145, 26, "Upload to VirusTotal");
+    m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset, 145,
+                                   26, "Upload to VirusTotal");
     m_uploadButton->callback(onUpload, this);
     m_uploadButton->tooltip(
         "Sends the quarantined file itself to VirusTotal, waits up to two "
@@ -307,8 +302,8 @@ void AddTorrentDialog::createUI() {
     // The report page is public: this only opens the browser on it. It is
     // enabled as soon as the dialog knows a whole-file SHA-256, whatever the
     // lookup found.
-    m_openReportButton = new Fl_Button(
-        kLeft + 398, kPanelTop + kUploadOffset, 82, 26, "Ver informe");
+    m_openReportButton = new Fl_Button(kLeft + 398, kPanelTop + kUploadOffset,
+                                       82, 26, "Ver informe");
     m_openReportButton->callback(onOpenReport, this);
     m_openReportButton->deactivate();
 
@@ -326,9 +321,8 @@ void AddTorrentDialog::createUI() {
     // whole-file hash. It is a selectable text area with its own scrollbars,
     // so the user can select the green digest and copy it, and read a longer
     // result without it being clipped.
-    m_reputationLabel = new ResultTextDisplay(kLeft + 10,
-                                              kPanelTop + kReputationOffset,
-                                              460, kReputationHeight);
+    m_reputationLabel = new ResultTextDisplay(
+        kLeft + 10, kPanelTop + kReputationOffset, 460, kReputationHeight);
     m_reputationLabel->textsize(10);
     m_reputationLabel->buffer()->text(
         reputationLine(ReputationResult{}).c_str());
@@ -346,9 +340,8 @@ void AddTorrentDialog::createUI() {
     m_fileHashQuarantinePath->labelcolor(fl_rgb_color(140, 140, 140));
     m_fileHashQuarantinePath->hide();
 
-    m_openQuarantineButton =
-        new Fl_Button(kLeft + 385, kPanelTop + kQuarantineOffset, 100, 26,
-                      "Abrir carpeta");
+    m_openQuarantineButton = new Fl_Button(
+        kLeft + 385, kPanelTop + kQuarantineOffset, 100, 26, "Abrir carpeta");
     m_openQuarantineButton->callback(onOpenQuarantineButton, this);
     m_openQuarantineButton->tooltip(
         "Abre la carpeta de cuarentena en el explorador de archivos: la que "
@@ -381,8 +374,7 @@ void AddTorrentDialog::createButtons() {
     m_okButton = new Fl_Button(kLeft + 300, kButtonsTop, 90, 30, "OK");
     m_okButton->callback(onOK, this);
 
-    m_cancelButton =
-        new Fl_Button(kLeft + 400, kButtonsTop, 90, 30, "Cancel");
+    m_cancelButton = new Fl_Button(kLeft + 400, kButtonsTop, 90, 30, "Cancel");
     m_cancelButton->callback(onCancel, this);
 }
 

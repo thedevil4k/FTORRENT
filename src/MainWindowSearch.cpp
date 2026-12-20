@@ -569,66 +569,64 @@ void MainWindow::startSearch() {
     // own row in the status line and nothing else: the others keep filling the
     // table while it times out.
     for (const SearchEngine::Definition& def : engines) {
-        m_searchWorkers.push_back(std::async(std::launch::async, [this, query,
-                                                                  def,
-                                                                  generation,
-                                                                  category]() {
-            SearchEngine engine(def);
+        m_searchWorkers.push_back(std::async(
+            std::launch::async, [this, query, def, generation, category]() {
+                SearchEngine engine(def);
 
-            auto isCurrent = [this, generation]() {
-                return generation == m_searchGeneration.load();
-            };
+                auto isCurrent = [this, generation]() {
+                    return generation == m_searchGeneration.load();
+                };
 
-            // Rows are delivered as they are parsed rather than all at the end,
-            // so a slow site fills the table progressively. Fl::awake only
-            // takes a plain function, so each message is parked under the mutex
-            // and picked up there.
-            std::string error;
-            bool ok = false;
-            try {
-                ok = engine.searchStreaming(
-                    query,
-                    [this, def, generation,
-                     isCurrent](const std::vector<SearchResult>& batch) {
-                        if (batch.empty() || !isCurrent()) return;
-                        SearchEvent event;
-                        event.kind = SearchEvent::Kind::Batch;
-                        event.engine = def.name;
-                        event.batch = batch;
-                        postSearchEvent(std::move(event), generation);
-                    },
-                    [this, isCurrent]() {
-                        return !isCurrent() || m_searchCancelled.load();
-                    },
-                    error, category,
-                    [this, def, generation,
-                     isCurrent](const std::string& stage) {
-                        if (stage.empty() || !isCurrent()) return;
-                        SearchEvent event;
-                        event.kind = SearchEvent::Kind::Stage;
-                        event.engine = def.name;
-                        event.text = stage;
-                        postSearchEvent(std::move(event), generation);
-                    });
-            } catch (const std::exception& e) {
-                ok = false;
-                error = e.what();
-            } catch (...) {
-                ok = false;
-                error = "the engine failed unexpectedly";
-            }
+                // Rows are delivered as they are parsed rather than all at the
+                // end, so a slow site fills the table progressively. Fl::awake
+                // only takes a plain function, so each message is parked under
+                // the mutex and picked up there.
+                std::string error;
+                bool ok = false;
+                try {
+                    ok = engine.searchStreaming(
+                        query,
+                        [this, def, generation,
+                         isCurrent](const std::vector<SearchResult>& batch) {
+                            if (batch.empty() || !isCurrent()) return;
+                            SearchEvent event;
+                            event.kind = SearchEvent::Kind::Batch;
+                            event.engine = def.name;
+                            event.batch = batch;
+                            postSearchEvent(std::move(event), generation);
+                        },
+                        [this, isCurrent]() {
+                            return !isCurrent() || m_searchCancelled.load();
+                        },
+                        error, category,
+                        [this, def, generation,
+                         isCurrent](const std::string& stage) {
+                            if (stage.empty() || !isCurrent()) return;
+                            SearchEvent event;
+                            event.kind = SearchEvent::Kind::Stage;
+                            event.engine = def.name;
+                            event.text = stage;
+                            postSearchEvent(std::move(event), generation);
+                        });
+                } catch (const std::exception& e) {
+                    ok = false;
+                    error = e.what();
+                } catch (...) {
+                    ok = false;
+                    error = "the engine failed unexpectedly";
+                }
 
-            // A newer search took over: leave the state, the table and the
-            // buttons to it.
-            if (!isCurrent()) return;
+                // A newer search took over: leave the state, the table and the
+                // buttons to it.
+                if (!isCurrent()) return;
 
-            SearchEvent done;
-            done.kind = SearchEvent::Kind::EngineDone;
-            done.engine = def.name;
-            done.text = error;
-            done.ok = ok;
-            postSearchEvent(std::move(done), generation);
-        }));
+                SearchEvent done;
+                done.kind = SearchEvent::Kind::EngineDone;
+                done.engine = def.name;
+                done.text = error;
+                done.ok = ok;
+                postSearchEvent(std::move(done), generation);
+            }));
     }
 }
 

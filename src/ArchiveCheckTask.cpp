@@ -48,8 +48,8 @@ ArchiveCheckTask::start(std::string archivePath, Deliver deliver,
     // window that asked can close while the check is still reading a swarm,
     // and the end of the run has to wait for the worker instead of leaving it
     // to wake a window that is gone.
-    WorkerRegistry::instance().start(
-        task->m_cancel, [task, worker]() { task->run(worker); });
+    WorkerRegistry::instance().start(task->m_cancel,
+                                     [task, worker]() { task->run(worker); });
     return task;
 }
 
@@ -150,8 +150,7 @@ void ArchiveCheckTask::run(const Worker& worker) {
     std::string error;
     std::string note;
     bool encryptedHeaders = false;
-    const bool ok =
-        worker(*m_cancel, entries, error, note, encryptedHeaders);
+    const bool ok = worker(*m_cancel, entries, error, note, encryptedHeaders);
 
     // A cancelled check has no answer to give: the surface that asked is
     // usually gone, and if it is not, an error line would be a lie.

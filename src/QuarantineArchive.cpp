@@ -155,9 +155,10 @@ bool QuarantineArchive::canInspect(const std::string& path) {
            ArchiveInspector::canListBeforeDownload(path);
 }
 
-QuarantineArchiveReport QuarantineArchive::inspect(
-    const std::string& archivePath, const std::string& quarantineDir,
-    const std::atomic<bool>* cancel) {
+QuarantineArchiveReport
+QuarantineArchive::inspect(const std::string& archivePath,
+                           const std::string& quarantineDir,
+                           const std::atomic<bool>* cancel) {
     QuarantineArchiveReport report;
     if (!canInspect(archivePath)) return report;
 
@@ -364,8 +365,8 @@ QuarantineArchiveReport QuarantineArchive::inspect(
             std::error_code ec;
             fs::create_directories(extractDir, ec);
             if (ec) {
-                error = "could not create the extraction folder: " +
-                        ec.message();
+                error =
+                    "could not create the extraction folder: " + ec.message();
                 stopped = true;
                 break;
             }
@@ -410,9 +411,8 @@ QuarantineArchiveReport QuarantineArchive::inspect(
                 readMessage = "the entry could not be written";
                 break;
             }
-            hasher.update(
-                reinterpret_cast<const unsigned char*>(buffer.data()),
-                static_cast<size_t>(got));
+            hasher.update(reinterpret_cast<const unsigned char*>(buffer.data()),
+                          static_cast<size_t>(got));
             written += got;
         }
         out.close();
@@ -474,8 +474,8 @@ QuarantineArchiveReport QuarantineArchive::inspect(
         report.message += " The extraction cap stopped the list early.";
     }
 
-    if (!error.empty() && !report.passwordProtected &&
-        error != "cancelled" && !report.files.empty()) {
+    if (!error.empty() && !report.passwordProtected && error != "cancelled" &&
+        !report.files.empty()) {
         // The names read so far are still worth showing; the fact that the
         // walk stopped is part of the answer.
         report.partial = true;

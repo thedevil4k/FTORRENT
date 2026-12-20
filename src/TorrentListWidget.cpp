@@ -314,8 +314,8 @@ TorrentListWidget::reportForTorrent(TorrentItem* torrent) {
     const std::vector<SecurityFile> files = torrent->getSecurityFiles();
     if (files.empty()) return unknown;
 
-    auto inserted =
-        m_reports.emplace(key, SecurityAnalyzer::analyze(files, torrent->getName()));
+    auto inserted = m_reports.emplace(
+        key, SecurityAnalyzer::analyze(files, torrent->getName()));
     return inserted.first->second;
 }
 

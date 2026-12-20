@@ -1,9 +1,11 @@
 # The style the tree uses, and the one the editors must produce.
 #
 # The tree is formatted with this file: `clang-format --dry-run` over src/
-# and tests/ reports nothing. A file that outgrew the limit is split by
-# topic, never reformatted on the way, and a whole-tree formatting pass is
-# its own commit, never mixed with a behaviour change.
+# and tests/ reports nothing with clang-format 23.1.5, the version the last
+# whole-tree pass used; another major version may disagree about wrapping and
+# one-line functions. A file that outgrew the limit is split by topic, never
+# reformatted on the way, and a whole-tree formatting pass is its own commit,
+# never mixed with a behaviour change.
 #
 # The settings below are the ones the code was already written in, found by
 # asking which choice leaves the smallest patch over the whole tree. Where

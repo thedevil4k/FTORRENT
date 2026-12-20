@@ -32,15 +32,13 @@ const char* const VIRUSTOTAL_ANALYSIS_API =
 // Named because it protects the transfer, not because it is a preference.
 const int UPLOAD_TIMEOUT_SECONDS = 180;
 
-
 // The engines whose names most users recognise, in the order they are
 // preferred when a report is reduced to three results. VirusTotal returns its
 // engines in no particular order, so without a fixed order the same report
 // could name different engines on every run.
 const char* const MAJOR_ENGINES[] = {
-    "Microsoft", "Kaspersky", "ESET", "BitDefender", "Avast",
-    "AVG",       "Sophos",    "Fortinet", "Dr.Web",     "McAfee",
-    "Symantec",
+    "Microsoft", "Kaspersky", "ESET",   "BitDefender", "Avast",    "AVG",
+    "Sophos",    "Fortinet",  "Dr.Web", "McAfee",      "Symantec",
 };
 
 int engineRank(const std::string& engine) {
@@ -570,9 +568,10 @@ UploadResult VirusTotalProvider::parseUploadAnswer(long httpStatus,
     return result;
 }
 
-AnalysisOutcome VirusTotalProvider::waitForAnalysis(
-    const std::string& analysisId, const std::string& apiKey,
-    const std::atomic<bool>& cancel) {
+AnalysisOutcome
+VirusTotalProvider::waitForAnalysis(const std::string& analysisId,
+                                    const std::string& apiKey,
+                                    const std::atomic<bool>& cancel) {
     AnalysisOutcome outcome;
     const std::string url = analysisUrl(analysisId);
     if (url.empty()) {
@@ -653,12 +652,11 @@ ProviderVerdict VirusTotalProvider::parseReport(const std::string& body) {
     verdict.known = true;
     verdict.malicious = countOf(stats, "malicious");
     verdict.suspicious = countOf(stats, "suspicious");
-    verdict.total = verdict.malicious + verdict.suspicious +
-                    countOf(stats, "harmless") + countOf(stats, "undetected") +
-                    countOf(stats, "timeout") +
-                    countOf(stats, "type-unsupported") +
-                    countOf(stats, "confirmed-timeout") +
-                    countOf(stats, "failure");
+    verdict.total =
+        verdict.malicious + verdict.suspicious + countOf(stats, "harmless") +
+        countOf(stats, "undetected") + countOf(stats, "timeout") +
+        countOf(stats, "type-unsupported") +
+        countOf(stats, "confirmed-timeout") + countOf(stats, "failure");
 
     // VirusTotal publishes the file object as soon as an upload lands, with
     // every bucket at zero until the analysis runs. "0 of 0 engines" would read

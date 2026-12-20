@@ -27,8 +27,7 @@ public:
     // Blocking fetch. The flag asks it to give up; the default implementation
     // passes it to HttpClient as the stop check.
     using Fetcher = std::function<void(const std::atomic<bool>& cancel,
-                                       std::string& ip,
-                                       std::string& country)>;
+                                       std::string& ip, std::string& country)>;
 
     // A null fetcher means the real ipinfo.io request.
     explicit PublicIpService(Deliver deliver, Fetcher fetcher = nullptr);

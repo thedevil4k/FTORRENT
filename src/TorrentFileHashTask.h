@@ -95,11 +95,11 @@ private:
     lt::add_torrent_params m_params;
     int m_fileIndex;
     std::string m_filePath;
-    std::string m_savePath;   // caller's save path (not used for storage)
-    std::string m_tempDir;    // throwaway directory the session writes into
+    std::string m_savePath;      // caller's save path (not used for storage)
+    std::string m_tempDir;       // throwaway directory the session writes into
     std::string m_quarantineDir; // caller-provided isolated dir, if any
     Deliver m_deliver;
-    Progress m_onProgress; // reports download progress on the UI thread
+    Progress m_onProgress;   // reports download progress on the UI thread
     bool m_keepFile = false; // leave the downloaded file in quarantine
     // Last progress posted to the UI thread. The worker ticks four times a
     // second; without this every tick would queue the same message.

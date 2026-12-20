@@ -125,7 +125,8 @@ int main() {
         collectButtons(&dialog, "Save key", save);
         std::vector<Fl_Button*> remove;
         collectButtons(&dialog, "Remove key", remove);
-        testsupport::ok(save.size() == 2, "each provider has a Save key button");
+        testsupport::ok(save.size() == 2,
+                        "each provider has a Save key button");
         testsupport::ok(remove.size() == 2,
                         "each provider has a Remove key button");
 
@@ -139,9 +140,11 @@ int main() {
         if (paths.size() == 2) {
             const char* vtPath = paths[0]->value() ? paths[0]->value() : "";
             const char* mbPath = paths[1]->value() ? paths[1]->value() : "";
-            testsupport::ok(std::string(vtPath) == SecurityKeys::storagePath(vt),
+            testsupport::ok(std::string(vtPath) ==
+                                SecurityKeys::storagePath(vt),
                             "the VirusTotal row names its key file");
-            testsupport::ok(std::string(mbPath) == SecurityKeys::storagePath(mb),
+            testsupport::ok(std::string(mbPath) ==
+                                SecurityKeys::storagePath(mb),
                             "the MalwareBazaar row names its key file");
         }
 
@@ -168,7 +171,8 @@ int main() {
         }
     }
 
-    testsupport::section("a saved key is shown by its field, never in the clear");
+    testsupport::section(
+        "a saved key is shown by its field, never in the clear");
     {
         SecurityDialog dialog;
         testsupport::forceLayout(&dialog);

@@ -69,11 +69,10 @@ void TorrentFileHashTask::prepareForDownload(lt::add_torrent_params& params) {
 }
 
 TorrentFileHashTask::TorrentFileHashTask(
-    lt::add_torrent_params params, int fileIndex,
-    const std::string& filePath, std::string savePath,
-    TorrentFileHashTask::Deliver deliver,
-    const std::string& quarantineDir,
-    TorrentFileHashTask::Progress onProgress, bool keepFile)
+    lt::add_torrent_params params, int fileIndex, const std::string& filePath,
+    std::string savePath, TorrentFileHashTask::Deliver deliver,
+    const std::string& quarantineDir, TorrentFileHashTask::Progress onProgress,
+    bool keepFile)
     : m_params(std::move(params))
     , m_fileIndex(fileIndex)
     , m_filePath(filePath)
@@ -99,23 +98,18 @@ void TorrentFileHashTask::cancel() {
     m_cancel->store(true);
 }
 
-std::shared_ptr<TorrentFileHashTask>
-TorrentFileHashTask::start(lt::add_torrent_params params, int fileIndex,
-                           const std::string& filePath, std::string savePath,
-                           TorrentFileHashTask::Deliver deliver,
-                           const std::string& quarantineDir,
-                           TorrentFileHashTask::Progress onProgress,
-                           bool keepFile) {
-    std::shared_ptr<TorrentFileHashTask> task(
-        new TorrentFileHashTask(std::move(params), fileIndex, filePath,
-                                std::move(savePath), std::move(deliver),
-                                quarantineDir, std::move(onProgress),
-                                keepFile));
+std::shared_ptr<TorrentFileHashTask> TorrentFileHashTask::start(
+    lt::add_torrent_params params, int fileIndex, const std::string& filePath,
+    std::string savePath, TorrentFileHashTask::Deliver deliver,
+    const std::string& quarantineDir, TorrentFileHashTask::Progress onProgress,
+    bool keepFile) {
+    std::shared_ptr<TorrentFileHashTask> task(new TorrentFileHashTask(
+        std::move(params), fileIndex, filePath, std::move(savePath),
+        std::move(deliver), quarantineDir, std::move(onProgress), keepFile));
     // The registry owns the thread, not the dialog: Add Torrent can close
     // while pieces are still arriving, and the end of the run has to cancel
     // and join the worker instead of leaving it behind.
-    WorkerRegistry::instance().start(task->m_cancel,
-                                     [task]() { task->run(); });
+    WorkerRegistry::instance().start(task->m_cancel, [task]() { task->run(); });
     return task;
 }
 
@@ -277,8 +271,7 @@ void TorrentFileHashTask::run() {
         const lt::torrent_status status = m_handle.status();
         if (!status.has_metadata) {
             reportProgress(0, "Waiting for peers");
-            if (now - started >
-                std::chrono::seconds(HASH_STALL_SECONDS)) {
+            if (now - started > std::chrono::seconds(HASH_STALL_SECONDS)) {
                 failure = "no peer sent the torrent metadata within " +
                           std::to_string(HASH_STALL_SECONDS) + " seconds";
                 break;
@@ -306,8 +299,7 @@ void TorrentFileHashTask::run() {
         if (!sawMetadata) {
             sawMetadata = true;
             lastActivity = now;
-            targetSize =
-                storage.file_size(lt::file_index_t(m_fileIndex));
+            targetSize = storage.file_size(lt::file_index_t(m_fileIndex));
             reportProgress(0, "Downloading");
         }
         if (!prioritiesApplied) prioritiesApplied = applyPriorities();
@@ -315,15 +307,15 @@ void TorrentFileHashTask::run() {
         std::vector<std::int64_t> progress;
         m_handle.file_progress(progress);
         if (static_cast<std::size_t>(m_fileIndex) < progress.size()) {
-            const std::int64_t bytes = progress[static_cast<std::size_t>(
-                m_fileIndex)];
+            const std::int64_t bytes =
+                progress[static_cast<std::size_t>(m_fileIndex)];
             if (bytes != lastBytes) {
                 lastBytes = bytes;
                 lastActivity = now;
             }
             if (targetSize > 0) {
-                const int percent = static_cast<int>(
-                    (bytes * 100) / targetSize);
+                const int percent =
+                    static_cast<int>((bytes * 100) / targetSize);
                 reportProgress(percent, "Downloading");
             }
             if (bytes >= targetSize) {
@@ -332,13 +324,11 @@ void TorrentFileHashTask::run() {
             }
         }
 
-        if (now - lastActivity >
-            std::chrono::seconds(HASH_STALL_SECONDS)) {
-            failure =
-                "no pieces arrived for " +
-                std::to_string(HASH_STALL_SECONDS) + " seconds (" +
-                Format::bytes(lastBytes < 0 ? 0 : lastBytes) + " of " +
-                Format::bytes(targetSize) + ")";
+        if (now - lastActivity > std::chrono::seconds(HASH_STALL_SECONDS)) {
+            failure = "no pieces arrived for " +
+                      std::to_string(HASH_STALL_SECONDS) + " seconds (" +
+                      Format::bytes(lastBytes < 0 ? 0 : lastBytes) + " of " +
+                      Format::bytes(targetSize) + ")";
             break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));

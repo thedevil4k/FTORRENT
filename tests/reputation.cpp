@@ -337,14 +337,13 @@ int main() {
             "ODhkOTliYjM3ODZmZjUxYWEwOWRiYWVmODQ5NDBiMTM6MTc5NzE3NTMwMg==");
         ok(padded.find("MTc5NzE3NTMwMg%3D%3D") != std::string::npos,
            "the base64 padding is encoded, not dropped");
-        ok(VirusTotalProvider::analysisUrl("a+b/c==")
-                   .find("a%2Bb%2Fc%3D%3D") != std::string::npos,
+        ok(VirusTotalProvider::analysisUrl("a+b/c==").find("a%2Bb%2Fc%3D%3D") !=
+               std::string::npos,
            "plus and slash are encoded");
         ok(VirusTotalProvider::analysisUrl("../escape").empty(),
            "an id that could change the path is refused");
         ok(VirusTotalProvider::analysisUrl("").empty(),
            "an empty id has no URL");
-
     }
 
     section("MalwareBazaar parsing");

@@ -28,8 +28,8 @@ bool Quarantine::create(std::string& path, std::string& error) {
         }
         if (!fs::create_directory(candidate, ec)) {
             if (ec) {
-                error = "could not create the quarantine folder: " +
-                        ec.message();
+                error =
+                    "could not create the quarantine folder: " + ec.message();
                 return false;
             }
             continue; // the name already existed; try another one

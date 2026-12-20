@@ -484,8 +484,7 @@ void AddTorrentDialog::updateSecurityPanel() {
         const bool hasFile = !m_files.empty();
         if (hasFile && !m_fileHashRunning && !m_archiveRunning)
             m_calculateHashButton->activate();
-        else
-            m_calculateHashButton->deactivate();
+        else m_calculateHashButton->deactivate();
     }
 
     m_reputationHelper->refreshReputationLabel();
@@ -536,8 +535,8 @@ void AddTorrentDialog::requestHashLookup(const std::string& sha256) {
     ReputationService& service = sharedReputationService();
     std::shared_ptr<bool> alive = m_alive;
     AddTorrentDialog* self = this;
-    const ReputationService::Start start = service.request(
-        sha256, [self, alive](const ReputationResult& result) {
+    const ReputationService::Start start =
+        service.request(sha256, [self, alive](const ReputationResult& result) {
             if (!alive || !*alive) return;
             self->m_reputation = result;
             self->m_reputationHelper->refreshReputationLabel();
@@ -557,9 +556,8 @@ void AddTorrentDialog::requestHashLookup(const std::string& sha256) {
             m_reputation = ReputationResult{};
             m_reputation.state = ReputationState::Error;
             m_reputation.sha256 = sha256;
-            m_reputation.message =
-                "Too many reputation checks are running. "
-                "Try again in a moment.";
+            m_reputation.message = "Too many reputation checks are running. "
+                                   "Try again in a moment.";
             break;
     }
     m_reputationHelper->refreshReputationLabel();
@@ -573,8 +571,7 @@ void AddTorrentDialog::requestArchiveHash(std::size_t index,
     ReputationService& service = sharedReputationService();
     std::shared_ptr<bool> alive = m_alive;
     const ReputationService::Start start = service.request(
-        sha256,
-        [alive, done, index](const ReputationResult& result) {
+        sha256, [alive, done, index](const ReputationResult& result) {
             if (!alive || !*alive) return;
             done(index, result);
         });
@@ -590,9 +587,8 @@ void AddTorrentDialog::requestArchiveHash(std::size_t index,
             ReputationResult failure;
             failure.state = ReputationState::Error;
             failure.sha256 = sha256;
-            failure.message =
-                "Too many reputation checks are running. "
-                "Try again in a moment.";
+            failure.message = "Too many reputation checks are running. "
+                              "Try again in a moment.";
             done(index, failure);
             break;
         }
@@ -601,13 +597,11 @@ void AddTorrentDialog::requestArchiveHash(std::size_t index,
 
 std::optional<lt::add_torrent_params>
 AddTorrentDialog::buildAddTorrentParams() {
-    const std::string torrentPath = m_filePathInput &&
-                                            m_filePathInput->value()
+    const std::string torrentPath = m_filePathInput && m_filePathInput->value()
                                         ? m_filePathInput->value()
                                         : "";
     const std::string magnet =
-        m_magnetInput && m_magnetInput->value() ? m_magnetInput->value()
-                                               : "";
+        m_magnetInput && m_magnetInput->value() ? m_magnetInput->value() : "";
     std::string body = m_torrentBody;
     // A body that describes a different torrent than the magnet on screen must
     // never be used: the answer would be about someone else's files.
@@ -647,8 +641,7 @@ AddTorrentDialog::buildAddTorrentParams() {
     return atp;
 }
 
-void AddTorrentDialog::setHashProgress(int percent,
-                                       const std::string& stage) {
+void AddTorrentDialog::setHashProgress(int percent, const std::string& stage) {
     if (!m_fileHashProgress) return;
     m_fileHashProgress->value(static_cast<double>(percent));
     // The phase travels with the bar: "0 %" alone does not say whether the

@@ -25,8 +25,7 @@ void SecurityDialog::createUI() {
     m_body = new Fl_Group(0, 0, 560, 562);
     m_body->begin();
 
-    Fl_Box* heading =
-        new Fl_Box(20, 16, 520, 24, "Reputation providers");
+    Fl_Box* heading = new Fl_Box(20, 16, 520, 24, "Reputation providers");
     heading->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     heading->labelfont(FL_HELVETICA_BOLD);
 
@@ -92,8 +91,7 @@ void SecurityDialog::createUI() {
     storageNote->labelcolor(fl_rgb_color(110, 110, 110));
     storageNote->copy_label(SecurityKeys::storageDescription().c_str());
 
-    Fl_Box* vtPathLabel =
-        new Fl_Box(20, 348, 145, 24, "VirusTotal key file:");
+    Fl_Box* vtPathLabel = new Fl_Box(20, 348, 145, 24, "VirusTotal key file:");
     vtPathLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     vtPathLabel->labelsize(11);
     m_virusTotalPath = new Fl_Output(170, 348, 370, 24);
@@ -172,7 +170,8 @@ void SecurityDialog::loadKeys() {
 
     // The path is the same before and after a key is saved: it names the file
     // the provider reads, not a value.
-    const auto fillPath = [](Fl_Output* field, SecurityKeys::Provider provider) {
+    const auto fillPath = [](Fl_Output* field,
+                             SecurityKeys::Provider provider) {
         if (!field) return;
         field->value(SecurityKeys::storagePath(provider).c_str());
     };

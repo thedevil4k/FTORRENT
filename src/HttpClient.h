@@ -86,8 +86,7 @@ public:
     // script stay, automatic discovery (WPAD) is removed. With neither, the
     // session goes direct. Exposed so an offline test can check the rule.
     static unsigned long proxyFlagsWithoutDetection(unsigned long configured,
-                                                    bool hasProxy,
-                                                    bool hasPac);
+                                                    bool hasProxy, bool hasPac);
 #endif
 
 private:

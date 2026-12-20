@@ -62,8 +62,8 @@ bool PublicIpService::refresh() {
         if (cancel->load() || !shared->alive.load()) return;
         if (ip.empty() && country.empty()) return;
 
-        auto* delivery = new Delivery{shared, std::move(ip),
-                                      std::move(country)};
+        auto* delivery =
+            new Delivery{shared, std::move(ip), std::move(country)};
         Fl::awake(&PublicIpService::deliverOnUiThread, delivery);
     });
     return true;

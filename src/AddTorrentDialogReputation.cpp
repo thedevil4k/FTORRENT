@@ -228,8 +228,7 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
     if (dlg->m_uploadRunning) return;
 
     if (dlg->m_quarantineFilePath.empty()) {
-        dlg->m_checkLine =
-            "Upload: download the file to quarantine first.";
+        dlg->m_checkLine = "Upload: download the file to quarantine first.";
         refreshReputationLabel();
         refreshUploadState();
         return;
@@ -257,8 +256,8 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
     }
 
     dlg->m_uploadRunning = true;
-    dlg->m_checkLine = "Upload: sending " + path +
-                       " and waiting for the analysis...";
+    dlg->m_checkLine =
+        "Upload: sending " + path + " and waiting for the analysis...";
     refreshReputationLabel();
     refreshUploadState();
 
@@ -285,9 +284,8 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
         // waits for it inside a bounded budget.
         AnalysisOutcome outcome;
         if (answer.ok && !answer.analysisId.empty() && !digest.empty()) {
-            outcome =
-                VirusTotalProvider::waitForAnalysis(answer.analysisId, apiKey,
-                                                    cancel);
+            outcome = VirusTotalProvider::waitForAnalysis(answer.analysisId,
+                                                          apiKey, cancel);
         }
 
         auto* delivery = new Delivery;
@@ -303,8 +301,7 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
                 if (!delivery->alive || !*delivery->alive) return;
                 AddTorrentDialog* dialog = delivery->dialog;
                 dialog->m_uploadRunning = false;
-                if (delivery->outcome.completed &&
-                    !delivery->digest.empty()) {
+                if (delivery->outcome.completed && !delivery->digest.empty()) {
                     dialog->m_checkLine =
                         "Upload: VirusTotal finished the analysis.";
                     // The report exists now. Reading it is the same lookup a
@@ -312,14 +309,12 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
                     // ones the rest of the dialog already uses.
                     dialog->requestHashLookup(delivery->digest);
                 } else if (!delivery->answer.ok) {
-                    dialog->m_checkLine =
-                        "Upload: " + delivery->answer.message;
+                    dialog->m_checkLine = "Upload: " + delivery->answer.message;
                 } else if (!delivery->outcome.message.empty()) {
                     dialog->m_checkLine =
                         "Upload: " + delivery->outcome.message;
                 } else {
-                    dialog->m_checkLine =
-                        "Upload: " + delivery->answer.message;
+                    dialog->m_checkLine = "Upload: " + delivery->answer.message;
                 }
                 dialog->m_reputationHelper->refreshUploadState();
                 dialog->m_reputationHelper->refreshReputationLabel();
@@ -329,8 +324,8 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
 }
 
 void AddTorrentDialog::openVirusTotalReport() {
-    const std::string digest = !m_fileHashSha256.empty() ? m_fileHashSha256
-                                                         : m_reputation.sha256;
+    const std::string digest =
+        !m_fileHashSha256.empty() ? m_fileHashSha256 : m_reputation.sha256;
     const std::string url = VirusTotalProvider::reportPageUrl(digest);
     if (url.empty()) return;
     if (fl_open_uri(url.c_str()) != 0) {
@@ -397,8 +392,7 @@ void AddTorrentDialogReputation::startNextArchiveLookup() {
 
     const std::size_t index = m_archiveLookupNext++;
     const std::string sha256 = dlg->m_quarantineFiles[index].sha256;
-    dlg->m_quarantineFiles[index].reputation.state =
-        ReputationState::Querying;
+    dlg->m_quarantineFiles[index].reputation.state = ReputationState::Querying;
     showQuarantineFiles();
     m_archiveLookupRunning = true;
 

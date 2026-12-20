@@ -322,10 +322,11 @@ int main() {
     // broken archive. The listing has to say a password is needed, because the
     // lock badge and the warning are built on that answer.
     {
-        const ArchiveInspector::ListingAll header = ArchiveInspector::listEntries(
-            (fixtures / "test_read_format_rar_encryption_header.rar").string());
-        ok(header.passwordProtected() ||
-               (!header.ok && !header.error.empty()),
+        const ArchiveInspector::ListingAll header =
+            ArchiveInspector::listEntries(
+                (fixtures / "test_read_format_rar_encryption_header.rar")
+                    .string());
+        ok(header.passwordProtected() || (!header.ok && !header.error.empty()),
            "the encrypted-header RAR is reported as needing a password");
         ok(!header.ok || header.passwordProtected(),
            "a listing that succeeded also carries the password flag");

@@ -31,7 +31,7 @@ struct QuarantineArchiveFile {
     std::string path;     // Name inside the archive, as stored (display only)
     std::string diskPath; // Where it was written, empty when nothing was
     std::int64_t size = 0;
-    std::string sha256;   // Digest of the extracted bytes, empty when skipped
+    std::string sha256; // Digest of the extracted bytes, empty when skipped
     // Why this entry was not extracted. Empty when it was. A skipped entry is
     // still listed, because its name is what the user needs to know about.
     std::string skipped;

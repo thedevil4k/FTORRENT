@@ -43,8 +43,7 @@ int main() {
                                               true) == (direct | pac),
        "a PAC script is kept and discovery is dropped");
     ok(HttpClient::proxyFlagsWithoutDetection(
-           direct | proxy | pac | detect, true, true) ==
-           (direct | proxy | pac),
+           direct | proxy | pac | detect, true, true) == (direct | proxy | pac),
        "proxy and PAC are kept together");
     ok(HttpClient::proxyFlagsWithoutDetection(direct | proxy | detect, false,
                                               false) == direct,

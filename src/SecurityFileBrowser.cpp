@@ -36,8 +36,7 @@ int SecurityFileBrowser::addFile(const std::string& label,
     // An executable is the row that has to read as maximum risk, whatever the
     // metadata severity says. A warning finding (double extension, traversal)
     // keeps its own colour.
-    style.level =
-        style.runnable ? RiskLevel::Critical : assessment.level;
+    style.level = style.runnable ? RiskLevel::Critical : assessment.level;
     style.badges = SecurityBadge::contentBadgesFor(file);
     const int line = add(label.c_str(), checked ? 1 : 0);
     if (line > 0) {
@@ -113,8 +112,8 @@ int SecurityFileBrowser::item_width(void* item) const {
     fl_font(textfont(), textsize());
     int width = static_cast<int>(fl_width(text)) + checkSize + 8;
     if (const RowStyle* style = styleFor(item)) {
-        width += static_cast<int>(style->badges.size()) *
-                 (kBadgeBox + kBadgeGap);
+        width +=
+            static_cast<int>(style->badges.size()) * (kBadgeBox + kBadgeGap);
     }
     return width;
 }
@@ -152,8 +151,7 @@ void SecurityFileBrowser::item_draw(void* item, int x, int y, int,
     // maximum level. Low and medium files keep the normal list colour; their
     // content badge already says what they are.
     Fl_Color colour = active_r() ? textcolor() : fl_inactive(textcolor());
-    if (style && (style->runnable ||
-                  SecurityBadge::hasWarning(style->level))) {
+    if (style && (style->runnable || SecurityBadge::hasWarning(style->level))) {
         colour = SecurityBadge::riskColor(style->level);
         if (!active_r()) colour = fl_inactive(colour);
     }

@@ -149,9 +149,9 @@ std::string previousExtension(const std::string& path) {
 // telling the user what the file is for, which is exactly the kind of warning
 // a metadata-only analysis can give.
 const char* const kSuspiciousKeywords[] = {
-    "crack",   "cracked",    "keygen", "patch",       "activator",
-    "activador", "serial",   "nulled", "warez",       "hacktool",
-    "bypass",  "kms",        "kmsauto", "autokms",    "kmspico",
+    "crack",        "cracked",      "keygen",  "patch",   "activator",
+    "activador",    "serial",       "nulled",  "warez",   "hacktool",
+    "bypass",       "kms",          "kmsauto", "autokms", "kmspico",
     "preactivated", "pre-activated"};
 
 bool containsSuspiciousKeyword(const std::string& text,
@@ -590,9 +590,8 @@ FileAssessment SecurityAnalyzer::assessFile(const SecurityFile& file) {
     return assessment;
 }
 
-SecurityReport
-SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
-                          const std::string& title) {
+SecurityReport SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
+                                         const std::string& title) {
     SecurityReport report;
     bool shaIsRunnable = false;
     bool hasOpaqueUnknown = false;
@@ -736,8 +735,7 @@ SecurityAnalyzer::analyze(const std::vector<SecurityFile>& files,
 
     std::string summary = joinParts(parts) + ".";
     if (titleKeyword) {
-        summary =
-            "Title names an activation or cracking tool. " + summary;
+        summary = "Title names an activation or cracking tool. " + summary;
     }
     if (report.level == RiskLevel::Critical ||
         report.level == RiskLevel::High) {

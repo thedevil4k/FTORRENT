@@ -92,8 +92,7 @@ int main() {
 
         {
             ResumeDataWriter writer;
-            testsupport::ok(writer.workerThread() !=
-                                std::this_thread::get_id(),
+            testsupport::ok(writer.workerThread() != std::this_thread::get_id(),
                             "the writer has a thread of its own");
 
             // 32 MB of saves: a blocking implementation would spend its time
@@ -101,9 +100,9 @@ int main() {
             const std::string payload(4 * 1024 * 1024, 'r');
             const auto start = Clock::now();
             for (int i = 0; i < 8; ++i) {
-                writer.submit(dir.string(), "hash" + std::to_string(i),
-                              std::vector<char>(payload.begin(),
-                                                payload.end()));
+                writer.submit(
+                    dir.string(), "hash" + std::to_string(i),
+                    std::vector<char>(payload.begin(), payload.end()));
             }
             const double submitSeconds = secondsSince(start);
             testsupport::ok(submitSeconds < 2.0,
@@ -203,8 +202,7 @@ int main() {
 
         testsupport::ok(service.refresh(), "the sample starts");
         for (int i = 0; i < 100 && got.load() < 0; ++i) Fl::wait(0.05);
-        testsupport::ok(got.load() == 42,
-                        "the sample reaches the UI thread");
+        testsupport::ok(got.load() == 42, "the sample reaches the UI thread");
         testsupport::ok(deliveredOn == std::this_thread::get_id(),
                         "and it is run there, not on the sampler thread");
     }

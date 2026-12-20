@@ -27,8 +27,8 @@ public:
     // hash the metadata carries, or one a quarantine download already
     // produced, is the answer; otherwise the caller shows the exact "no hash
     // before the download" sentence. This never downloads anything.
-    ReputationTarget prepareReputation(
-        const std::vector<TorrentFileEntry>& selected);
+    ReputationTarget
+    prepareReputation(const std::vector<TorrentFileEntry>& selected);
 
     void refreshReputationLabel();
 

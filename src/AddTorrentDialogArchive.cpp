@@ -47,14 +47,13 @@ void AddTorrentDialogArchive::checkArchive() {
         return;
     }
 
-    const std::string torrentPath = dlg->m_filePathInput &&
-                                            dlg->m_filePathInput->value()
-                                        ? dlg->m_filePathInput->value()
-                                        : "";
-    const std::string magnet =
-        dlg->m_magnetInput && dlg->m_magnetInput->value()
-            ? dlg->m_magnetInput->value()
+    const std::string torrentPath =
+        dlg->m_filePathInput && dlg->m_filePathInput->value()
+            ? dlg->m_filePathInput->value()
             : "";
+    const std::string magnet = dlg->m_magnetInput && dlg->m_magnetInput->value()
+                                   ? dlg->m_magnetInput->value()
+                                   : "";
     std::string body = dlg->m_torrentBody;
     if (!body.empty() && !magnet.empty()) {
         const std::string expected = TorrentFileList::magnetHash(magnet);
