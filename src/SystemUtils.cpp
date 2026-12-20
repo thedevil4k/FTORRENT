@@ -38,9 +38,10 @@ std::string SystemUtils::getRamUsage() {
     PROCESS_MEMORY_COUNTERS_EX pmc;
     if (GetProcessMemoryInfo(GetCurrentProcess(),
                              (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof(pmc))) {
-        // En Windows, WorkingSetSize incluye el caché de archivos mapeados por
-        // el SO. PrivateUsage representa lo que el programa tiene asignado de
-        // forma real y privada (Commit Size).
+        // On Windows WorkingSetSize includes file-backed pages the OS has
+        // mapped on the process's behalf. PrivateUsage is what the program
+        // actually holds privately (Commit Size), which is the number a RAM
+        // mode is about.
         double memMB = pmc.PrivateUsage / (1024.0 * 1024.0);
         std::ostringstream oss;
         oss << std::fixed << std::setprecision(1) << memMB << " MB";

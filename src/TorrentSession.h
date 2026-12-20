@@ -56,7 +56,6 @@ public:
 
     // Information getters
     std::vector<lt::torrent_handle> getTorrents() const;
-    std::string getSessionStats() const;
     // The settings the running session actually holds, for tests and
     // diagnostics. Empty when the session is not initialized.
     lt::settings_pack getSessionSettings() const;

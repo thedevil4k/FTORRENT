@@ -326,13 +326,6 @@ int TorrentManager::getActiveTorrentsCount() const {
                          });
 }
 
-std::string TorrentManager::getSessionStats() const {
-    if (!m_initialized.load()) {
-        return "Session not initialized";
-    }
-    return m_session->getSessionStats();
-}
-
 int TorrentManager::samplePeerRtt() const {
     if (!m_initialized.load()) {
         return -1;

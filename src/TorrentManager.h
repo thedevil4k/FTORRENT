@@ -77,7 +77,6 @@ public:
     int getTotalDownloadRate() const;
     int getTotalUploadRate() const;
     int getActiveTorrentsCount() const;
-    std::string getSessionStats() const;
     // Median peer round-trip time in ms, or -1 when no peer has one. Called
     // only when the user asked to see it, at PeerLatency's interval.
     int samplePeerRtt() const;

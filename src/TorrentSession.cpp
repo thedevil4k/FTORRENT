@@ -387,17 +387,6 @@ std::vector<lt::torrent_handle> TorrentSession::getTorrents() const {
     return m_session->get_torrents();
 }
 
-std::string TorrentSession::getSessionStats() const {
-    if (!m_initialized || !m_session) {
-        return "Session not initialized";
-    }
-
-    // In libtorrent 2.0, status() is removed. Use metrics system.
-    std::string stats = "Session stats (libtorrent 2.0 system)\n";
-    // TODO: Implement metrics gathering via alerts
-    return stats;
-}
-
 lt::settings_pack TorrentSession::getSessionSettings() const {
     if (!m_initialized || !m_session) {
         return {};

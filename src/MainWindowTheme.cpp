@@ -180,12 +180,13 @@ void MainWindow::applyTheme() {
     }
     updateCensorButtonState();
 
-    // Aplicar a todos los widgets existentes
+    // Every child already built, then the window itself.
     for (int i = 0; i < children(); i++) {
         child(i)->redraw();
     }
 
-    // Forzamos el rediseño de la ventana y sus hijos
+    // The window and the children that own their own colours do not follow the
+    // scheme on their own, so both are repainted explicitly.
     redraw();
     if (m_torrentList) {
         m_torrentList->refreshThemeColors(darkMode);
