@@ -6,23 +6,34 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `b8eafdd` (Report the engine timings without gating on them)
-- **Last status update:** 18 December 2026
+- **HEAD:** `3c4033f` (Remove dead session stats and the last Spanish comments)
+- **Last status update:** 20 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-f253857`
-  (rebuilt from `f253857`, so it predates the benchmark batch)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-3c4033f`
+  (built from `3c4033f`)
 
 ## Where we stopped (read this first)
 
-The **benchmark batch is committed and pushed** as `8adea5a`, corrected by
-`b8eafdd`: Phase 2's last open item that was about measurement rather than about
-features. It adds `tests/engine_benchmark.cpp`, which runs the old per-handle
-`status()` sweep and one engine tick side by side on the same session and prints
-both, and it fixes the flaky `add_torrent_dialog_hash` on the way (`2d1ccf2`).
-The follow-up removed the timing gates the first version asserted: CI's
-sanitizer runner reversed the comparison, which is exactly what the numbers are
-too fragile for. CI run #107 on `b8eafdd` is green on every job.
+The **formatting and debt batch is committed and pushed**. It closes the three
+defects found while reviewing the tree rather than the phase plan:
+
+1. `eaed41f` - the whole tree formatted with the project's own clang-format
+   (23.1.5). `AGENTS.md` claimed a dry-run reported nothing; it reported **318
+   findings across 37 files**, because the tree was formatted once in `d6690e2`
+   and had drifted since. This is the pass alone, with a token-by-token check
+   that nothing but whitespace changed.
+2. `3c4033f` - `TorrentSession::getSessionStats()` and its `TorrentManager`
+   forwarder deleted (they returned a literal string and a TODO, and nothing in
+   the tree called them), and the last three Spanish comments translated.
+
+Before it, the **benchmark batch** landed as `8adea5a`, corrected by `b8eafdd`.
+It adds `tests/engine_benchmark.cpp`, which runs the old per-handle `status()`
+sweep and one engine tick side by side and prints both, and it fixes the flaky
+`add_torrent_dialog_hash` on the way (`2d1ccf2`). The follow-up removed the
+timing gates the first version asserted: CI's sanitizer runner reversed the
+comparison, which is exactly what the numbers are too fragile for. CI run #107
+on `b8eafdd` is green on every job.
 
 Before it, the **event-driven engine update is committed and pushed** as
 `f253857`, the other Phase 2 item that was open. `TorrentSession` asks for
@@ -56,10 +67,10 @@ Verified on this machine for the committed tree:
 
 | Check | Result |
 | :--- | :--- |
-| Windows build (warnings-as-errors) + offline suite | 44/44 in 21.6 s |
-| Linux (WSL Ubuntu) build + offline suite | 44/44 in 10.6 s |
-| Linux ASan+UBSan (`detect_leaks=0`) | 44/44 in 19.8 s |
-| clang-format 23.1.5 over the changed files | clean, except 31 findings in `src/TorrentFileHashTask.cpp` that predate the batch and sit outside its hunks |
+| Windows build (warnings-as-errors) + offline suite | 45/45 |
+| Linux (WSL Ubuntu) build + offline suite | 45/45 |
+| Linux ASan+UBSan (`detect_leaks=0`) | 45/45 |
+| clang-format 23.1.5 over `src/` and `tests/` | clean everywhere since `eaed41f`, which formatted the 318 findings 37 files had accumulated |
 | `check_invariants.py` | 17/17 |
 
 One flake, recorded so it is not mistaken for a regression: the first offline
@@ -89,6 +100,14 @@ The `f253857` batch that followed it was verified the same way on its own tree
 ASan+UBSan 44/44, cppcheck 128/128 with no findings, `check_invariants.py`
 17/17, `clang-format` clean on every file it touches, and CI run #105 green on
 every job.
+
+The batches after it moved the suite to 45 tests (the benchmark is the 45th):
+`8adea5a`/`b8eafdd` and `eaed41f`/`3c4033f` were each verified with Windows
+45/45, Linux 45/45, ASan+UBSan 45/45 and cppcheck 129/129 with no findings.
+The formatting pass was also checked token by token: every changed file was
+compared against its previous version with all whitespace removed, and the only
+difference in the whole tree was one comment whose words had landed on
+different lines. CI run #108 on `3c4033f` is green on every job.
 
 ## The batch, in detail
 
@@ -356,6 +375,8 @@ EliteTorrent.
 ## Recent commits
 
 ```
+3c4033f Remove dead session stats and the last Spanish comments
+eaed41f Format the tree with the project's own clang-format
 b8eafdd Report the engine timings without gating on them
 8adea5a Measure the engine tick instead of arguing about it
 2d1ccf2 Join the quarantine worker before the dialog test exits
@@ -408,16 +429,16 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` and on `f253857` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #107 on `b8eafdd`: every job green, including `test-windows` and the sanitizer job; run #106 on `8adea5a` failed only `engine_benchmark` under ASan (the gate this batch removed); run #105 on `f253857`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped); run #104 on `0df7cef`, run #103 on `fad767a` and run #102 on `3f26641` were also green |
+| GitHub CI | run #108 on `3c4033f`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped). The three runs before it were green too; #106 failed only `engine_benchmark` under ASan, which is the gate `b8eafdd` removed |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-f253857` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-3c4033f` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`751735d32f3970efa2c574ffe18f180c908752a4648934047eaf7ffadcb2b025` and the ZIP
+`ee8996bf33a13aba45644e5fe6430919690fd4f42cebf1d75a85158da0c04afa` and the ZIP
 SHA-256 is
-`91640db01b53c9f852f444ddb8355f7dca3cd9315b7f52cf9aab4a2cfb276cc4`. It was built
-from `f253857`; the previous package (`...-0df7cef`) had exe
-`3d16120abb834b9b3aa5b54ea7439ea88cd72851f2806a4ef2a759b987c73267` and ZIP
-`0fd55e27ddab402b2e7e839ff651923302ff940663a0cb23001cd8fc00eb876b`.
+`2f02d5cd7e5a54ee52a3ca0d3a95eb95c410c16d6496637e4aa44b003ec33454`. It was built
+from `3c4033f`; the previous package (`...-f253857`) had exe
+`751735d32f3970efa2c574ffe18f180c908752a4648934047eaf7ffadcb2b025` and ZIP
+`91640db01b53c9f852f444ddb8355f7dca3cd9315b7f52cf9aab4a2cfb276cc4`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
