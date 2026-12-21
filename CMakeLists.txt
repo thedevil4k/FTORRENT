@@ -127,6 +127,7 @@ set(SOURCES
     src/ProxyConfig.cpp
     src/IpBlocklist.cpp
     src/NetworkBinding.cpp
+    src/Authenticode.cpp
     src/SecretStore.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
@@ -214,6 +215,7 @@ set(HEADERS
     src/ProxyConfig.h
     src/IpBlocklist.h
     src/NetworkBinding.h
+    src/Authenticode.h
     src/SecretStore.h
     src/AssetLoader.h
     src/ToolbarLayout.h
@@ -386,8 +388,8 @@ target_link_libraries(FTorrent PRIVATE ftorrent_core)
 
 # Platform-specific settings
 if(WIN32)
-    target_link_libraries(ftorrent_core PUBLIC ws2_32 wsock32 comctl32 wininet
-        iphlpapi)
+target_link_libraries(ftorrent_core PUBLIC ws2_32 wsock32 comctl32 wininet
+        iphlpapi wintrust crypt32)
     # Use standard windowed app (no console)
     set_target_properties(FTorrent PROPERTIES WIN32_EXECUTABLE ON)
     # Define Windows version
@@ -596,4 +598,3 @@ if(APPLE)
 endif()
 
 include(CPack)
-

@@ -150,6 +150,14 @@ void TorrentDetailsDialog::updateSecurity() {
     if (!m_reputationNote.empty()) {
         out << "  " << SecurityBadge::displayText(m_reputationNote) << "\n";
     }
+    if (m_signature.state != Authenticode::State::Unsupported) {
+        // The signature is a property of the file, not a verdict about it, so
+        // it is printed with the same caution as the rest of the report. It
+        // comes from the bytes on disk and is read, never executed.
+        out << "\nSignature\n  "
+            << SecurityBadge::displayText(Authenticode::describe(m_signature))
+            << "\n";
+    }
 
     if (m_archiveRunning || !m_archiveLine.empty()) {
         out << "\nArchive\n  "
@@ -298,6 +306,9 @@ void TorrentDetailsDialog::checkReputation() {
 
     if (target.found()) {
         m_reputationNote.clear();
+        // The signature describes the file the last local hash read, which is
+        // not necessarily the one this lookup is about.
+        m_signature = Authenticode::Result{};
         m_reputationSha = target.sha256;
         requestReputation(target.sha256);
         return;
@@ -314,6 +325,7 @@ void TorrentDetailsDialog::checkReputation() {
     if (local.path.empty()) {
         m_reputationSha.clear();
         m_reputationNote.clear();
+        m_signature = Authenticode::Result{};
         m_reputation = ReputationService::noHashResult();
         updateSecurity();
         return;
@@ -332,6 +344,10 @@ void TorrentDetailsDialog::startLocalHash(const std::string& relativePath) {
     m_reputationSha.clear();
     m_reputation = ReputationResult{};
     m_reputationNote.clear();
+    // Cleared while the new read runs: showing the previous file's signature
+    // beside a digest that is still being computed would attribute one file's
+    // publisher to another.
+    m_signature = Authenticode::Result{};
     updateSecurity();
 
     struct Delivery {
@@ -340,6 +356,10 @@ void TorrentDetailsDialog::startLocalHash(const std::string& relativePath) {
         std::string relativePath;
         bool ok = false;
         std::string digestOrError;
+        // Read from the same bytes, on the same worker: the signature is a
+        // property of the file that is already being read, and asking for it
+        // here keeps the promise that nothing is executed to learn it.
+        Authenticode::Result signature;
     };
 
     auto cancel = std::make_shared<std::atomic<bool>>(false);
@@ -364,22 +384,24 @@ void TorrentDetailsDialog::startLocalHash(const std::string& relativePath) {
             delivery->relativePath = relativePath;
             delivery->ok = ok;
             delivery->digestOrError = ok ? digest : error;
+            delivery->signature = Authenticode::inspect(diskPath);
             Fl::awake(
                 [](void* data) {
                     std::unique_ptr<Delivery> delivery(
                         static_cast<Delivery*>(data));
                     if (!delivery->alive || !*delivery->alive) return;
-                    delivery->dialog->onLocalHashDone(delivery->relativePath,
-                                                      delivery->ok,
-                                                      delivery->digestOrError);
+                    delivery->dialog->onLocalHashDone(
+                        delivery->relativePath, delivery->ok,
+                        delivery->digestOrError, delivery->signature);
                 },
                 delivery);
         });
 }
-void TorrentDetailsDialog::onLocalHashDone(const std::string& relativePath,
-                                           bool ok,
-                                           const std::string& digestOrError) {
+void TorrentDetailsDialog::onLocalHashDone(
+    const std::string& relativePath, bool ok, const std::string& digestOrError,
+    const Authenticode::Result& signature) {
     m_hashingLocally = false;
+    m_signature = signature;
     if (!ok) {
         m_reputation = ReputationResult{};
         m_reputation.state = ReputationState::Error;

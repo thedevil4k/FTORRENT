@@ -307,11 +307,19 @@ Done:
   validation, `listen_interfaces`/`outgoing_interfaces` for the main session,
   the magnet and archive probes and the quarantine download, and a fail-closed
   device when the stored value cannot be used. Committed as `0df7cef`.
+- Authenticode signatures read without running the file, owned by
+  `Authenticode` and shown in the Details security tab next to the locally
+  computed hash. `WinVerifyTrust` is asked with `WTD_UI_NONE` and
+  `WTD_CACHE_ONLY_URL_RETRIEVAL`, so a shield click never becomes a request to
+  a certificate authority: a chain that would need the network is reported as
+  untrusted rather than fetched. The answer is a sentence about the signature
+  ("Signed by X, and the signature matches the file"), never about the program,
+  and a platform without Authenticode says so instead of showing a green tick.
+  `tests/authenticode.cpp` pins the wording and checks a real OS binary.
 
 Still open:
 - A real anonymous mode (the old checkbox was removed because it did nothing).
 - Reading/extracting archives in an isolated, network-less process.
-- Showing an Authenticode signature without executing the file.
 - VirusTotal's separate upload-URL flow for files over 32 MiB.
 
 ### Phase 4 - product: PENDING

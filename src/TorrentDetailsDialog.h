@@ -13,6 +13,7 @@
 #include <vector>
 #include "TorrentItem.h"
 #include "SecurityBadge.h"
+#include "Authenticode.h"
 #include "SecurityReputation.h"
 
 class ArchiveCheckTask;
@@ -99,6 +100,10 @@ private:
     // locally, never uploaded, and only after the user asked.
     bool m_hashingLocally = false;
     std::string m_reputationNote;
+    // What the completed file's own signature says, read from the bytes on
+    // disk and never by running it. Empty until a local hash has been asked
+    // for, because that is the moment the file is known to be complete.
+    Authenticode::Result m_signature;
     std::shared_ptr<std::atomic<bool>> m_hashCancel;
     // Reputation of the hash the user clicked the shield about. Never fetched
     // automatically; see checkReputation().
@@ -136,7 +141,8 @@ private:
     void requestReputation(const std::string& sha256);
     void startLocalHash(const std::string& relativePath);
     void onLocalHashDone(const std::string& relativePath, bool ok,
-                         const std::string& digestOrError);
+                         const std::string& digestOrError,
+                         const Authenticode::Result& signature);
     static void onCheckArchiveClicked(Fl_Widget* w, void* data);
     void updateFiles();
 
