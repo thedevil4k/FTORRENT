@@ -142,6 +142,19 @@ std::string ArchiveSandbox::executablePath() {
 #endif
 }
 
+// True when this build carries an address sanitizer, whose shadow mapping needs
+// an address space no memory cap can allow. __has_feature is a Clang builtin
+// that GCC and MSVC do not define, and it may only be *called* inside an #if
+// that already checked it exists: writing it in a && chain is a syntax error
+// everywhere it is missing, which is how one line broke every CI job at once.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define FTORRENT_SANITIZER_BUILD 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define FTORRENT_SANITIZER_BUILD 1
+#endif
+#endif
+
 int ArchiveSandbox::runHelper(int argc, char** argv) {
     const std::string archivePath = argOrEmpty(argc, argv, 2);
     const std::string quarantineDir = argOrEmpty(argc, argv, 3);
@@ -161,9 +174,8 @@ int ArchiveSandbox::runHelper(int argc, char** argv) {
     // mapping and the helper dies with "Failed to mmap" - the cap would be
     // measuring the instrumentation, not the reader. The sanitizer is itself
     // the guard there, which is what it is for.
-#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) ||           \
-    (defined(__has_feature) && __has_feature(address_sanitizer))
-    // Deliberately no limit.
+#ifdef FTORRENT_SANITIZER_BUILD
+    // Deliberately no limit: the sanitizer is the guard in this build.
 #elif defined(_WIN32)
     // Windows has no per-process address-space limit without a job object,
     // which the parent assigns before releasing the process; see inspect().
