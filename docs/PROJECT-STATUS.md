@@ -6,26 +6,45 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `3c4033f` (Remove dead session stats and the last Spanish comments)
+- **HEAD:** `89fa4ed` (Upload files over 32 MiB through VirusTotal's upload-URL flow)
 - **Last status update:** 20 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-3c4033f`
-  (built from `3c4033f`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-89fa4ed`
+  (built from `89fa4ed`)
 
 ## Where we stopped (read this first)
 
-The **formatting and debt batch is committed and pushed**. It closes the three
-defects found while reviewing the tree rather than the phase plan:
+The **clang-tidy and Phase 3 batch is committed and pushed**, and the phase plan
+moved for the first time since the binding work:
 
-1. `eaed41f` - the whole tree formatted with the project's own clang-format
-   (23.1.5). `AGENTS.md` claimed a dry-run reported nothing; it reported **318
-   findings across 37 files**, because the tree was formatted once in `d6690e2`
-   and had drifted since. This is the pass alone, with a token-by-token check
-   that nothing but whitespace changed.
-2. `3c4033f` - `TorrentSession::getSessionStats()` and its `TorrentManager`
-   forwarder deleted (they returned a literal string and a TODO, and nothing in
-   the tree called them), and the last three Spanish comments translated.
+1. `045dcb4` - clang-tidy 21 wired up as the second half of the static-analysis
+   gate, which `AGENTS.md` had been promising without ever running. The first
+   scan found 500 diagnostics; 12 were real defects and are fixed in the code
+   (an unused variable, five callback setters copying instead of moving, four
+   copies into lambdas, a rounding cast, two identical branches, a mute
+   `catch (...) {}` the contract forbids, and a `switch` with no `default`).
+   `.clang-tidy` records, with the count, why each remaining check is off. The
+   scan reports nothing and the `quality` CI job runs it on every push.
+2. `425b541` - **Authenticode signatures read without running the file**
+   (`Authenticode`), shown in the Details security tab under the local hash.
+   `WinVerifyTrust` is asked with `WTD_UI_NONE` and
+   `WTD_CACHE_ONLY_URL_RETRIEVAL`, so a shield click never becomes a request to
+   a certificate authority. Phase 3 item closed.
+3. `89fa4ed` - **files over 32 MiB upload through VirusTotal's upload-URL
+   flow**, ending the refusal that made the button useless for installers. The
+   URL the server hands back is checked to be HTTPS VirusTotal before the file
+   is posted to it; anything over 650 MB is still refused, with VirusTotal's own
+   reason. Phase 3 item closed.
+
+CI run #111 on `89fa4ed` is green on every job, including the new clang-tidy
+step.
+
+Before it, the **formatting and debt batch** landed as `eaed41f` and `3c4033f`:
+the whole tree formatted with the project's own clang-format (23.1.5), which had
+drifted to **318 findings across 37 files** since it was last run, plus
+`TorrentSession::getSessionStats()` deleted (it returned a literal string and a
+TODO, and nothing called it) and the last three Spanish comments translated.
 
 Before it, the **benchmark batch** landed as `8adea5a`, corrected by `b8eafdd`.
 It adds `tests/engine_benchmark.cpp`, which runs the old per-handle `status()`
@@ -71,6 +90,7 @@ Verified on this machine for the committed tree:
 | Linux (WSL Ubuntu) build + offline suite | 45/45 |
 | Linux ASan+UBSan (`detect_leaks=0`) | 45/45 |
 | clang-format 23.1.5 over `src/` and `tests/` | clean everywhere since `eaed41f`, which formatted the 318 findings 37 files had accumulated |
+| clang-tidy 21 over `src/` | 0 findings since `045dcb4`, which wired it up and fixed the 12 real defects the first scan found; `.clang-tidy` records why each disabled check is off |
 | `check_invariants.py` | 17/17 |
 
 One flake, recorded so it is not mistaken for a regression: the first offline
@@ -385,6 +405,9 @@ EliteTorrent.
 ## Recent commits
 
 ```
+89fa4ed Upload files over 32 MiB through VirusTotal's upload-URL flow
+425b541 Read Authenticode signatures without running the file
+045dcb4 Wire up clang-tidy as the second half of the static-analysis gate
 3c4033f Remove dead session stats and the last Spanish comments
 eaed41f Format the tree with the project's own clang-format
 b8eafdd Report the engine timings without gating on them
@@ -431,24 +454,24 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 45/45 in 21 s, warnings-as-errors, on the benchmark batch; 44/44 on `0df7cef` and `f253857` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 45/45 on the benchmark batch; 44/44 on `0df7cef` and `f253857` |
+| Windows build + offline suite | 46/46 in ~25 s, warnings-as-errors, on `89fa4ed` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 46/46 on `89fa4ed` |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 129 files, exit 0, no findings |
+| cppcheck 2.19, warning/performance/portability | 131 files, exit 0, no findings |
 | `check_invariants.py` | 17/17 |
-| ASan+UBSan (Linux, Debug) | 44/44 on `0df7cef` and on `f253857` with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| ASan+UBSan (Linux, Debug) | 46/46 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #108 on `3c4033f`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped). The three runs before it were green too; #106 failed only `engine_benchmark` under ASan, which is the gate `b8eafdd` removed |
+| GitHub CI | run #111 on `89fa4ed`: every job green, including the new clang-tidy step in `quality`; run #108 on `3c4033f`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped). The three runs before it were green too; #106 failed only `engine_benchmark` under ASan, which is the gate `b8eafdd` removed |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-3c4033f` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-89fa4ed` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`ee8996bf33a13aba45644e5fe6430919690fd4f42cebf1d75a85158da0c04afa` and the ZIP
+`1aa4ee2dffd5852109711ca07904b345c3fbcb3cafd1da9c79dffaee8e6c6382` and the ZIP
 SHA-256 is
-`2f02d5cd7e5a54ee52a3ca0d3a95eb95c410c16d6496637e4aa44b003ec33454`. It was built
-from `3c4033f`; the previous package (`...-f253857`) had exe
-`751735d32f3970efa2c574ffe18f180c908752a4648934047eaf7ffadcb2b025` and ZIP
-`91640db01b53c9f852f444ddb8355f7dca3cd9315b7f52cf9aab4a2cfb276cc4`.
+`bf48417a70e4edbec134862f9b2f56fc49fc57b47fd948f4bf2edd943d5d9ef6`. It was built
+from `89fa4ed`; the previous package (`...-3c4033f`) had exe
+`ee8996bf33a13aba45644e5fe6430919690fd4f42cebf1d75a85158da0c04afa` and ZIP
+`2f02d5cd7e5a54ee52a3ca0d3a95eb95c410c16d6496637e4aa44b003ec33454`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
