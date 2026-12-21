@@ -129,6 +129,7 @@ set(SOURCES
     src/NetworkBinding.cpp
     src/Authenticode.cpp
     src/ArchiveSandbox.cpp
+    src/EngineCatalogue.cpp
     src/SecretStore.cpp
     src/ToolbarLayout.cpp
     src/MainWindow.cpp
@@ -218,6 +219,7 @@ set(HEADERS
     src/NetworkBinding.h
     src/Authenticode.h
     src/ArchiveSandbox.h
+    src/EngineCatalogue.h
     src/SecretStore.h
     src/AssetLoader.h
     src/ToolbarLayout.h

@@ -200,6 +200,7 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `antivirus_exclusion` | the exclusion match by whole path component, separators and case, and the platform probe's honest "not available" |
 | `single_instance` | one process per configuration directory: the first acquires the lock, the second is refused with a reason |
 | `torrent_session` | a real session adds a torrent, applies the peer encryption policy, the authenticated proxy with the kill switch overriding discovery and the network interface binding, and writes its resume data on shutdown (no peers, no network) |
+| `engine_catalogue` | `engines.ini`: adding an engine, replacing a built-in by name, disabling one, the problems a broken file reports, and the floor that brings the built-ins back when everything is disabled |
 | `archive_sandbox` | the helper process a quarantined archive is read in: the report round trip, the same answer as the in-process reader on a real ZIP, and the marker that stops a helper from starting another |
 | `engine_benchmark` | the engine tick measured against the per-handle `status()` sweep it replaced, both printed side by side for comparing builds; only the deterministic checks are asserted (an empty start, the fleet listed once, a tick far below a frame) |
 | `open_folder` | the POSIX opener gets a path as one literal argument and no shell interprets it (skipped where the opener is not xdg-open) |
@@ -250,6 +251,8 @@ change has to follow — invariants, module boundaries, test commands and recipe
 ---
 
 ## What changed recently
+
+- **The search engines are editable.** A new `engines.ini` next to `settings.ini` can add a site, point a built-in at a mirror by naming a section after it, or switch one off with `activo=0` � without waiting for a release. A missing or broken file leaves the built-in catalogue exactly as it was, and a file that disables everything brings it back.
 
 - **The engine reports its own status.** libtorrent now builds the per-torrent status on its own thread and hands it over in a batch (`post_torrent_updates()`), instead of the UI thread asking every handle for one on each tick. The table and the speed totals read that batch. A torrent that stops transferring shows 0 B/s instead of the last speed it had, because libtorrent only reports a torrent while its rate is above zero and the app clears the rates of the ones it stops hearing about.
 - **Torrent traffic can be bound to one interface.** The Connection tab lists what the operating system reports (a VPN adapter, for example) and every session — the main one, the magnet and archive probes and the quarantine download — listens and connects only there. A bound interface that disappears fails closed rather than using the default route, a saved interface that is absent stays in the list as "(not present)" so OK cannot drop it, and a hand-edited `settings.ini` with an unusable value fails closed instead of silently meaning "any interface".

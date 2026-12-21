@@ -350,9 +350,21 @@ Still open:
   step.
 
 
-### Phase 4 - product: PENDING
-Feature work that is neither security nor performance; see the ideas list
-below.
+### Phase 4 - product: IN PROGRESS
+Feature work that is neither security nor performance.
+
+Done:
+- **Editable engine catalogue.** `engines.ini`, next to `settings.ini`, can add
+  an engine, replace a built-in by name or disable one with `activo=0`. The
+  file is read through the parser the engine code already had
+  (`SearchEngine::parseDefinition`), so there is one syntax rather than two.
+  `EngineCatalogue` owns the merge and the floor: a missing, empty or broken
+  file leaves the built-in catalogue untouched, a section with no `url` is
+  skipped with the line number, and a file that disables every engine brings
+  the built-ins back, because a search view with no engines has no way to
+  recover. `tests/engine_catalogue.cpp` pins all of it, including the floor.
+
+Still open: the ideas list below.
 
 ## What is implemented, by area
 
@@ -577,7 +589,7 @@ other.
 
 ## Product ideas not started
 
-- Editable engine catalogue (`engines.ini`); parse/serialize already exist.
+
 - Re-check engines on demand instead of once per session.
 - Deduplicate results across engines by info hash.
 - Download queue with active limits, ratio/seed-time, priorities.

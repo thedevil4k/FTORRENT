@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "EngineCatalogue.h"
 #include "SearchManager.h"
 #include "SearchScope.h"
 #include "HttpClient.h"
@@ -461,14 +462,28 @@ void MainWindow::updateCategoryChoice() {
 }
 
 void MainWindow::loadSearchEngines() {
-    // Only predefined engines: the catalogue lives in the code, so there is
-    // nothing to load, merge or save. Stale plugin files from older versions
-    // are ignored on purpose.
+    // The built-in catalogue, with engines.ini applied on top: that file can
+    // add an engine, replace one by name or turn one off. A missing or broken
+    // file leaves the built-ins alone, so the search view always has engines
+    // to search with.
+    const EngineCatalogue::Result catalogue = EngineCatalogue::load();
     SearchManager::instance().clear();
-    for (const auto& d : SearchEngine::builtinEngines()) {
-        SearchManager::instance().addEngine(d);
+    for (const EngineCatalogue::Entry& entry : catalogue.engines) {
+        SearchManager::instance().addEngine(entry.definition);
     }
     updateEngineChoice();
+
+    // A file that was read but not entirely understood says so, once, in the
+    // line the search view already uses for its own reports. A message the
+    // user cannot act on would be noise, so it names the line to look at.
+    if (!catalogue.problems.empty()) {
+        std::string text = "engines.ini: " + catalogue.problems.front();
+        if (catalogue.problems.size() > 1) {
+            text += " (and " + std::to_string(catalogue.problems.size() - 1) +
+                    " more)";
+        }
+        setSearchStatus(text);
+    }
 }
 
 // Runs the query on a worker thread and hands the results back to the UI

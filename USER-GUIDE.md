@@ -49,6 +49,24 @@ With **All engines**, each site runs on its own, so results appear as they answe
 
 In the results table, press and hold a row to start a multi selection: a check box appears on every row, a click marks or unmarks it, and **Add (N)** opens the usual Add Torrent window for each marked torrent, one after another. Enter adds the selection and Esc cancels it.
 
+### Adding or changing a search engine
+
+The built-in sites are compiled in, and a file next to `settings.ini` can change them: `engines.ini`, in the configuration directory (`%APPDATA%\FTorrent\` on Windows). Each engine is one section, and the keys are the ones the search parser already reads:
+
+```ini
+[My Site]
+url=https://example.org/search?q=%s&page=%p
+tipo=html
+fila=<article[\s\S]*?</article>
+magnet=(magnet:[^"]+)
+titulo=<h3>(.*?)</h3>
+semillas=(\d+) seeders
+```
+
+`url` is the only required key (the section name becomes the engine's name if `nombre=` is absent). `%s` is the search text and `%p` the page number. Naming a section after a built-in site **replaces** it, which is how a mirror is pointed at without waiting for a release; adding `activo=0` instead turns that site off while keeping its address, so turning it back on is one character.
+
+A missing, empty or broken file never costs you your search: lines that do not parse are skipped, a section without a `url` is ignored, and a file that disables every engine brings the built-in catalogue back. Changes apply the next time FTorrent starts, and anything still wrong is reported in the search view rather than swallowed.
+
 ## 📊 Understanding the Interface
 
 -   **Torrent List:** Shows the name, size, progress, speed, and status of each download.
