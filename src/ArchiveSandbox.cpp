@@ -155,13 +155,18 @@ int ArchiveSandbox::runHelper(int argc, char** argv) {
     // well-behaved read allocates; this bounds what a bug or a crafted archive
     // can allocate. Without it the machine's swap is the limit, and a host with
     // 32 GB of it will happily thrash itself to a stop.
-#ifdef _WIN32
-    {
-        HANDLE heap = GetProcessHeap();
-        (void)heap;
-        // Windows has no per-process address-space limit without a job object,
-        // which the parent assigns before releasing the process; see inspect().
-    }
+    //
+    // It is skipped under a sanitizer build: ASan reserves terabytes of shadow
+    // address space before main() runs, so a 512 MiB RLIMIT_AS stops it from
+    // mapping and the helper dies with "Failed to mmap" - the cap would be
+    // measuring the instrumentation, not the reader. The sanitizer is itself
+    // the guard there, which is what it is for.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) ||           \
+    (defined(__has_feature) && __has_feature(address_sanitizer))
+    // Deliberately no limit.
+#elif defined(_WIN32)
+    // Windows has no per-process address-space limit without a job object,
+    // which the parent assigns before releasing the process; see inspect().
 #else
     {
         rlimit limit{};

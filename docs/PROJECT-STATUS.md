@@ -6,7 +6,7 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `89fa4ed` (Upload files over 32 MiB through VirusTotal's upload-URL flow)
+- **HEAD:** `31607ae` (Let engines.ini add, replace and disable a search engine)
 - **Last status update:** 20 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app.
@@ -425,6 +425,9 @@ EliteTorrent.
 ## Recent commits
 
 ```
+31607ae Let engines.ini add, replace and disable a search engine
+289a5fe Read quarantined archives in a helper process with hard caps
+85c1432 Record the clang-tidy wiring and two Phase 3 items
 89fa4ed Upload files over 32 MiB through VirusTotal's upload-URL flow
 425b541 Read Authenticode signatures without running the file
 045dcb4 Wire up clang-tidy as the second half of the static-analysis gate
@@ -474,12 +477,12 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 46/46 in ~25 s, warnings-as-errors, on `89fa4ed` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 46/46 on `89fa4ed` |
+| Windows build + offline suite | 48/48 in ~25 s, warnings-as-errors, on `31607ae` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 48/48 on `31607ae` |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 131 files, exit 0, no findings |
+| cppcheck 2.19, warning/performance/portability | 135 files, exit 0, no findings |
 | `check_invariants.py` | 17/17 |
-| ASan+UBSan (Linux, Debug) | 46/46 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| ASan+UBSan (Linux, Debug) | 48/48 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
 | GitHub CI | run #111 on `89fa4ed`: every job green, including the new clang-tidy step in `quality`; run #108 on `3c4033f`: every job green, including `test-windows` and the sanitizer job (`build-flatpak` and `release` skipped). The three runs before it were green too; #106 failed only `engine_benchmark` under ASan, which is the gate `b8eafdd` removed |
