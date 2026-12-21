@@ -215,7 +215,10 @@ sudo apt-get install -y \
 `rpm` is required for packaging.
 
 > [!NOTE]
-> For **32-bit (i386)** builds, we recommend and use **Debian Bookworm** in our CI, as it provides the most stable environment with all necessary dependencies (libtorrent 2.0+) for that architecture.
+> **32-bit builds are not supported.** CI builds and packages x86_64 and arm64
+> only. Nothing in the tree is written against a 64-bit type on purpose, but a
+> 32-bit build is not tested, not packaged and not shipped, so it is not a
+> supported target.
 
 ### 2. Compilation using Scripts (Recommended)
 

@@ -134,8 +134,10 @@ jobs:
         include:
           - arch: x86_64
             image: ubuntu:24.04
-          - arch: i386
-            image: i386/debian:bookworm
+          # 32-bit is not supported: the helper process this app spawns needs an
+          # address space the sanitizer and the machine can be honest about, and
+          # the i386 image cost a whole job to prove nothing a 64-bit job does
+          # not already prove.
           - arch: arm64
             image: arm64v8/ubuntu:24.04
     runs-on: ubuntu-24.04
@@ -148,7 +150,7 @@ jobs:
 
     - name: Build and Package
       run: |
-        docker run --rm --platform linux/${{ matrix.arch == 'arm64' && 'arm64' || (matrix.arch == 'i386' && '386' || 'amd64') }} -v ${{ github.workspace }}:/workspace -w /workspace ${{ matrix.image }} bash -c " \
+        docker run --rm --platform linux/${{ matrix.arch == 'arm64' && 'arm64' || 'amd64' }} -v ${{ github.workspace }}:/workspace -w /workspace ${{ matrix.image }} bash -c " \
           apt-get update && apt-get install -y sudo git file nodejs && \
           bash scripts/linux/setup/setup-linux.sh && \
           BUILD_DIR=build_linux_${{ matrix.arch }} bash scripts/linux/compilation/build-linux.sh && \
