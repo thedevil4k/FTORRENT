@@ -335,6 +335,34 @@ turning one click into an unbounded decompression. A password flag or an
 encrypted payload stops the walk and is reported; no password is asked for or
 guessed.
 
+**`ArchiveSandbox`** (`src/ArchiveSandbox.{h,cpp}`) is where that read actually
+happens. A quarantined archive is the one file whose contents are unknown by
+definition, and libarchive is a C parser: running it in the window's process
+means a memory-safety bug in the reader is a bug in FTorrent. So
+`QuarantineArchive::inspect()` spawns a helper - this same binary with
+`--archive-helper` - which runs `inspectInProcess()` and writes the report to a
+file the parent named. The parent reads that file and returns the same
+structures, so no caller can tell which side of the process boundary it ran on;
+`tests/archive_sandbox.cpp` checks exactly that, by running both and comparing.
+
+The helper is started with four caps, because a process that can spawn is a
+process that can spawn too many:
+
+1. a marker in its environment (`FTORRENT_ARCHIVE_HELPER`) that makes any
+   second-generation helper refuse to run. This is the one that matters when
+   the child is the same binary as its parent: a test whose `main()` does not
+   recognise the flag would otherwise re-run the whole suite as its own child,
+   and each of those children would do the same. The marker caps the chain at
+   one child by construction, not by the child behaving;
+2. an address-space limit of 512 MiB that the helper applies to itself before
+   parsing (`setrlimit(RLIMIT_AS)`), or a job object with a process-memory
+   limit on Windows, where the parent also sets it to one active process;
+3. a wall-clock timeout after which it is killed;
+4. on Linux, a network namespace (`unshare(CLONE_NEWUSER | CLONE_NEWNET)`), so
+   the reader has no socket to the outside even if something in it opened one.
+   Where the kernel refuses, the read still happens and the report says the
+   isolation is not there rather than the claim being made anyway.
+
 `AddTorrentDialog`'s **Download to quarantine** downloads the highlighted
 file's pieces into that folder through `TorrentFileHashTask` with
 `keepFile=true`, then hashes those bytes. The task clears the `paused` and

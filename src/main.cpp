@@ -1,6 +1,7 @@
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
 #include "MainWindow.h"
+#include "ArchiveSandbox.h"
 #include "TorrentManager.h"
 #include "SettingsManager.h"
 #include "SingleInstance.h"
@@ -10,7 +11,15 @@
 #include <iostream>
 #include <string>
 
-int main(int, char**) {
+int main(int argc, char** argv) {
+    // The archive reader runs in a process of its own, and that process is
+    // this same binary with a flag. It has to be recognised before anything
+    // else: the single-instance lock below would refuse it, and the helper
+    // must never look like a second copy of the application.
+    if (ArchiveSandbox::isHelperInvocation(argc, argv)) {
+        return ArchiveSandbox::runHelper(argc, argv);
+    }
+
     // Makes the FLTK toolkit usable from the worker threads below.
     //
     // The search feature hands its results back to this thread with

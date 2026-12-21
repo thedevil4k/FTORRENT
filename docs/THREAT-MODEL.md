@@ -122,12 +122,15 @@ same-user attackers are outside what the no-execute rule can stop.
 
 These are real today; the list is not an excuse, it is the backlog.
 
-- **No sandbox.** libarchive, the JSON parser and the HTML parser run in the
-  same process with full user rights. The extraction caps and the sealed folder
-  reduce the impact of a hostile archive, but they do not contain a memory-safety
-  bug in a parser. A separate, network-less helper process (Job Object or
-  AppContainer on Windows, Landlock/seccomp or a user namespace on Linux) is the
-  next step.
+- **No sandbox for most parsers.** libarchive is now the exception: a
+  quarantined archive is read by a helper process (`ArchiveSandbox`) with a
+  marker that forbids a second helper, an address-space limit, a wall-clock
+  timeout and a one-process limit, plus a network namespace on Linux where the
+  kernel allows it. A memory-safety bug there costs a report, not the window.
+  The JSON parser and the HTML parser still run in the application process with
+  full user rights, and the extraction caps and the sealed folder remain the
+  only containment around them. Applying the same helper to those parsers, and
+  hardening the helper with an AppContainer or seccomp filter, is the next step.
 - **Name-based analysis is spoofable.** The shield reads metadata, not
   contents. Opaque data (`.bin`, `.dat`, `.pak`, `.sav`, `.rom`) stays Unknown
   and a torrent's executable flag cannot turn it into an executable, but a

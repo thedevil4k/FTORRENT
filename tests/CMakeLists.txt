@@ -157,6 +157,7 @@ ftorrent_add_test(proxy_config proxy_config.cpp)
 ftorrent_add_test(ip_blocklist ip_blocklist.cpp)
 ftorrent_add_test(network_binding network_binding.cpp)
 ftorrent_add_test(authenticode authenticode.cpp)
+ftorrent_add_test(archive_sandbox archive_sandbox.cpp)
 ftorrent_add_test(public_ip public_ip.cpp)
 ftorrent_add_test(single_instance single_instance.cpp)
 ftorrent_add_test(torrent_session torrent_session.cpp)
@@ -197,7 +198,7 @@ if(FTORRENT_HAVE_LIBARCHIVE)
     ftorrent_add_test(torrent_file_hash torrent_file_hash.cpp)
     # Real RAR5 and hostile-name ZIP fixtures. The paths are compiled in so the
     # tests can run from any working directory, including a multi-config IDE.
-    foreach(archive_test archive_inspector quarantine_download torrent_file_hash archive_local)
+    foreach(archive_test archive_inspector quarantine_download torrent_file_hash archive_local archive_sandbox)
         target_compile_definitions(${archive_test} PRIVATE
             FTORRENT_ARCHIVE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/archives")
     endforeach()
@@ -243,6 +244,7 @@ add_test(NAME proxy_config COMMAND proxy_config)
 add_test(NAME ip_blocklist COMMAND ip_blocklist)
 add_test(NAME network_binding COMMAND network_binding)
 add_test(NAME authenticode COMMAND authenticode)
+add_test(NAME archive_sandbox COMMAND archive_sandbox)
 add_test(NAME public_ip COMMAND public_ip)
 add_test(NAME single_instance COMMAND single_instance)
 add_test(NAME torrent_session COMMAND torrent_session)
@@ -303,7 +305,7 @@ set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
     protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
-    ip_blocklist network_binding authenticode public_ip single_instance torrent_session
+    ip_blocklist network_binding authenticode archive_sandbox public_ip single_instance torrent_session
     torrent_manager engine_benchmark open_folder preferences_dialog
     icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
@@ -344,7 +346,7 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
 set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
-    ip_blocklist network_binding authenticode public_ip single_instance torrent_session
+    ip_blocklist network_binding authenticode archive_sandbox public_ip single_instance torrent_session
     torrent_manager engine_benchmark open_folder PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.

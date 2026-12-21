@@ -70,6 +70,22 @@ bool canInspect(const std::string& path);
  * headers) stops the walk and sets passwordProtected; the user has to be told,
  * and no password is guessed or asked for.
  */
+// Reads the archive in this process. It is the helper's own entry point and
+// what the tests exercise; the application calls inspect() below, which runs
+// this inside the sandbox so a parser bug cannot take the window down.
+QuarantineArchiveReport
+inspectInProcess(const std::string& archivePath,
+                 const std::string& quarantineDir,
+                 const std::atomic<bool>* cancelled = nullptr);
+
+/**
+ * @brief Inspects a quarantined archive in a helper process.
+ *
+ * Same report as inspectInProcess(), read out of a throwaway process: the
+ * archive is the one file whose contents are unknown by definition, and
+ * libarchive should not be parsing it inside the window's own process. See
+ * ArchiveSandbox for the split and for what the isolation covers.
+ */
 QuarantineArchiveReport inspect(const std::string& archivePath,
                                 const std::string& quarantineDir,
                                 const std::atomic<bool>* cancelled = nullptr);

@@ -1,4 +1,5 @@
 #include "QuarantineArchive.h"
+#include "ArchiveSandbox.h"
 
 #include "ArchiveInspector.h"
 #include "FileHash.h"
@@ -156,9 +157,9 @@ bool QuarantineArchive::canInspect(const std::string& path) {
 }
 
 QuarantineArchiveReport
-QuarantineArchive::inspect(const std::string& archivePath,
-                           const std::string& quarantineDir,
-                           const std::atomic<bool>* cancel) {
+QuarantineArchive::inspectInProcess(const std::string& archivePath,
+                                    const std::string& quarantineDir,
+                                    const std::atomic<bool>* cancel) {
     QuarantineArchiveReport report;
     if (!canInspect(archivePath)) return report;
 
@@ -507,4 +508,13 @@ QuarantineArchive::inspect(const std::string& archivePath,
     }
     return report;
 #endif
+}
+
+QuarantineArchiveReport
+QuarantineArchive::inspect(const std::string& archivePath,
+                           const std::string& quarantineDir,
+                           const std::atomic<bool>* cancelled) {
+    // The read itself happens in the helper process; this is the only entry
+    // point the application uses. See ArchiveSandbox for why.
+    return ArchiveSandbox::inspect(archivePath, quarantineDir, cancelled);
 }

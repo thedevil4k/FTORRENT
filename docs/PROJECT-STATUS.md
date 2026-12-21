@@ -337,9 +337,17 @@ Done:
   and a platform without Authenticode says so instead of showing a green tick.
   `tests/authenticode.cpp` pins the wording and checks a real OS binary.
 
+- Quarantined archives are read in a helper process, owned by
+  `ArchiveSandbox` and described under Phase 3 below: the application no longer
+  runs libarchive over a file whose contents are unknown, and the helper cannot
+  chain, cannot exceed its memory limit, cannot outlive its timeout and cannot
+  start children of its own.
+
 Still open:
 - A real anonymous mode (the old checkbox was removed because it did nothing).
-- Reading/extracting archives in an isolated, network-less process.
+- The same helper for the JSON and HTML parsers, and a stronger containment
+  inside it (AppContainer or seccomp), which the threat model names as the next
+  step.
 
 
 ### Phase 4 - product: PENDING

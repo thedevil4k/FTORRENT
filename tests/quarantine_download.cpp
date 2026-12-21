@@ -160,7 +160,7 @@ int main() {
     ok(!ec, "the hostile-name ZIP is in quarantine");
 
     const QuarantineArchiveReport report =
-        QuarantineArchive::inspect(archive.string(), quarantineDir);
+        QuarantineArchive::inspectInProcess(archive.string(), quarantineDir);
     ok(report.inspected, "the ZIP is recognised as an archive");
     ok(!report.passwordProtected, "the ZIP is not password-protected");
     ok(report.files.size() == 3,
@@ -247,7 +247,7 @@ int main() {
            "the archive with opaque data was written");
 
         const QuarantineArchiveReport dataReport =
-            QuarantineArchive::inspect(paired.string(), dataDir);
+            QuarantineArchive::inspectInProcess(paired.string(), dataDir);
         ok(dataReport.inspected, "the repack archive is recognised");
         ok(!dataReport.passwordProtected,
            "the repack archive is not password-protected");
@@ -315,7 +315,7 @@ int main() {
                     {{"fg-01.bin", "payload"}, {"notes.txt", "text"}}),
            "the data-only archive was written");
         const QuarantineArchiveReport dataOnlyReport =
-            QuarantineArchive::inspect(dataOnly.string(), opaqueDir);
+            QuarantineArchive::inspectInProcess(dataOnly.string(), opaqueDir);
         ok(dataOnlyReport.inspected, "the data-only archive is recognised");
         ok(dataOnlyReport.files.empty(),
            "opaque data alone is not listed or extracted");
@@ -343,7 +343,7 @@ int main() {
         ok(writeZip(capped, entries),
            "the archive with nine candidates was written");
         const QuarantineArchiveReport capReport =
-            QuarantineArchive::inspect(capped.string(), capDir);
+            QuarantineArchive::inspectInProcess(capped.string(), capDir);
         ok(capReport.partial, "the report says the extraction cap was hit");
         ok(capReport.files.size() == 9, "all nine candidates are listed");
         const QuarantineArchiveFile* last =
@@ -378,7 +378,8 @@ int main() {
             encryptedSource, encrypted,
             std::filesystem::copy_options::overwrite_existing, ec);
         const QuarantineArchiveReport guarded =
-            QuarantineArchive::inspect(encrypted.string(), quarantineDir);
+            QuarantineArchive::inspectInProcess(encrypted.string(),
+                                                quarantineDir);
         ok(guarded.inspected, "the RAR is recognised as an archive");
         if (guarded.passwordProtected) {
             ok(guarded.files.empty(),
@@ -401,7 +402,7 @@ int main() {
         out << "this is not a RAR";
     }
     const QuarantineArchiveReport broken =
-        QuarantineArchive::inspect(fake.string(), quarantineDir);
+        QuarantineArchive::inspectInProcess(fake.string(), quarantineDir);
     ok(broken.inspected, "the .rar extension is still offered to the reader");
     ok(broken.files.empty(), "nothing is extracted from a broken archive");
     ok(!broken.message.empty(), "the refusal explains itself");

@@ -176,6 +176,7 @@ header.
 | Secrets | `src/SecretStore.*` (DPAPI on Windows or a 0600 file on Linux, outside `settings.ini`; provider keys and the proxy password) |
 | Security window | `src/SecurityDialog.*` (the provider keys and the protected download folder, opened from the toolbar shield) |
 | Quarantine | `src/Quarantine.*` (the no-execute download folder), `src/QuarantineArchive.*` (what a RAR/ZIP in it holds, and the entries safe to extract and hash) |
+| Reading an archive safely | `src/ArchiveSandbox.*` (the helper process a quarantined archive is read in, its memory and process caps, and the report format that crosses the process boundary) |
 | No execute | `src/NoExecute.*` (the one folder-sealing rule quarantine and the protected download folder share) |
 | Process identity | `src/SingleInstance.*` (one instance per configuration directory) |
 | Protected download folder | `src/ProtectedDownload.*` (create/accept, seal, preferred save path) |
@@ -220,6 +221,7 @@ The owner of each rule:
 | Who may run at once? | `SingleInstance` (one process per configuration directory) |
 | Where do torrents land by default? | `ProtectedDownload::defaultSavePath()` (the Security window's folder, else the Preferences path) |
 | What does a quarantined archive hold? | `QuarantineArchive` (listing, safe extraction, hashes) |
+| Where is a quarantined archive read? | `ArchiveSandbox` (a helper process with four caps: no second helper, an address-space limit, a timeout, one process) |
 | What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |
 | Which file does the optional upload send? | `AddTorrentDialogFileHash` keeps it; `m_quarantineFilePath` names it |
 | What does a shield say? | `SecurityBadge` |
@@ -262,6 +264,18 @@ The owner of each rule:
   whole job is a bounded local read that needs the session to still exist
   (`PeerLatencyService`) instead owns its thread and joins it in its
   destructor, before the session it reads is destroyed.
+- **A process this code starts has four caps before it starts.** A helper is
+  spawned only with (1) a marker in its environment that makes a
+  second-generation helper refuse to exist, so a chain cannot form even if the
+  child mishandles its own arguments; (2) an address-space limit it applies to
+  itself, or a job object with a process-memory limit on Windows; (3) a
+  wall-clock timeout after which it is killed; (4) a limit of one process, so
+  it cannot spawn children of its own. `ArchiveSandbox` is the reference. A
+  helper that is the same binary as its parent is exactly how a test that does
+  not recognise its own flag becomes an exponential fork bomb - the marker is
+  what makes that impossible by construction rather than by good behaviour.
+  A test that spawns must also be run once by hand under an external timeout
+  and checked for leftover processes before it goes into the suite.
 - **Never introduce a magic timeout or size**: give it a named constant where it
   is used and say what it protects.
 - **A throwaway libtorrent session is closed in one order**: the torrent is
