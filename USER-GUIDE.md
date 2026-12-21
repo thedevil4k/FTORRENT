@@ -110,7 +110,7 @@ In **Add Torrent**, select a file and press **Download to quarantine**. FTorrent
 
 When the quarantined file is a RAR or ZIP, it is opened where it cannot run: up to eight entries are extracted into `<quarantine>/extracted`, each is hashed as it is written, and each digest is checked the same way. Those entries are the runnable ones plus any opaque data files beside them (for example an installer's `.bin` payload), which share the same cap; an archive with nothing runnable is not unpacked. A name like `../evil.exe` is stored as a plain file name inside the quarantine folder, never used as a path. A password-protected archive is reported as such: no password is guessed or asked for, and nothing inside it is hashed. The file is kept until you close the dialog, then the folder is deleted. Nothing is run, and no file is uploaded by this step.
 
-**Upload to VirusTotal** sends the quarantined **file itself**, not only its hash, and asks for confirmation first; the **Upload each quarantined file automatically** checkbox is off by default and asks once when you tick it. Both need a stored VirusTotal key, and the upload refuses files over 32 MiB. This is the only path in FTorrent that lets a file leave the machine.
+**Upload to VirusTotal** sends the quarantined **file itself**, not only its hash, and asks for confirmation first; the **Upload each quarantined file automatically** checkbox is off by default and asks once when you tick it. Both need a stored VirusTotal key. Files over 32 MiB are uploaded through VirusTotal's upload-URL flow; anything over 650 MB is refused, because VirusTotal recommends submitting the files inside such a bundle instead. This is the only path in FTorrent that lets a file leave the machine.
 
 ### Reputation by hash
 

@@ -355,7 +355,7 @@ start on its own:
   the file itself will be sent;
 - the **Upload automatically after quarantine** checkbox is off by default and
   confirms once when ticked;
-- both need a stored VirusTotal key, and the 32 MiB cap is a named constant in
+- both need a stored VirusTotal key, and the 32 MiB boundary between the direct upload and the upload-URL flow (plus the 650 MB ceiling) lives in named constants in
   `Reputation`;
 - `VirusTotalProvider::uploadFile()` builds the multipart body in
   `Reputation.cpp` and sends it through the same `HttpClient`, with redirects

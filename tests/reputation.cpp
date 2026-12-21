@@ -253,6 +253,56 @@ int main() {
            "a nameless result is not listed");
     }
 
+    section("the upload URL for large files");
+    {
+        std::string url;
+        std::string reason;
+
+        // The shape vt-py reads: data is the URL string, not an object.
+        ok(VirusTotalProvider::parseUploadUrlAnswer(
+               200,
+               "{\"data\":\"https://www.virustotal.com/upload/"
+               "big-file-chunk\"}",
+               url, reason),
+           "an HTTPS VirusTotal upload URL is accepted");
+        ok(url == "https://www.virustotal.com/upload/big-file-chunk",
+           "the URL is kept as given");
+
+        // The one that matters: this URL receives the user's file, so anything
+        // that is not VirusTotal has to be refused rather than followed.
+        struct Rejection {
+            const char* body;
+            const char* what;
+        };
+        const Rejection rejections[] = {
+            {"{\"data\":\"https://example.com/upload\"}",
+             "an upload URL on another host is refused"},
+            {"{\"data\":\"http://www.virustotal.com/upload\"}",
+             "a plain-HTTP upload URL is refused"},
+            {"{\"data\":\"https://www.virustotal.com.evil.test/upload\"}",
+             "a lookalike host is refused"},
+            {"{\"data\":\"https://user@evil.test/upload\"}",
+             "a URL with userinfo is refused"},
+            {"{\"data\":{}}", "an object instead of a URL is refused"},
+            {"not json", "garbage is refused"},
+        };
+        for (const Rejection& rejection : rejections) {
+            url.clear();
+            reason.clear();
+            const bool parsed = VirusTotalProvider::parseUploadUrlAnswer(
+                200, rejection.body, url, reason);
+            ok(!parsed && url.empty() && !reason.empty(), rejection.what);
+        }
+
+        url.clear();
+        reason.clear();
+        ok(!VirusTotalProvider::parseUploadUrlAnswer(401, "", url, reason) &&
+               contains(reason, "rejected the API key"),
+           "a rejected key is explained for the upload URL too");
+        ok(!contains(reason, "safe"),
+           "no answer about an upload URL calls anything safe");
+    }
+
     section("upload answers and analysis status");
     {
         const std::string accepted =

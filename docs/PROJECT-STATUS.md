@@ -320,7 +320,7 @@ Done:
 Still open:
 - A real anonymous mode (the old checkbox was removed because it did nothing).
 - Reading/extracting archives in an isolated, network-less process.
-- VirusTotal's separate upload-URL flow for files over 32 MiB.
+
 
 ### Phase 4 - product: PENDING
 Feature work that is neither security nor performance; see the ideas list
@@ -346,7 +346,9 @@ below.
 - Shield on search results, Add Torrent, torrent list and Details.
 - Provider keys and the optional proxy password outside `settings.ini` (DPAPI
   or 0600 file), provider calls only after a click, only the hash by default,
-  explicit upload with confirmation and a 32 MiB cap.
+  explicit upload with confirmation: at the direct endpoint up to 32 MiB, and
+  through VirusTotal's upload-URL flow above that (the URL is checked to be
+  VirusTotal before the file is sent, and anything over 650 MB is refused).
 - Quarantine: random sealed folder, inherited deny on Windows, re-sealed
   before reading on POSIX, archive extraction caps and sanitised names.
 - Upload to VirusTotal: only from the button or the optional checkbox; the
@@ -354,7 +356,7 @@ below.
   the free API's four requests a minute) for the analysis and the dialog shows
   `N of M engines flag this file` plus the three named results (worst first,
   best-known engine first), with a button that opens the public report.
-  Files over 32 MiB are still refused with that reason.
+
 - Protected download folder, default save path, and per-download override.
 
 ### Search

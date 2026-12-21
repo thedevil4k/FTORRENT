@@ -68,7 +68,7 @@ same-user attackers are outside what the no-execute rule can stop.
   outside `settings.ini`.
 - **Providers.** Asked only after a click; a lookup sends only the SHA-256;
   the file itself is uploaded only from the explicit button or the opt-in
-  checkbox, with confirmation and a 32 MiB cap.
+  checkbox, with confirmation. Files over 32 MiB go through VirusTotal's upload-URL flow, whose address is checked to be VirusTotal before the file is sent; anything over 650 MB is refused.
 - **Network input.** `HttpClient` refuses non-HTTPS URLs, caps the response at
   5 MiB, validates TLS, rejects header injection and does not follow redirects
   on provider calls. JSON parsing has a depth cap.

@@ -27,6 +27,11 @@ const char* const VIRUSTOTAL_FILES_API =
     "https://www.virustotal.com/api/v3/files";
 const char* const VIRUSTOTAL_ANALYSIS_API =
     "https://www.virustotal.com/api/v3/analyses/";
+// Asks VirusTotal where to send a file that is too big for the direct upload.
+// The answer is a one-time URL on VirusTotal's own host; the file is posted
+// there, not to the API endpoint.
+const char* const VIRUSTOTAL_UPLOAD_URL_API =
+    "https://www.virustotal.com/api/v3/files/upload_url";
 
 // A 32 MiB upload over a slow link needs more than a lookup's 15 seconds.
 // Named because it protects the transfer, not because it is a preference.
@@ -437,6 +442,32 @@ std::string analysisIdOf(const std::string& body) {
     return id && id->type == Json::Type::String ? id->text : std::string();
 }
 
+// True only for an HTTPS URL on VirusTotal's own host. This is where the
+// user's file would be posted, so a URL pointing anywhere else is refused
+// rather than followed: an answer that named another host would turn an upload
+// into an exfiltration.
+bool isVirusTotalUploadUrl(const std::string& url) {
+    const std::string scheme = "https://";
+    if (url.size() <= scheme.size()) return false;
+    if (url.compare(0, scheme.size(), scheme) != 0) return false;
+    const std::string rest = url.substr(scheme.size());
+    // The host ends at the first '/', '?' or '#'. A userinfo part would move
+    // the real host after an '@', so one is refused outright.
+    const std::size_t end = rest.find_first_of("/?#");
+    const std::string authority = rest.substr(0, end);
+    if (authority.find('@') != std::string::npos) return false;
+    if (authority.empty()) return false;
+    // A port is allowed; the host is what has to match.
+    std::string host = authority;
+    const std::size_t colon = host.find(':');
+    if (colon != std::string::npos) host = host.substr(0, colon);
+    if (host != "www.virustotal.com" && host != "virustotal.com" &&
+        host != "upload.virustotal.com") {
+        return false;
+    }
+    return true;
+}
+
 // A quote, a CR or an LF inside a file name would break out of the part's
 // header, so the name sent to the provider is reduced to safe characters. The
 // local file is not touched.
@@ -517,6 +548,51 @@ VirusTotalProvider::parseAnalysisStatus(const std::string& body) {
     if (text == "completed") return AnalysisStatus::Completed;
     if (text == "failed") return AnalysisStatus::Failed;
     return AnalysisStatus::Unreadable;
+}
+
+bool VirusTotalProvider::parseUploadUrlAnswer(long httpStatus,
+                                              const std::string& body,
+                                              std::string& url,
+                                              std::string& reason) {
+    url.clear();
+    reason.clear();
+    if (httpStatus == 401 || httpStatus == 403) {
+        reason = "VirusTotal rejected the API key.";
+        return false;
+    }
+    if (httpStatus == 429) {
+        reason = "VirusTotal's rate limit was reached. Try again later.";
+        return false;
+    }
+    if (httpStatus != 200) {
+        reason = "VirusTotal did not provide an upload URL (" +
+                 std::to_string(httpStatus) + ").";
+        return false;
+    }
+
+    // The answer is {"data": "<url>"}: a string, not an object, unlike the
+    // rest of the API (vt-py reads it the same way).
+    Json root;
+    JsonParser parser(body);
+    if (!parser.parse(root) || root.type != Json::Type::Object) {
+        reason = "VirusTotal's answer to the upload URL request was not "
+                 "readable.";
+        return false;
+    }
+    const Json* data = root.member("data");
+    if (!data || data->type != Json::Type::String || data->text.empty()) {
+        reason = "VirusTotal did not provide an upload URL.";
+        return false;
+    }
+    if (!isVirusTotalUploadUrl(data->text)) {
+        // Deliberately vague: the point is that the file was not sent, not
+        // which host it was offered.
+        reason = "VirusTotal's upload URL did not point at VirusTotal, so the "
+                 "file was not sent.";
+        return false;
+    }
+    url = data->text;
+    return true;
 }
 
 UploadResult VirusTotalProvider::parseUploadAnswer(long httpStatus,
@@ -837,12 +913,17 @@ UploadResult VirusTotalProvider::uploadFile(const std::string& path,
         result.message = "The quarantined file is empty, so it was not sent.";
         return result;
     }
-    if (size > static_cast<std::uintmax_t>(kMaxUploadBytes)) {
+    if (size > static_cast<std::uintmax_t>(kLargestUploadBytes)) {
         result.message =
-            "VirusTotal's direct upload takes files up to 32 MiB and this one "
-            "is larger. Nothing was sent; the SHA-256 lookup still works.";
+            "Files over 650 MB are not uploaded: VirusTotal recommends "
+            "submitting the files inside such a bundle instead. Nothing was "
+            "sent; the SHA-256 lookup still works.";
         return result;
     }
+    // Files over the direct limit go through the upload URL VirusTotal hands
+    // out for exactly this case. Everything below the limit keeps the direct
+    // endpoint, which needs no extra round trip.
+    const bool large = size > static_cast<std::uintmax_t>(kMaxUploadBytes);
     if (cancel.load()) {
         result.message = "Cancelled.";
         return result;
@@ -881,8 +962,31 @@ UploadResult VirusTotalProvider::uploadFile(const std::string& path,
     body += bytes;
     body += "\r\n--" + boundary + "--\r\n";
 
+    std::string endpoint = VIRUSTOTAL_FILES_API;
+    if (large) {
+        // The upload URL is asked for with the key and then used without it:
+        // it is already scoped to this upload. A URL that is not an HTTPS
+        // VirusTotal host is refused instead of receiving the user's file,
+        // because this is the one place in the product where file contents
+        // leave the machine.
+        const HttpClient::Response asked = HttpClient::get(
+            VIRUSTOTAL_UPLOAD_URL_API, USER_AGENT, 15,
+            [&cancel]() { return cancel.load(); }, nullptr, 10,
+            {{"x-apikey", apiKey}}, false);
+        std::string uploadUrl;
+        std::string reason;
+        if (!parseUploadUrlAnswer(asked.httpStatus, asked.body, uploadUrl,
+                                  reason)) {
+            result.message = reason.empty() ? "VirusTotal did not provide an "
+                                              "upload URL."
+                                            : reason;
+            return result;
+        }
+        endpoint = uploadUrl;
+    }
+
     const HttpClient::Response res = HttpClient::postForm(
-        VIRUSTOTAL_FILES_API, USER_AGENT, body, UPLOAD_TIMEOUT_SECONDS,
+        endpoint, USER_AGENT, body, UPLOAD_TIMEOUT_SECONDS,
         [&cancel]() { return cancel.load(); }, 15,
         {{"x-apikey", apiKey},
          {"Content-Type", "multipart/form-data; boundary=" + boundary}},
