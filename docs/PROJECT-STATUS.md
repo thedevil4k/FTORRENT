@@ -6,7 +6,7 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `54fbacd` (Fix the sanitizer guard so every compiler parses it)
+- **HEAD:** `003d8da` (Drop 32-bit from CI now that it is not a target)
 - **Last status update:** 20 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app. **32-bit is
@@ -488,7 +488,7 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | ASan+UBSan (Linux, Debug) | 48/48 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
+| GitHub CI | run #116 on `003d8da`: every job green on the two architectures that remain (no i386); run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
 
 The portable build `D:\FTorrent-0.6.0-win64-portable-test-54fbacd` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
