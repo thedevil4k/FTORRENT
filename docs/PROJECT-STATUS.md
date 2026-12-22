@@ -6,14 +6,14 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `2ac6690` (Show one row per torrent across engines, and fix the README encoding)
+- **HEAD:** `74a2b4c` (Let the engine dropdown ask its reachability probes again)
 - **Last status update:** 20 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app. **32-bit is
   not supported**: CI builds and packages x86_64 and arm64 only, and the i386
   job was removed on 21 December.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-2ac6690`
-  (built from `2ac6690`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-74a2b4c`
+  (built from `74a2b4c`)
 
 ## Where we stopped (read this first)
 
@@ -36,8 +36,17 @@ could be closed:
    torrent from several engines is one row, keeping the better seeder count,
    `.torrent` link, magnet and both engine names. It also repairs `README.md`,
    which `31607ae` had left with one CP1252 em dash (invalid UTF-8).
+5. `74a2b4c` - **engines can be re-checked on demand**: the last row of the
+   engine dropdown, **Re-check engines**, runs the reachability probes again
+   without a restart. It restores the previous selection first, so the action
+   row is never what a search is aimed at. `startEngineStatusCheck(force)`
+   runs one round at a time, joins the previous round's threads first and
+   leaves a running search's status line alone.
 
-CI run #117 on `2ac6690` is green on every job.
+CI run #118 on `74a2b4c` is green: attempt 2 succeeded after attempt 1 failed
+`build-windows (x64)` only, on a vcpkg download of freetype from
+gitlab.freedesktop.org answering 404 — external to this tree, and fixed by
+re-running the job.
 
 Before it, the **clang-tidy and Phase 3 batch** landed as `045dcb4`, `425b541`
 and `89fa4ed`: clang-tidy 21 wired up as the second half of the static-analysis
@@ -508,16 +517,16 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | ASan+UBSan (Linux, Debug) | 48/48 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #117 on `2ac6690`: every job green; run #116 on `003d8da`: every job green on the two architectures that remain (no i386); run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
+| GitHub CI | run #118 on `74a2b4c`: green on attempt 2 (attempt 1 failed only `build-windows (x64)` on a vcpkg freetype download that answered 404; a re-run passed); run #117 on `2ac6690`: every job green; run #116 on `003d8da`: every job green on the two architectures that remain (no i386); run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-2ac6690` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-74a2b4c` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`10b0450783ce7065f7af03b0192d33026bd2c5a46a7bc33067ec0093bdaa1741` and the ZIP
+`d9569fd88c9f56c97a73513b2a0b63cfabffa9a1f4b1a01dff80f1cc4e4e8747` and the ZIP
 SHA-256 is
-`225949a6e1dec23069ffaa0468b8e47ee2b540fa9501da2dd3b8fc5cafc3654e`. It was built
-from `2ac6690`; the previous package (`...-54fbacd`) had exe
-`5ca2ad0a3c80b47c67dfce4f31baee790fba4d5b092d74db05f0883400a91489` and ZIP
-`6e4cce656535809fd6810945940e9c0c0b46baf86ebda48a2b42695ed372aed5`.
+`40e904f6566d099d59ca3be62cd359a45f069ad58d31e56fdcc0022b772c0e7f`. It was built
+from `74a2b4c`; the previous package (`...-2ac6690`) had exe
+`10b0450783ce7065f7af03b0192d33026bd2c5a46a7bc33067ec0093bdaa1741` and ZIP
+`225949a6e1dec23069ffaa0468b8e47ee2b540fa9501da2dd3b8fc5cafc3654e`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
