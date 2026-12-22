@@ -25,6 +25,7 @@
 #include "Resources.h"
 #include "test_support.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -249,9 +250,15 @@ int main() {
     // Let the first round run and deliver (Fl::awake is drained by Fl::wait).
     // The verdict itself is network-dependent and is not asserted; what is
     // asserted is that the line says it is asking, and then stops saying so.
-    for (int i = 0;
-         i < 200 && hasBoxStartingWith(top, "Checking search engines"); i++)
+    // The deadline is wall-clock, not a number of Fl::wait() calls: wait()
+    // returns at once whenever an event arrives, so counting calls measured
+    // nothing and let a slow probe outlive the loop.
+    const auto firstDeadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (std::chrono::steady_clock::now() < firstDeadline &&
+           hasBoxStartingWith(top, "Checking search engines")) {
         Fl::wait(0.1);
+    }
     ok(!hasBoxStartingWith(top, "Checking search engines"),
        "the first reachability round finishes and releases the status line");
 
@@ -271,9 +278,12 @@ int main() {
         ok(hasBoxStartingWith(top, "Checking search engines"),
            "picking it asks the engines again (the checking line is back)");
         // Let the second round finish before tearing the window down.
-        for (int i = 0;
-             i < 200 && hasBoxStartingWith(top, "Checking search engines"); i++)
+        const auto secondDeadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (std::chrono::steady_clock::now() < secondDeadline &&
+               hasBoxStartingWith(top, "Checking search engines")) {
             Fl::wait(0.1);
+        }
     }
     Fl_Button* back = (Fl_Button*)byTip(top, "Back to my torrents");
     if (back) {
