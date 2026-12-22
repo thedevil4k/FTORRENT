@@ -69,6 +69,9 @@
 #                   scaling ratio is printed for the record
 #   torrent_manager the manager's engine list: one torrent listed once, rates
 #                   from one snapshot, a removal reflected by the next sync
+#   queue_policy    the download queue's limits and seed limits: the defaults,
+#                   the libtorrent mapping, zero as unlimited, the hard-stop
+#                   boundary and the settings round-trip
 #   open_folder     the POSIX opener gets the path as one argument, not as a
 #                   shell command (skipped where the opener is not xdg-open)
 #   preferences_dialog
@@ -159,6 +162,7 @@ ftorrent_add_test(network_binding network_binding.cpp)
 ftorrent_add_test(authenticode authenticode.cpp)
 ftorrent_add_test(archive_sandbox archive_sandbox.cpp)
 ftorrent_add_test(engine_catalogue engine_catalogue.cpp)
+ftorrent_add_test(queue_policy queue_policy.cpp)
 ftorrent_add_test(public_ip public_ip.cpp)
 ftorrent_add_test(single_instance single_instance.cpp)
 ftorrent_add_test(torrent_session torrent_session.cpp)
@@ -247,6 +251,7 @@ add_test(NAME network_binding COMMAND network_binding)
 add_test(NAME authenticode COMMAND authenticode)
 add_test(NAME archive_sandbox COMMAND archive_sandbox)
 add_test(NAME engine_catalogue COMMAND engine_catalogue)
+add_test(NAME queue_policy COMMAND queue_policy)
 add_test(NAME public_ip COMMAND public_ip)
 add_test(NAME single_instance COMMAND single_instance)
 add_test(NAME torrent_session COMMAND torrent_session)
@@ -308,7 +313,7 @@ set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
     ip_blocklist network_binding authenticode archive_sandbox engine_catalogue public_ip single_instance torrent_session
-    torrent_manager engine_benchmark open_folder preferences_dialog
+    torrent_manager queue_policy engine_benchmark open_folder preferences_dialog
     icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
     archive_preflight_network security_events search_results search_scope
@@ -349,7 +354,7 @@ set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
     ip_blocklist network_binding authenticode archive_sandbox engine_catalogue public_ip single_instance torrent_session
-    torrent_manager engine_benchmark open_folder PROPERTIES LABELS "unit")
+    torrent_manager queue_policy engine_benchmark open_folder PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")

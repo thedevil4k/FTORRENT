@@ -7,6 +7,7 @@
 // leaves resume data behind.
 #include "IpBlocklist.h"
 #include "NetworkBinding.h"
+#include "QueuePolicy.h"
 #include "ProxyConfig.h"
 #include "SettingsManager.h"
 #include "SystemUtils.h"
@@ -136,6 +137,38 @@ int main() {
                 active.get_str(lt::settings_pack::outgoing_interfaces) ==
                     "wg-test0",
             "the network interface binding reaches the session");
+        testsupport::ok(
+            active.get_int(lt::settings_pack::active_downloads) == 3 &&
+                active.get_int(lt::settings_pack::active_seeds) == 5 &&
+                active.get_int(lt::settings_pack::active_limit) == 15,
+            "the default queue limits reach the session");
+        testsupport::ok(
+            active.get_int(lt::settings_pack::share_ratio_limit) == 200 &&
+                active.get_int(lt::settings_pack::seed_time_limit) ==
+                    24 * 60 * 60 &&
+                active.get_int(lt::settings_pack::auto_manage_interval) == 1,
+            "the default seed limits and the one-second queue tick reach it "
+            "too");
+    }
+
+    testsupport::section("queue settings can change while the session runs");
+    {
+        QueuePolicy::Settings live;
+        live.activeDownloads = 1;
+        live.activeSeeds = 2;
+        live.activeTorrents = 7;
+        live.shareRatioPercent = 125;
+        live.seedTimeMinutes = 45;
+        session.applyQueueSettings(live);
+
+        const lt::settings_pack changed = session.getSessionSettings();
+        testsupport::ok(
+            changed.get_int(lt::settings_pack::active_downloads) == 1 &&
+                changed.get_int(lt::settings_pack::active_seeds) == 2 &&
+                changed.get_int(lt::settings_pack::active_limit) == 7 &&
+                changed.get_int(lt::settings_pack::share_ratio_limit) == 125 &&
+                changed.get_int(lt::settings_pack::seed_time_limit) == 45 * 60,
+            "a live queue change reaches the running session");
     }
     testsupport::ok(session.addTorrentFile(torrentPath.string(),
                                            (root / "download").string()),

@@ -13,6 +13,7 @@
 #include "TorrentFileList.h" // TorrentFileEntry, for pre-filling magnets
 #include "SecurityBadge.h"
 #include "SecurityReputation.h"
+#include "QueuePolicy.h"
 #include <libtorrent/add_torrent_params.hpp>
 #include <FL/Fl_Text_Display.H>
 #include <atomic>
@@ -58,7 +59,9 @@ class TorrentFileHashTask;
  */
 class AddTorrentDialog : public Fl_Window {
 public:
-    enum class Priority { Normal = 0, High = 1, Low = 2 };
+    // The download-queue priority chosen in this dialog. QueuePolicy owns the
+    // values (Low, Normal, High) and what they mean; the dialog only picks one.
+    using Priority = QueuePolicy::Priority;
 
     // How many file rows are put in the browser at once. A torrent can list
     // hundreds of thousands of files; adding them all before the window is

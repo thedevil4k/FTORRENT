@@ -39,10 +39,13 @@ bool MainWindow::showAddTorrentDialog(
         std::string magnet = dlg->getMagnetLink();
         std::string savePath = dlg->getSavePath();
         auto filePriorities = dlg->getFilePriorities();
+        const QueuePolicy::Priority priority = dlg->getPriority();
+        const bool startPaused = !dlg->getStartImmediately();
 
         bool success = false;
         if (!path.empty()) {
-            success = m_manager->addTorrentFile(path, savePath, filePriorities);
+            success = m_manager->addTorrentFile(path, savePath, filePriorities,
+                                                priority, startPaused);
         } else if (!magnet.empty()) {
             // Honour the checkboxes only when they describe this exact magnet:
             // the list was resolved for prefilledMagnet, so an edited field or
@@ -61,8 +64,8 @@ bool MainWindow::showAddTorrentDialog(
                 filePriorities.size() ==
                     static_cast<std::size_t>(expectedFiles);
             if (!describesThisMagnet) filePriorities.clear();
-            success =
-                m_manager->addMagnetLink(magnet, savePath, filePriorities);
+            success = m_manager->addMagnetLink(magnet, savePath, filePriorities,
+                                               priority, startPaused);
         }
 
         if (success) {
@@ -94,6 +97,9 @@ void MainWindow::showPreferencesDialog() {
         updateCensorButtonState();
         updateStatusBar();
         updateUI();
+        // Queue limits and seed limits apply at once: the manager keeps a
+        // copy for its seed check and pushes the same values to libtorrent.
+        if (m_manager) m_manager->applyQueueSettings(QueuePolicy::load());
     }
 
     delete dlg;

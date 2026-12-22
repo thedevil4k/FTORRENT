@@ -167,6 +167,14 @@ void SettingsManager::setDefaults() {
     setNATPMPEnabled(true);
     setPeerEncryptionPolicy(1);
 
+    // Download queue. These are QueuePolicy::defaults(); an older settings
+    // file without them falls back to the same values in the getters.
+    setMaxActiveDownloads(3);
+    setMaxActiveSeeds(5);
+    setMaxActiveTorrents(15);
+    setSeedRatioLimitPercent(200);
+    setSeedTimeLimitMinutes(24 * 60);
+
     // UI
     setWindowWidth(1024);
     setWindowHeight(768);
@@ -396,6 +404,48 @@ int SettingsManager::getPeerEncryptionPolicy() const {
 
 void SettingsManager::setPeerEncryptionPolicy(int policy) {
     setInt("PeerEncryptionPolicy", policy);
+}
+
+// Download queue. The fallback is the default a fresh install gets; QueuePolicy
+// is the owner of the range and of the mapping to libtorrent.
+int SettingsManager::getMaxActiveDownloads() const {
+    return getInt("MaxActiveDownloads", 3);
+}
+
+void SettingsManager::setMaxActiveDownloads(int active) {
+    setInt("MaxActiveDownloads", active);
+}
+
+int SettingsManager::getMaxActiveSeeds() const {
+    return getInt("MaxActiveSeeds", 5);
+}
+
+void SettingsManager::setMaxActiveSeeds(int active) {
+    setInt("MaxActiveSeeds", active);
+}
+
+int SettingsManager::getMaxActiveTorrents() const {
+    return getInt("MaxActiveTorrents", 15);
+}
+
+void SettingsManager::setMaxActiveTorrents(int active) {
+    setInt("MaxActiveTorrents", active);
+}
+
+int SettingsManager::getSeedRatioLimitPercent() const {
+    return getInt("SeedRatioLimitPercent", 200);
+}
+
+void SettingsManager::setSeedRatioLimitPercent(int percent) {
+    setInt("SeedRatioLimitPercent", percent);
+}
+
+int SettingsManager::getSeedTimeLimitMinutes() const {
+    return getInt("SeedTimeLimitMinutes", 24 * 60);
+}
+
+void SettingsManager::setSeedTimeLimitMinutes(int minutes) {
+    setInt("SeedTimeLimitMinutes", minutes);
 }
 
 int SettingsManager::getWindowWidth() const {

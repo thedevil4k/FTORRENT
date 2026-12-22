@@ -48,8 +48,8 @@ compiles and the tests pass.
 - **Providers are asked only after a click.** VirusTotal and MalwareBazaar are
   never queried on their own.
 - **The provider keys have their own window.** The toolbar shield button opens
-  `SecurityDialog`; Preferences keeps General, Connection, BitTorrent and
-  Advanced. No other surface writes a provider key.
+  `SecurityDialog`; Preferences keeps General, Connection, BitTorrent, Queue
+  and Advanced. No other surface writes a provider key.
 - **No API key ships with the binary.** Keys belong to the user, are stored with
   DPAPI (Windows) or a 0600 file (Linux), and a provider without a key is
   skipped, not asked anonymously. The optional proxy password uses the same
@@ -168,7 +168,7 @@ header.
 | area | files |
 | :--- | :--- |
 | Entry point and wiring | `src/main.cpp`, `src/MainWindow.*` (the window, its search view, its theme, its actions and its tray) |
-| Torrent engine | `src/TorrentSession.*`, `src/TorrentManager.*`, `src/TorrentItem.*` |
+| Torrent engine | `src/TorrentSession.*`, `src/TorrentManager.*`, `src/TorrentItem.*`, `src/QueuePolicy.*` (active and seed limits, queue priority) |
 | Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
@@ -232,6 +232,8 @@ The owner of each rule:
 | How is a size printed? | `Format::bytes()` / `Format::perSecond()` |
 | How does a torrent's status reach the UI? | `TorrentSession::requestTorrentUpdates()` (`post_torrent_updates()`) fills `TorrentManager`'s pending statuses through a `state_update_alert`, and `TorrentItem::updateFromStatus()` copies them; never `status()` per handle on the UI thread |
 | What does the peer encryption policy mean? | `PeerEncryption` (Off/Prefer/Require mapped to libtorrent's in/out policy and allowed level; unknown falls back to Prefer) |
+| Which torrents may run, and when does a seed stop? | `QueuePolicy` (defaults, clamped ranges, mapping to libtorrent's auto-managed `active_*`/`share_ratio_limit`/`seed_time_limit`, and `seedLimitReached()`); `TorrentManager::enforceSeedLimits()` pauses a seed at that limit and `TorrentItem` remembers it as `Seed limit` until an explicit Resume |
+| Which priority does an added torrent get? | `QueuePolicy::Priority` chosen in Add Torrent and carried through `TorrentManager`/`TorrentSession::add*` to `QueuePolicy::applyPriority()` (High to the head, Low to the tail; Normal keeps add order). The item keeps it for a later Resume; an unchecked "Start download immediately" adds it Paused |
 | Which libtorrent settings does a session use? | `TorrentSession` (download), `TorrentFileList` (magnet probe), `ArchiveProbeSession` (archive probe) and `TorrentFileHashTask` (quarantine download); `PeerEncryption` writes the encryption keys, `ProxyConfig` writes the proxy and kill-switch keys, `NetworkBinding` writes `listen_interfaces` and `outgoing_interfaces`, and `IpBlocklist` sets the `ip_filter` and `apply_ip_filter_to_trackers` |
 
 ## Conventions

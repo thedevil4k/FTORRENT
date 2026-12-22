@@ -26,6 +26,18 @@ To get the best performance, you can adjust:
 -   **Upload Limit:** Recommended to leave some room to not saturate your connection.
 -   **Ports:** FTorrent uses UPnP to open ports automatically, but you can configure it manually in the Preferences.
 
+## 📋 Download queue and seed limits
+
+**Preferences → Queue** controls how many torrents run at once and when a seed stops:
+
+-   **Max active downloads**, **Max active seeds** and **Max active torrents** (the hard cap on both together). A torrent waiting for a slot shows **Queued** and starts by itself when one frees up; the queue is re-evaluated every second. `0` means no limit.
+-   **Stop seeding at ratio (%)**: `200` means 2.00× (uploaded ÷ downloaded).
+-   **Stop seeding after (minutes)**: active time as a finished seed.
+
+When a seed reaches either limit it is paused, the Status column says **Seed limit**, and its slot goes to a queued seed. Pressing **Resume** on that row keeps it seeding past the limit until you pause it again. `0` turns that limit off. Limits apply when you press **OK**, without a restart.
+
+In **Add Torrent**, **Priority** decides which waiting download starts first: **High** goes to the front of the queue, **Low** to the back, and **Normal** keeps the order it was added in. Unchecking **Start download immediately** adds the torrent **Paused**; press **Resume** when you want it to join the queue with the priority you chose.
+
 ## 💎 System Tray Integration
 
 FTorrent can run in the background:

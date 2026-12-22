@@ -3,6 +3,7 @@
 
 #include <libtorrent/torrent_handle.hpp>
 #include <libtorrent/torrent_status.hpp>
+#include "QueuePolicy.h"
 #include "SecurityTypes.h"
 #include <string>
 #include <cstdint>
@@ -125,6 +126,25 @@ public:
 
     // Getters - Ratio
     double getRatio() const;
+    // Ratio and active-seed seconds used by the seed limits: both survive a
+    // pause/resume, unlike getRatio()'s per-session upload counter. The ratio
+    // uses libtorrent's own denominator rule (at least the wanted size), so the
+    // hard stop and libtorrent's share_ratio_limit agree on "reached".
+    double getSeedRatio() const;
+    int64_t getSeedSeconds() const;
+
+    // Seed limit state. setSeedLimitReached() is called by the manager after it
+    // paused the seed; allowSeedingPastLimit() is called when the user resumes
+    // it and means "keep seeding beyond the limit until paused again".
+    bool isSeedLimitReached() const;
+    bool isSeedLimitBypassed() const;
+    void setSeedLimitReached(bool reached);
+    void allowSeedingPastLimit();
+
+    // The queue priority chosen when the torrent was added. It is reapplied
+    // when an explicit pause/resume puts the torrent back in the queue.
+    QueuePolicy::Priority getQueuePriority() const;
+    void setQueuePriority(QueuePolicy::Priority priority);
 
     // Handle access - returns safe handle copy
     lt::torrent_handle getHandle() { return m_handle; }
@@ -191,6 +211,10 @@ private:
     int64_t m_totalSize;
     int64_t m_downloaded;
     int64_t m_uploaded;
+    // Accumulated across sessions and pauses; used only by the seed limits.
+    int64_t m_allTimeUploaded;
+    int64_t m_allTimeDownloaded;
+    int64_t m_finishedSeconds;
     double m_progress;
 
     int m_downloadRate;
@@ -201,6 +225,13 @@ private:
 
     int64_t m_addedTime;
     int64_t m_completedTime;
+
+    // Set when the queue paused this torrent at its ratio/time limit, and
+    // bypassed when the user explicitly resumed it from there. Touched under
+    // m_mutex like the rest of the cached status.
+    bool m_seedLimitReached;
+    bool m_seedLimitBypassed;
+    QueuePolicy::Priority m_queuePriority;
 
     void updateState(const lt::torrent_status& status);
     State convertState(lt::torrent_status::state_t ltState) const;

@@ -74,6 +74,21 @@ public:
     int getPeerEncryptionPolicy() const;
     void setPeerEncryptionPolicy(int policy);
 
+    // Download queue. QueuePolicy owns the meaning of these values, their
+    // defaults and their mapping to libtorrent; here they are only stored.
+    // 0 disables the limit: unlimited active torrents, no ratio limit or no
+    // seed-time limit.
+    int getMaxActiveDownloads() const;
+    void setMaxActiveDownloads(int active);
+    int getMaxActiveSeeds() const;
+    void setMaxActiveSeeds(int active);
+    int getMaxActiveTorrents() const;
+    void setMaxActiveTorrents(int active);
+    int getSeedRatioLimitPercent() const;
+    void setSeedRatioLimitPercent(int percent);
+    int getSeedTimeLimitMinutes() const;
+    void setSeedTimeLimitMinutes(int minutes);
+
     // UI settings
     int getWindowWidth() const;
     void setWindowWidth(int width);

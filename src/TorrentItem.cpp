@@ -6,6 +6,7 @@
 #include <libtorrent/hex.hpp>
 #include <libtorrent/announce_entry.hpp>
 #include <libtorrent/peer_info.hpp>
+#include <algorithm>
 #include <sstream>
 #include <iomanip>
 #include <vector>
@@ -16,13 +17,19 @@ TorrentItem::TorrentItem(const lt::torrent_handle& handle)
     , m_totalSize(0)
     , m_downloaded(0)
     , m_uploaded(0)
+    , m_allTimeUploaded(0)
+    , m_allTimeDownloaded(0)
+    , m_finishedSeconds(0)
     , m_progress(0.0)
     , m_downloadRate(0)
     , m_uploadRate(0)
     , m_numPeers(0)
     , m_numSeeds(0)
     , m_addedTime(0)
-    , m_completedTime(0) {
+    , m_completedTime(0)
+    , m_seedLimitReached(false)
+    , m_seedLimitBypassed(false)
+    , m_queuePriority(QueuePolicy::Priority::Normal) {
     if (m_handle.is_valid()) {
         update();
     }
@@ -64,6 +71,9 @@ void TorrentItem::updateFromStatus(const lt::torrent_status& status) {
         m_totalSize = status.total_wanted;
         m_downloaded = status.total_wanted_done;
         m_uploaded = status.total_upload;
+        m_allTimeUploaded = status.all_time_upload;
+        m_allTimeDownloaded = status.all_time_download;
+        m_finishedSeconds = status.finished_duration.count();
         m_progress = status.progress;
 
         // Speed info
@@ -77,8 +87,8 @@ void TorrentItem::updateFromStatus(const lt::torrent_status& status) {
         // State info
         updateState(status);
 
-        // If paused, force rates to 0 for UI clarity
-        if (m_state == State::Paused) {
+        // If paused or waiting in the queue, force rates to 0 for UI clarity.
+        if (m_state == State::Paused || m_state == State::Queued) {
             m_downloadRate = 0;
             m_uploadRate = 0;
             m_numPeers = 0;
@@ -100,6 +110,8 @@ void TorrentItem::clearRates() {
 }
 
 std::string TorrentItem::getStateString() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_seedLimitReached) return "Seed limit";
     switch (m_state) {
         case State::Queued:
             return "Queued";
@@ -140,15 +152,68 @@ std::string TorrentItem::getETAString() const {
 }
 
 double TorrentItem::getRatio() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (m_downloaded <= 0) {
         return m_uploaded > 0 ? 999.0 : 0.0;
     }
     return static_cast<double>(m_uploaded) / m_downloaded;
 }
 
+double TorrentItem::getSeedRatio() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const int64_t downloaded = std::max(m_allTimeDownloaded, m_totalSize);
+    if (downloaded <= 0) {
+        return m_allTimeUploaded > 0 ? 999.0 : 0.0;
+    }
+    return static_cast<double>(m_allTimeUploaded) / downloaded;
+}
+
+int64_t TorrentItem::getSeedSeconds() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_finishedSeconds;
+}
+
+bool TorrentItem::isSeedLimitReached() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_seedLimitReached;
+}
+
+bool TorrentItem::isSeedLimitBypassed() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_seedLimitBypassed;
+}
+
+void TorrentItem::setSeedLimitReached(bool reached) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_seedLimitReached = reached;
+    if (reached) m_seedLimitBypassed = false;
+}
+
+void TorrentItem::allowSeedingPastLimit() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_seedLimitReached = false;
+    m_seedLimitBypassed = true;
+}
+
+QueuePolicy::Priority TorrentItem::getQueuePriority() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_queuePriority;
+}
+
+void TorrentItem::setQueuePriority(QueuePolicy::Priority priority) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_queuePriority = priority;
+}
+
 void TorrentItem::updateState(const lt::torrent_status& status) {
     if (status.flags & lt::torrent_flags::paused) {
-        m_state = State::Paused;
+        // Libtorrent's auto-managed queue pauses a torrent that is waiting for
+        // a slot while keeping auto_managed set; that is "Queued", not a pause
+        // the user asked for. Without this distinction a queued row looked
+        // paused and the Play button could not tell the two apart.
+        m_state = (status.flags & lt::torrent_flags::auto_managed)
+                      ? State::Queued
+                      : State::Paused;
     } else {
         m_state = convertState(status.state);
 

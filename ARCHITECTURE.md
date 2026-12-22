@@ -798,6 +798,25 @@ void update(); // Regular call from UI timer
 
 ---
 
+### 3.1 Download queue (QueuePolicy)
+**File:** `QueuePolicy.h/cpp`
+
+**Responsibility:** the one owner of the active/seed limits and queue priority.
+
+`Preferences`' Queue tab stores five values in `SettingsManager`; `QueuePolicy`
+clamps them, maps them to libtorrent's auto-managed queue (`active_downloads`,
+`active_seeds`, `active_limit`, `share_ratio_limit`, `seed_time_limit`, plus a
+one-second `auto_manage_interval`) and decides whether a seed has reached its
+ratio or seed-time limit. Torrents waiting for a slot are paused by libtorrent
+with `auto_managed` still set, which `TorrentItem` reports as Queued. At the
+hard seed limit `TorrentManager::enforceSeedLimits()` pauses the seed and marks
+it `Seed limit`; an explicit Resume lets it seed past the limit until paused
+again. The Add Torrent Priority is translated to a queue position by
+`QueuePolicy::applyPriority()`: High to the head, Low to the tail, Normal keeps
+add order. No widget talks to the libtorrent queue keys directly.
+
+---
+
 ### 4. SettingsManager
 **File:** `SettingsManager.h/cpp`
 

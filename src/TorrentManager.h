@@ -3,6 +3,7 @@
 
 #include "TorrentSession.h"
 #include "TorrentItem.h"
+#include "QueuePolicy.h"
 #include <vector>
 #include <memory>
 #include <functional>
@@ -42,20 +43,26 @@ public:
     bool isInitialized() const { return m_initialized.load(); }
 
     // Torrent operations (all thread-safe)
-    std::future<bool>
-    addTorrentFileAsync(const std::string& torrentFile,
-                        const std::string& savePath,
-                        const std::vector<int>& file_priorities = {});
-    std::future<bool>
-    addMagnetLinkAsync(const std::string& magnetLink,
-                       const std::string& savePath,
-                       const std::vector<int>& file_priorities = {});
-    bool addTorrentFile(const std::string& torrentFile,
-                        const std::string& savePath,
-                        const std::vector<int>& file_priorities = {});
-    bool addMagnetLink(const std::string& magnetLink,
-                       const std::string& savePath,
-                       const std::vector<int>& file_priorities = {});
+    std::future<bool> addTorrentFileAsync(
+        const std::string& torrentFile, const std::string& savePath,
+        const std::vector<int>& file_priorities = {},
+        QueuePolicy::Priority priority = QueuePolicy::Priority::Normal,
+        bool startPaused = false);
+    std::future<bool> addMagnetLinkAsync(
+        const std::string& magnetLink, const std::string& savePath,
+        const std::vector<int>& file_priorities = {},
+        QueuePolicy::Priority priority = QueuePolicy::Priority::Normal,
+        bool startPaused = false);
+    bool addTorrentFile(
+        const std::string& torrentFile, const std::string& savePath,
+        const std::vector<int>& file_priorities = {},
+        QueuePolicy::Priority priority = QueuePolicy::Priority::Normal,
+        bool startPaused = false);
+    bool addMagnetLink(
+        const std::string& magnetLink, const std::string& savePath,
+        const std::vector<int>& file_priorities = {},
+        QueuePolicy::Priority priority = QueuePolicy::Priority::Normal,
+        bool startPaused = false);
     void removeTorrent(const std::string& hash, bool deleteFiles = false);
     void pauseTorrent(const std::string& hash);
     void resumeTorrent(const std::string& hash);
@@ -65,6 +72,10 @@ public:
     // Network limits
     void setRateLimits(int downloadKBps, int uploadKBps);
     void setRamMode(int mode);
+    // Applies the queue limits to the running session and keeps the copy the
+    // seed-limit check on each tick uses. Called at startup and when the user
+    // saves Preferences.
+    void applyQueueSettings(const QueuePolicy::Settings& settings);
 
     // Torrent queries (thread-safe with mutex locking)
     TorrentItem* getTorrent(const std::string& hash);
@@ -150,6 +161,10 @@ private:
     std::vector<lt::torrent_status> m_pendingUpdates;
     mutable std::mutex m_pendingMutex;
 
+    // The queue settings in force. Guarded by m_torrentsMutex because
+    // update() reads it while enforcing the seed limits.
+    QueuePolicy::Settings m_queueSettings;
+
     // Callbacks (protected by m_callbacksMutex)
     TorrentAddedCallback m_onTorrentAdded;
     TorrentRemovedCallback m_onTorrentRemoved;
@@ -160,6 +175,9 @@ private:
     // Helper methods (require mutex to be held by caller)
     void syncTorrentsInternal();
     void applyPendingUpdates();
+    // Pauses seeds that reached the ratio or time limit, so the next queued
+    // seed can take the slot. Caller holds m_torrentsMutex.
+    void enforceSeedLimits();
     TorrentItem* findTorrentInternal(const std::string& hash);
     const TorrentItem* findTorrentInternal(const std::string& hash) const;
 

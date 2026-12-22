@@ -115,6 +115,7 @@ set(SOURCES
     src/TorrentSession.cpp
     src/TorrentItem.cpp
     src/TorrentManager.cpp
+    src/QueuePolicy.cpp
     src/SettingsManager.cpp
     src/AssetLoader.cpp
     src/FolderAccess.cpp
@@ -140,6 +141,7 @@ set(SOURCES
     src/MainWindowTray.cpp
     src/TorrentListWidget.cpp
     src/PreferencesDialog.cpp
+    src/PreferencesDialogQueue.cpp
     src/SecurityDialog.cpp
     src/SecurityFileBrowser.cpp
     src/AddTorrentDialog.cpp
@@ -206,6 +208,7 @@ set(HEADERS
     src/TorrentSession.h
     src/TorrentItem.h
     src/TorrentManager.h
+    src/QueuePolicy.h
     src/SettingsManager.h
     src/FolderAccess.h
     src/PeerLatency.h

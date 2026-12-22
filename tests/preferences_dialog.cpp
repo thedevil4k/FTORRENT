@@ -509,6 +509,58 @@ int main() {
         IpBlocklist::save(off, error);
     }
 
+    testsupport::section("the Queue tab shows, validates and saves its limits");
+    {
+        settings.setMaxActiveDownloads(3);
+        settings.setMaxActiveSeeds(5);
+        settings.setMaxActiveTorrents(15);
+        settings.setSeedRatioLimitPercent(200);
+        settings.setSeedTimeLimitMinutes(24 * 60);
+        settings.save();
+
+        PreferencesDialog dialog;
+        testsupport::forceLayout(&dialog);
+        Fl_Group* queue = dynamic_cast<Fl_Group*>(byLabel(&dialog, "Queue"));
+        std::vector<Fl_Input*> inputs;
+        if (queue) collectInputs(queue, inputs);
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        testsupport::ok(queue != nullptr && inputs.size() == 5 && ok,
+                        "the Queue tab has its five inputs and OK");
+        if (queue && inputs.size() == 5 && ok) {
+            testsupport::ok(inputs[0]->value() &&
+                                std::strcmp(inputs[0]->value(), "3") == 0 &&
+                                std::strcmp(inputs[1]->value(), "5") == 0 &&
+                                std::strcmp(inputs[2]->value(), "15") == 0,
+                            "the active limits open on the queue defaults");
+            testsupport::ok(std::strcmp(inputs[3]->value(), "200") == 0 &&
+                                std::strcmp(inputs[4]->value(), "1440") == 0,
+                            "the seed limits open on 200% and 24 hours");
+            testsupport::ok(!hasOverlappingChildren(queue),
+                            "no two Queue-tab widgets share pixels");
+
+            inputs[0]->value("4");
+            inputs[1]->value("2");
+            inputs[2]->value("9");
+            inputs[3]->value("150");
+            inputs[4]->value("30");
+            ok->do_callback();
+            testsupport::ok(settings.getMaxActiveDownloads() == 4 &&
+                                settings.getMaxActiveSeeds() == 2 &&
+                                settings.getMaxActiveTorrents() == 9,
+                            "OK stored the three active limits");
+            testsupport::ok(settings.getSeedRatioLimitPercent() == 150 &&
+                                settings.getSeedTimeLimitMinutes() == 30,
+                            "OK stored the ratio and time seed limits");
+        }
+
+        settings.setMaxActiveDownloads(3);
+        settings.setMaxActiveSeeds(5);
+        settings.setMaxActiveTorrents(15);
+        settings.setSeedRatioLimitPercent(200);
+        settings.setSeedTimeLimitMinutes(24 * 60);
+        settings.save();
+    }
+
     settings.setProtectedDownloadEnabled(false);
     settings.setProtectedDownloadFolder("");
     settings.setPEXEnabled(true);

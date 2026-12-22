@@ -189,6 +189,9 @@ void AddTorrentDialog::createUI() {
     m_startImmediately = new Fl_Check_Button(kLeft, kOptionsY, 210, 24,
                                              "Start download immediately");
     m_startImmediately->value(1);
+    m_startImmediately->tooltip(
+        "Uncheck to add the torrent paused. Resume it later to put it in the "
+        "queue with the priority chosen here.");
 
     Fl_Box* priorityLabel = new Fl_Box(240, kOptionsY, 70, 24, "Priority:");
     priorityLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);

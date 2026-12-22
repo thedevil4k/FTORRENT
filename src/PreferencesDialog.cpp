@@ -27,6 +27,7 @@ PreferencesDialog::PreferencesDialog()
     createGeneralTab();
     createConnectionTab();
     createBitTorrentTab();
+    createQueueTab();
     createAdvancedTab();
 
     m_tabs->end();
@@ -468,6 +469,8 @@ void PreferencesDialog::loadSettings() {
     m_peerEncryption->value(
         PeerEncryption::normalize(settings.getPeerEncryptionPolicy()));
 
+    loadQueueSettings();
+
     // Advanced
     m_userAgent->value(settings.getUserAgent().c_str());
     const IpBlocklist::Settings blocklist = IpBlocklist::load();
@@ -596,6 +599,8 @@ void PreferencesDialog::saveSettings() {
     settings.setNATPMPEnabled(m_enableNATPMP->value() != 0);
     settings.setPeerEncryptionPolicy(
         PeerEncryption::normalize(m_peerEncryption->value()));
+
+    saveQueueSettings();
 
     // Advanced
     settings.setUserAgent(m_userAgent->value());
@@ -817,6 +822,8 @@ bool PreferencesDialog::validateSettings() {
         m_tabs->value(m_connectionTab);
         return false;
     }
+
+    if (!validateQueueSettings()) return false;
 
     std::string blocklistError;
     if (!IpBlocklist::validate(currentBlocklistSettings(), nullptr,

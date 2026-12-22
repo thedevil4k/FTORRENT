@@ -127,6 +127,9 @@ bool AddTorrentDialog::validate() {
         return false;
     }
 
+    m_startImmediatelyResult =
+        m_startImmediately && m_startImmediately->value() != 0;
+
     switch (m_priorityChoice->value()) {
         case 0:
             m_priority = Priority::Normal;

@@ -15,6 +15,7 @@
 #include "IpBlocklist.h"
 #include "NetworkBinding.h"
 #include "ProxyConfig.h"
+#include "QueuePolicy.h"
 
 #include <string>
 #include <vector>
@@ -88,6 +89,14 @@ private:
     Fl_Check_Button* m_enableNATPMP;
     Fl_Choice* m_peerEncryption;
 
+    // Queue tab widgets
+    Fl_Group* m_queueTab;
+    Fl_Int_Input* m_maxActiveDownloads;
+    Fl_Int_Input* m_maxActiveSeeds;
+    Fl_Int_Input* m_maxActiveTorrents;
+    Fl_Int_Input* m_seedRatioLimit;
+    Fl_Int_Input* m_seedTimeLimit;
+
     // Advanced tab widgets
     Fl_Group* m_advancedTab;
     Fl_Input* m_userAgent;
@@ -108,6 +117,7 @@ private:
     void createGeneralTab();
     void createConnectionTab();
     void createBitTorrentTab();
+    void createQueueTab();
     void createAdvancedTab();
     void createButtons();
 
@@ -149,6 +159,15 @@ private:
     // Reads the blocklist widgets into the structure IpBlocklist validates and
     // saves.
     IpBlocklist::Settings currentBlocklistSettings() const;
+
+    // Reads the queue widgets into the structure QueuePolicy validates and
+    // saves. Values are as entered; QueuePolicy::normalized() clamps them.
+    QueuePolicy::Settings currentQueueSettings() const;
+    // The Queue tab's three halves live in PreferencesDialogQueue.cpp: loading
+    // saved values into the fields, saving them and validating them.
+    void loadQueueSettings();
+    void saveQueueSettings();
+    bool validateQueueSettings();
 
     // Validation
     bool validateSettings();

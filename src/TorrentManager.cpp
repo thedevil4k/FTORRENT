@@ -65,6 +65,11 @@ bool TorrentManager::initialize() {
         return false;
     }
 
+    // The session read the same values during initialize(); this copy is what
+    // update() checks the seed limits against. Reloaded when Preferences is
+    // saved so a changed limit applies without a restart.
+    m_queueSettings = QueuePolicy::load();
+
     m_session->setErrorCallback(
         [this](const std::string& error) { notifyError(error); });
 
@@ -126,29 +131,31 @@ void TorrentManager::shutdown() {
 }
 
 // Async operations for non-blocking UI
-std::future<bool>
-TorrentManager::addTorrentFileAsync(const std::string& torrentFile,
-                                    const std::string& savePath,
-                                    const std::vector<int>& file_priorities) {
+std::future<bool> TorrentManager::addTorrentFileAsync(
+    const std::string& torrentFile, const std::string& savePath,
+    const std::vector<int>& file_priorities, QueuePolicy::Priority priority,
+    bool startPaused) {
     // For now, execute synchronously but return as future
     auto promise = std::make_shared<std::promise<bool>>();
     auto future = promise->get_future();
 
-    bool result = addTorrentFile(torrentFile, savePath, file_priorities);
+    bool result = addTorrentFile(torrentFile, savePath, file_priorities,
+                                 priority, startPaused);
     promise->set_value(result);
 
     return future;
 }
 
-std::future<bool>
-TorrentManager::addMagnetLinkAsync(const std::string& magnetLink,
-                                   const std::string& savePath,
-                                   const std::vector<int>& file_priorities) {
+std::future<bool> TorrentManager::addMagnetLinkAsync(
+    const std::string& magnetLink, const std::string& savePath,
+    const std::vector<int>& file_priorities, QueuePolicy::Priority priority,
+    bool startPaused) {
     // For now, execute synchronously but return as future
     auto promise = std::make_shared<std::promise<bool>>();
     auto future = promise->get_future();
 
-    bool result = addMagnetLink(magnetLink, savePath, file_priorities);
+    bool result = addMagnetLink(magnetLink, savePath, file_priorities, priority,
+                                startPaused);
     promise->set_value(result);
 
     return future;
@@ -157,14 +164,16 @@ TorrentManager::addMagnetLinkAsync(const std::string& magnetLink,
 // Synchronous operations
 bool TorrentManager::addTorrentFile(const std::string& torrentFile,
                                     const std::string& savePath,
-                                    const std::vector<int>& file_priorities) {
+                                    const std::vector<int>& file_priorities,
+                                    QueuePolicy::Priority priority,
+                                    bool startPaused) {
     if (!m_initialized.load()) {
         notifyError("Session not initialized");
         return false;
     }
 
-    bool success =
-        m_session->addTorrentFile(torrentFile, savePath, file_priorities);
+    bool success = m_session->addTorrentFile(
+        torrentFile, savePath, file_priorities, priority, startPaused);
 
     if (success) {
         std::lock_guard<std::mutex> lock(m_torrentsMutex);
@@ -176,14 +185,16 @@ bool TorrentManager::addTorrentFile(const std::string& torrentFile,
 
 bool TorrentManager::addMagnetLink(const std::string& magnetLink,
                                    const std::string& savePath,
-                                   const std::vector<int>& file_priorities) {
+                                   const std::vector<int>& file_priorities,
+                                   QueuePolicy::Priority priority,
+                                   bool startPaused) {
     if (!m_initialized.load()) {
         notifyError("Session not initialized");
         return false;
     }
 
-    bool success =
-        m_session->addMagnetLink(magnetLink, savePath, file_priorities);
+    bool success = m_session->addMagnetLink(
+        magnetLink, savePath, file_priorities, priority, startPaused);
 
     if (success) {
         std::lock_guard<std::mutex> lock(m_torrentsMutex);
@@ -234,7 +245,14 @@ void TorrentManager::resumeTorrent(const std::string& hash) {
 
     auto* torrent = findTorrentInternal(hash);
     if (torrent) {
+        // Resuming a seed the limit stopped is the user saying "keep seeding":
+        // without this it would be paused again on the next tick.
+        if (torrent->isSeedLimitReached()) torrent->allowSeedingPastLimit();
         m_session->resumeTorrent(torrent->getHandle());
+        // Let the queue know the priority was not forgotten while it was
+        // paused or newly added with "Start download immediately" unchecked.
+        QueuePolicy::applyPriority(torrent->getHandle(),
+                                   torrent->getQueuePriority());
         torrent->update();
     }
 }
@@ -252,7 +270,10 @@ void TorrentManager::resumeAll() {
     std::lock_guard<std::mutex> lock(m_torrentsMutex);
 
     for (auto& torrent : m_torrents) {
+        if (torrent->isSeedLimitReached()) torrent->allowSeedingPastLimit();
         m_session->resumeTorrent(torrent->getHandle());
+        QueuePolicy::applyPriority(torrent->getHandle(),
+                                   torrent->getQueuePriority());
         torrent->update();
     }
 }
@@ -267,6 +288,14 @@ void TorrentManager::setRamMode(int mode) {
     if (m_session) {
         m_session->setRamMode(mode);
     }
+}
+
+void TorrentManager::applyQueueSettings(const QueuePolicy::Settings& settings) {
+    {
+        std::lock_guard<std::mutex> lock(m_torrentsMutex);
+        m_queueSettings = QueuePolicy::normalized(settings);
+    }
+    if (m_session) m_session->applyQueueSettings(settings);
 }
 
 TorrentItem* TorrentManager::getTorrent(const std::string& hash) {
@@ -373,6 +402,7 @@ void TorrentManager::update() {
         int totalDown = 0;
         int totalUp = 0;
         applyPendingUpdates();
+        enforceSeedLimits();
         for (auto& torrent : m_torrents) {
             totalDown += torrent->getDownloadRate();
             totalUp += torrent->getUploadRate();
@@ -469,6 +499,29 @@ void TorrentManager::applyPendingUpdates() {
     }
 }
 
+void TorrentManager::enforceSeedLimits() {
+    // IMPORTANT: Caller must hold m_torrentsMutex
+    for (auto& item : m_torrents) {
+        if (!item || !item->isValid()) continue;
+        if (item->isSeedLimitReached() || item->isSeedLimitBypassed()) continue;
+        const TorrentItem::State state = item->getState();
+        if (state != TorrentItem::State::Seeding &&
+            state != TorrentItem::State::Complete) {
+            continue;
+        }
+        if (!QueuePolicy::seedLimitReached(item->getSeedRatio(),
+                                           item->getSeedSeconds(),
+                                           m_queueSettings)) {
+            continue;
+        }
+        // Pause through the session, not the manager's public pauseTorrent(),
+        // which would take the lock this tick already holds. Unsetting
+        // auto_managed is what keeps libtorrent's queue from restarting it.
+        item->setSeedLimitReached(true);
+        m_session->pauseTorrent(item->getHandle());
+    }
+}
+
 // Callback setters (thread-safe)
 void TorrentManager::setOnTorrentAdded(TorrentAddedCallback callback) {
     std::lock_guard<std::mutex> lock(m_callbacksMutex);
@@ -540,6 +593,7 @@ void TorrentManager::syncTorrentsInternal() {
     for (const auto& [hash, handle] : byHash) {
         if (known.count(hash) != 0) continue;
         auto newTorrent = std::make_unique<TorrentItem>(handle);
+        newTorrent->setQueuePriority(m_session->priorityOf(hash));
         TorrentItem* ptr = newTorrent.get();
         m_torrents.push_back(std::move(newTorrent));
         notifyTorrentAdded(ptr);

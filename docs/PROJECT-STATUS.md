@@ -394,6 +394,25 @@ Done:
   previous round's threads before starting another, and does not steal the
   status line while a search is in flight. `tests/toolbar_clicks.cpp` covers the
   action row, the restored selection and the checking line coming back.
+- **Download queue with active limits, seed limits and priorities.**
+  Preferences → Queue sets active downloads, active seeds, active torrents in
+  total, a seed ratio limit and a seed time limit. The active and seed limits
+  are libtorrent's own auto-managed queue (`active_downloads`, `active_seeds`,
+  `active_limit`, `share_ratio_limit`, `seed_time_limit`), written only by
+  `QueuePolicy`, with a one-second auto-manage interval and 0 mapped to
+  unlimited. Libtorrent pauses a waiting torrent while keeping `auto_managed`,
+  which `TorrentItem` shows as **Queued** rather than Paused. A seed that
+  reaches either limit is paused by `TorrentManager::enforceSeedLimits()` and
+  shown as **Seed limit**; an explicit Resume marks it as allowed past the
+  limit until paused again. The Add Torrent Priority choice (previously a dead
+  dropdown) now goes through `TorrentSession::add*` to `QueuePolicy::applyPriority`:
+  High goes to the head of the download queue, Low to the tail, Normal keeps
+  add order; the item keeps its priority for a later Resume. "Start download
+  immediately" (also previously unread) adds the torrent Paused when unchecked.
+  `tests/queue_policy.cpp` pins defaults, clamps, libtorrent mapping, the
+  boundary and the settings round-trip; `tests/torrent_manager.cpp` adds a real
+  High/Normal/Low queue run, a paused add, a restored 1.00x seed paused at 50%
+  and its resume; `tests/torrent_session.cpp` checks the session settings.
 
 Still open: the ideas list below.
 
@@ -625,7 +644,6 @@ other.
 ## Product ideas not started
 
 
-- Download queue with active limits, ratio/seed-time, priorities.
 - Per-torrent speed limits and a bandwidth scheduler.
 - RSS feeds.
 - More local archive formats in the UI (the reader now handles tar, 7z, ISO
