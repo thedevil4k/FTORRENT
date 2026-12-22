@@ -6,41 +6,44 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `003d8da` (Drop 32-bit from CI now that it is not a target)
+- **HEAD:** `2ac6690` (Show one row per torrent across engines, and fix the README encoding)
 - **Last status update:** 20 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app. **32-bit is
   not supported**: CI builds and packages x86_64 and arm64 only, and the i386
   job was removed on 21 December.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-54fbacd`
-  (built from `89fa4ed`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-2ac6690`
+  (built from `2ac6690`)
 
 ## Where we stopped (read this first)
 
-The **clang-tidy and Phase 3 batch is committed and pushed**, and the phase plan
-moved for the first time since the binding work:
+The **start of Phase 4** landed, and with it the last open Phase 3 item that
+could be closed:
 
-1. `045dcb4` - clang-tidy 21 wired up as the second half of the static-analysis
-   gate, which `AGENTS.md` had been promising without ever running. The first
-   scan found 500 diagnostics; 12 were real defects and are fixed in the code
-   (an unused variable, five callback setters copying instead of moving, four
-   copies into lambdas, a rounding cast, two identical branches, a mute
-   `catch (...) {}` the contract forbids, and a `switch` with no `default`).
-   `.clang-tidy` records, with the count, why each remaining check is off. The
-   scan reports nothing and the `quality` CI job runs it on every push.
-2. `425b541` - **Authenticode signatures read without running the file**
-   (`Authenticode`), shown in the Details security tab under the local hash.
-   `WinVerifyTrust` is asked with `WTD_UI_NONE` and
-   `WTD_CACHE_ONLY_URL_RETRIEVAL`, so a shield click never becomes a request to
-   a certificate authority. Phase 3 item closed.
-3. `89fa4ed` - **files over 32 MiB upload through VirusTotal's upload-URL
-   flow**, ending the refusal that made the button useless for installers. The
-   URL the server hands back is checked to be HTTPS VirusTotal before the file
-   is posted to it; anything over 650 MB is still refused, with VirusTotal's own
-   reason. Phase 3 item closed.
+1. `289a5fe` - **quarantined archives are read in a helper process**
+   (`ArchiveSandbox`) with four caps: a marker that forbids a second helper, an
+   address-space limit, a timeout and a one-process limit. It is the reference
+   for the process-spawn rule in `AGENTS.md`. The first version had none of
+   them and its test - which was also the helper and did not recognise its own
+   flag - became an exponential fork bomb (14 000 processes, 32 GB of RAM and
+   swap) that forced a reboot; the marker is what makes that impossible now.
+2. `31607ae` - **`engines.ini` can add, replace or disable a search engine**,
+   with the built-in catalogue as the floor a broken file cannot take away.
+   `fc6b2bc` and `54fbacd` fixed the helper's memory cap under a sanitizer
+   build and made the compiler detection of one portable.
+3. `003d8da` - **32-bit dropped from CI**: x86_64 and arm64 only.
+4. `2ac6690` - **search results are deduplicated by info hash**: the same
+   torrent from several engines is one row, keeping the better seeder count,
+   `.torrent` link, magnet and both engine names. It also repairs `README.md`,
+   which `31607ae` had left with one CP1252 em dash (invalid UTF-8).
 
-CI run #115 on `54fbacd` is green on every job, including the new clang-tidy
-step.
+CI run #117 on `2ac6690` is green on every job.
+
+Before it, the **clang-tidy and Phase 3 batch** landed as `045dcb4`, `425b541`
+and `89fa4ed`: clang-tidy 21 wired up as the second half of the static-analysis
+gate (12 real defects fixed, `.clang-tidy` records why each remaining check is
+off), Authenticode signatures read with `WinVerifyTrust` without running the
+file, and files over 32 MiB uploaded through VirusTotal's upload-URL flow.
 
 Before it, the **formatting and debt batch** landed as `eaed41f` and `3c4033f`:
 the whole tree formatted with the project's own clang-format (23.1.5), which had
@@ -496,16 +499,16 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | ASan+UBSan (Linux, Debug) | 48/48 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #116 on `003d8da`: every job green on the two architectures that remain (no i386); run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
+| GitHub CI | run #117 on `2ac6690`: every job green; run #116 on `003d8da`: every job green on the two architectures that remain (no i386); run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-54fbacd` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-2ac6690` has 44 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`5ca2ad0a3c80b47c67dfce4f31baee790fba4d5b092d74db05f0883400a91489` and the ZIP
+`10b0450783ce7065f7af03b0192d33026bd2c5a46a7bc33067ec0093bdaa1741` and the ZIP
 SHA-256 is
-`6e4cce656535809fd6810945940e9c0c0b46baf86ebda48a2b42695ed372aed5`. It was built
-from `54fbacd`; the previous package (`...-89fa4ed`) had exe
-`1aa4ee2dffd5852109711ca07904b345c3fbcb3cafd1da9c79dffaee8e6c6382` and ZIP
-`bf48417a70e4edbec134862f9b2f56fc49fc57b47fd948f4bf2edd943d5d9ef6`.
+`225949a6e1dec23069ffaa0468b8e47ee2b540fa9501da2dd3b8fc5cafc3654e`. It was built
+from `2ac6690`; the previous package (`...-54fbacd`) had exe
+`5ca2ad0a3c80b47c67dfce4f31baee790fba4d5b092d74db05f0883400a91489` and ZIP
+`6e4cce656535809fd6810945940e9c0c0b46baf86ebda48a2b42695ed372aed5`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
