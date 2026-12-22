@@ -11,6 +11,7 @@
 // because a callback can hide a widget and a hidden child takes its pack gap
 // with it -- which is exactly how the block used to end up off-centre.
 #include <FL/Fl.H>
+#include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
@@ -38,6 +39,20 @@ static Fl_Widget* byTip(Fl_Widget* w, const char* t) {
         for (int i = 0; i < g->children(); i++)
             if (Fl_Widget* h = byTip(g->child(i), t)) return h;
     return nullptr;
+}
+
+// Whether any label in the window starts with this prefix. Lets the test see
+// the engine-check spinner ("Checking search engines ...") without reaching
+// into the window's private state.
+static bool hasBoxStartingWith(Fl_Widget* w, const char* prefix) {
+    if (Fl_Box* b = dynamic_cast<Fl_Box*>(w)) {
+        const char* label = b->label();
+        if (label && strncmp(label, prefix, strlen(prefix)) == 0) return true;
+    }
+    if (Fl_Group* g = w->as_group())
+        for (int i = 0; i < g->children(); i++)
+            if (hasBoxStartingWith(g->child(i), prefix)) return true;
+    return false;
 }
 
 // The engine dropdown, matched by tooltip prefix instead of by type alone
@@ -188,20 +203,29 @@ int main() {
     // run's network, so only the gray baseline is asserted here.
     Fl_Choice* engines = engineChoice(top);
     ok(engines != nullptr, "engine dropdown exists");
-    int rows = 0, nPlain = 0, nBulleted = 0, nDrawn = 0;
-    bool allFirst = false;
+    int rows = 0, nPlain = 0, nBulleted = 0, nDrawn = 0, nAction = 0;
+    int actionRow = -1;
+    bool allFirst = false, actionLast = false;
     if (engines) {
         for (const Fl_Menu_Item* m = engines->menu(); m && m->label(); ++m) {
             // Row 0 is "All engines", a mode rather than a site: it has no
             // reachability of its own, so it carries no bullet on purpose.
             const bool isMode =
                 rows == 0 && strcmp(m->label(), "All engines") == 0;
+            // The last row is an action, not a site: no bullet, no state.
+            const bool isAction = strcmp(m->label(), "Re-check engines") == 0;
             if (isMode) allFirst = true;
+            if (isAction) {
+                nAction++;
+                actionRow = rows;
+                actionLast = (m[1].label() == nullptr);
+            }
             rows++;
             // No images, ever: a non-normal labeltype means someone rehung a
             // picture on the rows, which is how the blank dropdowns happened.
             if (m->labeltype() == FL_NORMAL_LABEL) nPlain++;
-            if (isMode || strncmp(m->label(), "\xE2\x97\x8F ", 4) == 0)
+            if (isMode ||
+                (!isAction && strncmp(m->label(), "\xE2\x97\x8F ", 4) == 0))
                 nBulleted++;
             int ink = menuRowInk(m, engines);
             char inkMsg[160];
@@ -211,17 +235,46 @@ int main() {
             if (ink > 200) nDrawn++;
         }
     }
-    ok(rows > 1, "dropdown lists the all-engines mode and the engines");
+    ok(rows > 2, "dropdown lists the all-engines mode, the engines and the "
+                 "re-check action");
     ok(allFirst, "the first row is the all-engines mode");
+    ok(nAction == 1, "the dropdown has exactly one re-check action row");
+    ok(actionLast, "the re-check action is the last row, after the engines");
     ok(nPlain == rows && rows > 0,
        "every dropdown row is plain text (no menu images)");
-    ok(nBulleted == rows && rows > 0,
-       "every engine row carries the status bullet, and the mode row does not");
+    ok(nBulleted + nAction == rows && rows > 0,
+       "every engine row carries the status bullet; the action row carries "
+       "none");
     ok(nDrawn == rows && rows > 0, "no dropdown row renders blank");
-    // Let the probes run and deliver (Fl::awake is drained by Fl::wait); the
-    // verdict itself is network-dependent and is not asserted, but surviving
-    // the deliveries without hanging is.
-    for (int i = 0; i < 20; i++) Fl::wait(0.1);
+    // Let the first round run and deliver (Fl::awake is drained by Fl::wait).
+    // The verdict itself is network-dependent and is not asserted; what is
+    // asserted is that the line says it is asking, and then stops saying so.
+    for (int i = 0;
+         i < 200 && hasBoxStartingWith(top, "Checking search engines"); i++)
+        Fl::wait(0.1);
+    ok(!hasBoxStartingWith(top, "Checking search engines"),
+       "the first reachability round finishes and releases the status line");
+
+    // The action row is the on-demand re-check: picking it must put the
+    // previous engine back (a search is never aimed at that row) and ask the
+    // probe again, which is the part that used to be impossible without a
+    // restart.
+    if (engines && actionRow >= 0) {
+        const int before = engines->value();
+        ok(before >= 0 && before != actionRow,
+           "the dropdown is showing an engine, not the action row");
+        engines->value(actionRow);
+        engines->do_callback();
+        Fl::flush();
+        ok(engines->value() == before,
+           "picking the action row puts the previous engine back");
+        ok(hasBoxStartingWith(top, "Checking search engines"),
+           "picking it asks the engines again (the checking line is back)");
+        // Let the second round finish before tearing the window down.
+        for (int i = 0;
+             i < 200 && hasBoxStartingWith(top, "Checking search engines"); i++)
+            Fl::wait(0.1);
+    }
     Fl_Button* back = (Fl_Button*)byTip(top, "Back to my torrents");
     if (back) {
         back->do_callback();

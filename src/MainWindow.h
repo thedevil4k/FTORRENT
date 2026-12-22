@@ -275,6 +275,17 @@ private:
     // text the rows show, so updates never dangle whatever copy semantics a
     // given FLTK release uses for add()/label(). Rebuilt with the menu.
     std::vector<std::string> m_engineLabels;
+    // Row of the "Re-check engines" action inside the engine dropdown, or -1
+    // while no menu has been built. It is an action, not an engine: the
+    // callback puts the previous selection back before asking again, so a
+    // search can never be aimed at this row.
+    int m_engineRecheckRow = -1;
+    // The engine row to return to after the action row was picked (0 is the
+    // all-engines mode, which is a real choice too).
+    int m_engineChoicePrevious = 0;
+    // The dropdown callback: selecting an engine updates the category menu;
+    // selecting the action row asks the reachability question again.
+    void onEngineChoicePicked();
 
     // Icons
     Fl_Image* m_brightIcon;
@@ -324,7 +335,12 @@ private:
     // result comes back through Fl::awake() to applyEngineStatus(), which runs
     // on the UI thread. engineMenuIndex() maps an engine name to its dropdown
     // row, or -1 when it is not listed.
-    void startEngineStatusCheck();
+    //
+    // The automatic check runs once, when the search view is first opened.
+    // 'force' is the user asking again from the dropdown's action row: it runs
+    // the same probes and re-colours the same rows. Nothing starts after
+    // shutdownEngineProbes() (m_probesStop).
+    void startEngineStatusCheck(bool force = false);
     void applyEngineStatus(const std::string& name, bool up);
     // Recolors one row, keeping the label text owned by m_engineLabels.
     void setEngineStatus(const std::string& name, EngineStatus status);

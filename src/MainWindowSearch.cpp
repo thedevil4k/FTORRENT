@@ -24,6 +24,11 @@ namespace {
 // so any font rendering those renders this too.
 const char* kEngineCheckedBullet = "\xE2\x97\x8F ";
 
+// Last row of the engine dropdown: asks the reachability probe again. Plain
+// text on purpose, like the rows above it, and no bullet because it is an
+// action rather than a site with a state of its own.
+const char* kEngineRecheckLabel = "Re-check engines";
+
 } // namespace
 
 void MainWindow::createSearchView() {
@@ -45,7 +50,7 @@ void MainWindow::createSearchView() {
     m_choiceSearchEngine->callback(
         [](Fl_Widget*, void* data) {
             MainWindow* win = (MainWindow*)data;
-            if (win) win->updateCategoryChoice();
+            if (win) win->onEngineChoicePicked();
         },
         this);
 
@@ -279,7 +284,34 @@ void MainWindow::updateEngineChoice() {
     // the user did not ask to widen must not reach every site at once. The
     // all-engines row stays available as an explicit choice.
     if (index > 1) m_choiceSearchEngine->value(1);
+    m_engineChoicePrevious = m_choiceSearchEngine->value();
+
+    // The last row asks the reachability probe again. The automatic check runs
+    // once when the view is first opened; a site that was down at that moment
+    // would otherwise stay red until the app restarts.
+    m_engineRecheckRow = index;
+    m_engineLabels.push_back(kEngineRecheckLabel);
+    m_choiceSearchEngine->add(m_engineLabels.back().c_str());
+
     m_choiceSearchEngine->redraw();
+    updateCategoryChoice();
+}
+
+// The engine dropdown is both a choice and, in its last row, an action. The
+// action must not remain the selected value: a search aimed at "Re-check
+// engines" would find no engine, and the dropdown would stop naming the site
+// it is about to ask. So the previous row is put back first and the probes are
+// asked again.
+void MainWindow::onEngineChoicePicked() {
+    if (!m_choiceSearchEngine) return;
+    const int picked = m_choiceSearchEngine->value();
+    if (m_engineRecheckRow >= 0 && picked == m_engineRecheckRow) {
+        m_choiceSearchEngine->value(m_engineChoicePrevious);
+        m_choiceSearchEngine->redraw();
+        startEngineStatusCheck(true);
+        return;
+    }
+    m_engineChoicePrevious = picked;
     updateCategoryChoice();
 }
 
@@ -330,9 +362,26 @@ std::string MainWindow::engineLabel(const std::string& name) {
 // GET outlives main() and segfaults inside teardown, which is exactly what the
 // toolbar_clicks suite caught. See shutdownEngineProbes().
 
-void MainWindow::startEngineStatusCheck() {
-    if (m_engineStatusChecked) return; // once per session; also post-shutdown
+void MainWindow::startEngineStatusCheck(bool force) {
+    // Nothing starts after shutdownEngineProbes(): it sets m_probesStop and
+    // joins what was running, so a late re-check must not resurrect workers.
+    if (m_probesStop.load()) return;
+    // The automatic check runs once per session; a re-check from the action
+    // row is the same probes asked again because the user asked for them.
+    if (!force && m_engineStatusChecked) return;
+    // One round at a time: every answer is still owed while pending > 0, and a
+    // second round would only double-count them and race the first one.
+    if (m_engineChecksPending > 0) return;
     m_engineStatusChecked = true;
+
+    // Reap the threads of the previous round before starting another. Each has
+    // delivered its answer (pending is zero) and is returning, so joining is
+    // immediate; without this the vector would grow by one thread per re-check.
+    for (auto& t : m_engineProbes) {
+        if (t.joinable()) t.join();
+    }
+    m_engineProbes.clear();
+
     m_engineChecksPending = 0;
     m_engineCheckFrame = 0;
     for (const auto& d : SearchManager::instance().engines()) {
@@ -357,7 +406,11 @@ void MainWindow::startEngineStatusCheck() {
             Fl::awake(handleEngineStatus, delivery);
         });
     }
-    if (m_engineChecksPending > 0) {
+    // A search owns the status line while it runs; the checking spinner must
+    // not overwrite it (startSearch() clears this flag, and the next search
+    // event writes the progress again). After a search the dots still update,
+    // just without a message of their own.
+    if (m_engineChecksPending > 0 && !m_searching) {
         m_engineCheckOwnsStatus = true;
         updateEngineCheckStatus();
     }

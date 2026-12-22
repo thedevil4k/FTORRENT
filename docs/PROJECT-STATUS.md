@@ -376,6 +376,15 @@ Done:
   on and the file-list cache keys do not move. A result with no magnet yet
   cannot be matched and is kept as it came. The identity comes from
   `TorrentFileList::magnetHash()` (hex or base32), not from a second parser.
+- **Engines re-checked on demand.** The reachability probes used to be asked
+  only once, when the search view was first opened. **Re-check engines** is now
+  the last row of the engine dropdown: picking it restores the previous engine
+  selection first (the action row is not an engine and must never be what a
+  search is aimed at) and runs the same probes again with the amber checking
+  line. `startEngineStatusCheck(force)` guards one round at a time, joins the
+  previous round's threads before starting another, and does not steal the
+  status line while a search is in flight. `tests/toolbar_clicks.cpp` covers the
+  action row, the restored selection and the checking line coming back.
 
 Still open: the ideas list below.
 
@@ -607,7 +616,6 @@ other.
 ## Product ideas not started
 
 
-- Re-check engines on demand instead of once per session.
 - Download queue with active limits, ratio/seed-time, priorities.
 - Per-torrent speed limits and a bandwidth scheduler.
 - RSS feeds.

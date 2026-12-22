@@ -49,6 +49,8 @@ With **All engines**, each site runs on its own, so results appear as they answe
 
 Sites overlap, so the same torrent often comes back from several of them. It is shown once: the copies are merged by info hash, keeping the higher seeder count, a `.torrent` link if any site offers one, and the magnet with the most trackers, and the Source column lists every engine that returned it (`Nyaa.si + SolidTorrents`). A row that has no magnet yet cannot be matched, so it is kept exactly as it arrived. Merging never moves a row, so a check mark stays on the torrent you put it on.
 
+Each site in the dropdown carries a coloured dot: green when the site answered the last reachability check, red when it did not, amber while it is being asked and grey before the first check. That check runs on its own the first time you open search. If a site was down at that moment, choose **Re-check engines**, the last row of the same dropdown, to ask every enabled engine again without restarting the app — the dropdown returns to the site you had selected, so the action row is never the engine a search is aimed at.
+
 In the results table, press and hold a row to start a multi selection: a check box appears on every row, a click marks or unmarks it, and **Add (N)** opens the usual Add Torrent window for each marked torrent, one after another. Enter adds the selection and Esc cancels it.
 
 ### Adding or changing a search engine
