@@ -224,6 +224,7 @@ The owner of each rule:
 | Where is a quarantined archive read? | `ArchiveSandbox` (a helper process with four caps: no second helper, an address-space limit, a timeout, one process) |
 | What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |
 | Which file does the optional upload send? | `AddTorrentDialogFileHash` keeps it; `m_quarantineFilePath` names it |
+| Are these two search results the same torrent? | `TorrentFileList::magnetHash()` (lowercase hex, hex or base32), applied by `SearchResultsWidget::addUniqueResults()` when a batch lands |
 | What does a shield say? | `SecurityBadge` |
 | Which content icons does a file earn? | `SecurityBadge::contentBadgesFor()` |
 | What colour is an Add Torrent file row? | `SecurityFileBrowser` (runnable is maximum risk) |

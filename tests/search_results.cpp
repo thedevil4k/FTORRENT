@@ -28,6 +28,15 @@ SearchResult result(const std::string& name, int seeders) {
     return r;
 }
 
+// A result carrying a magnet with the given v1 info hash, the way a listing
+// gives one.
+SearchResult hashed(const std::string& name, const std::string& hash,
+                    int seeders) {
+    SearchResult r = result(name, seeders);
+    r.magnet = "magnet:?xt=urn:btih:" + hash;
+    return r;
+}
+
 // The widget lays its columns out while it draws, so a headless process has to
 // draw it once before the cells mean anything (same rule as the other suites).
 void draw(SearchResultsWidget& table) {
@@ -131,6 +140,102 @@ int main() {
                got[1].result.name == "alpha",
            "they arrive in the order the rows are shown");
         ok(!table.isSelectionMode(), "adding leaves selection mode");
+    }
+
+    section("the same torrent from two engines is one row");
+    {
+        const std::string h1 = "1111111111111111111111111111111111111111";
+        const std::string h2 = "2222222222222222222222222222222222222222";
+
+        SearchResultsWidget table(0, 0, 800, 400);
+        SearchResult first = hashed("alpha", h1, 10);
+        first.source = "Nyaa.si";
+        SearchResult second = hashed("alpha again", h1, 50);
+        second.source = "SolidTorrents";
+        second.torrentUrl = "https://solidtorrents.eu/torrent/alpha.torrent";
+        table.setResults({first});
+        table.appendResults({second, hashed("other", h2, 20)});
+        draw(table);
+
+        ok(table.rowCount() == 2,
+           "a second engine's copy of the same info hash adds no row");
+        const SearchResult* kept = nullptr;
+        for (int r = 0; r < table.rowCount(); ++r) {
+            const SearchResult* row = table.getResultAt(r);
+            if (row && row->name == "alpha") kept = row;
+        }
+        ok(kept != nullptr, "the row keeps the name it first arrived with");
+        ok(kept && kept->seeders == 50,
+           "the higher seeder count wins when the copies are merged");
+        ok(kept && kept->source == "Nyaa.si + SolidTorrents",
+           "Source names every engine that returned the torrent");
+        ok(kept && kept->torrentUrl == second.torrentUrl,
+           "the .torrent link a copy carries is kept when the first had none");
+
+        // A different hash is a different torrent and stays its own row.
+        bool otherListed = false;
+        for (int r = 0; r < table.rowCount(); ++r) {
+            const SearchResult* row = table.getResultAt(r);
+            if (row && row->name == "other") otherListed = true;
+        }
+        ok(otherListed, "the other hash is still listed as its own row");
+    }
+
+    section("hex and base32 for the same hash are one torrent");
+    {
+        // The same 20 bytes written both ways.
+        SearchResultsWidget table(0, 0, 800, 400);
+        table.setResults(
+            {hashed("one", "0123456789abcdef0123456789abcdef01234567", 5)});
+        table.appendResults(
+            {hashed("one in base32", "AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH", 7)});
+        draw(table);
+        ok(table.rowCount() == 1,
+           "a base32 hash names the same torrent as its hex form");
+        ok(table.getResultAt(0)->seeders == 7,
+           "the base32 copy was merged, not dropped before checking");
+    }
+
+    section("a result without a magnet cannot be matched and is not merged");
+    {
+        SearchResultsWidget table(0, 0, 800, 400);
+        SearchResult a = result("no-magnet a", 3);
+        a.detailId = "1";
+        SearchResult b = result("no-magnet b", 4);
+        b.detailId = "2";
+        table.setResults({a, b});
+        draw(table);
+        ok(table.rowCount() == 2,
+           "two rows with no info hash both stay: nothing says they are the "
+           "same");
+    }
+
+    section("a duplicate inside one batch is folded too");
+    {
+        const std::string h = "3333333333333333333333333333333333333333";
+        SearchResultsWidget table(0, 0, 800, 400);
+        table.appendResults(
+            {hashed("a", h, 1), hashed("b", h, 9), hashed("c", h, 4)});
+        draw(table);
+        ok(table.rowCount() == 1, "one batch with three copies gives one row");
+        ok(table.getResultAt(0)->seeders == 9,
+           "the best seeder count of the batch wins");
+    }
+
+    section("a check survives a duplicate arriving");
+    {
+        const std::string h = "4444444444444444444444444444444444444444";
+        SearchResultsWidget table(0, 0, 800, 400);
+        table.setResults({hashed("chosen", h, 10)});
+        draw(table);
+        table.enterSelectionMode();
+        table.toggleChecked(0);
+        ok(table.checkedCount() == 1, "the row is checked");
+        table.appendResults({hashed("chosen from elsewhere", h, 30)});
+        draw(table);
+        ok(table.rowCount() == 1, "the duplicate did not add a row");
+        ok(table.isRowChecked(0) && table.checkedCount() == 1,
+           "the check is still on the same torrent after the merge");
     }
 
     std::printf("\nsearch_results checks=%d failures=%d\n", testsupport::checks,

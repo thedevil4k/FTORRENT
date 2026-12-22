@@ -365,6 +365,14 @@ Done:
   skipped with the line number, and a file that disables every engine brings
   the built-ins back, because a search view with no engines has no way to
   recover. `tests/engine_catalogue.cpp` pins all of it, including the floor.
+- **Deduplicated search results by info hash.** `SearchResultsWidget::addUniqueResults()`
+  folds a result whose v1 info hash is already in the table into the row that
+  holds that torrent: the higher seeder count, the `.torrent` link if the first
+  copy had none, the magnet with more trackers, and both engine names in
+  Source. It mutates in place, so a check mark stays on the torrent it was put
+  on and the file-list cache keys do not move. A result with no magnet yet
+  cannot be matched and is kept as it came. The identity comes from
+  `TorrentFileList::magnetHash()` (hex or base32), not from a second parser.
 
 Still open: the ideas list below.
 
@@ -597,7 +605,6 @@ other.
 
 
 - Re-check engines on demand instead of once per session.
-- Deduplicate results across engines by info hash.
 - Download queue with active limits, ratio/seed-time, priorities.
 - Per-torrent speed limits and a bandwidth scheduler.
 - RSS feeds.

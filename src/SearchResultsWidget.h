@@ -300,6 +300,10 @@ private:
     void initializeColumns();
     void layoutColumns();
     void updateSortedIndices();
+    // Adds the results whose info hash is not in the table yet and folds the
+    // rest into the row that already holds that torrent. Shared by setResults
+    // and appendResults so both entry points follow one rule.
+    void addUniqueResults(const std::vector<SearchResult>& results);
     void drawHeader(int col, int x, int y, int w, int h);
     void drawCell(int row, int col, int x, int y, int w, int h);
     void drawExpandCell(int row, int x, int y, int w, int h);

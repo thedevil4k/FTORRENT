@@ -7,11 +7,65 @@
 #include "Format.h"
 #include "SecurityAnalyzer.h"
 #include "SecurityBadge.h"
+#include "TorrentFileList.h"
 
 #include <algorithm>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
+
+namespace {
+
+// The identity of a result across engines is its v1 info hash. The rule for
+// reading one out of a magnet lives in TorrentFileList::magnetHash (hex or
+// base32, lowercased), so there is no second parser here. Empty means the
+// listing gave no magnet yet, and two such rows cannot be told apart.
+std::string resultHash(const SearchResult& result) {
+    return TorrentFileList::magnetHash(result.magnet);
+}
+
+// How many announce URLs the magnet carries. Used only to keep the richer of
+// two links for the same torrent.
+int trackerCount(const std::string& magnet) {
+    int count = 0;
+    std::size_t at = 0;
+    while ((at = magnet.find("&tr=", at)) != std::string::npos) {
+        ++count;
+        at += 4;
+    }
+    return count;
+}
+
+// Folds a newcomer into the row that is already shown for the same torrent.
+//
+// The existing row keeps its place, its name and its selection state; what it
+// gains is the best of both answers: the higher seeder count, the .torrent link
+// if it had none, the magnet with more trackers, and the name of the other
+// engine in Source, once. Mutating in place is deliberate: every other piece
+// of per-row state (m_checked, m_expanded, the file-list cache) is keyed by
+// the row's index, which must not move.
+void mergeResult(SearchResult& into, const SearchResult& incoming) {
+    if (into.name.empty()) into.name = incoming.name;
+    if (into.torrentUrl.empty()) into.torrentUrl = incoming.torrentUrl;
+    if (into.size == 0) into.size = incoming.size;
+    into.seeders = std::max(into.seeders, incoming.seeders);
+    into.leechers = std::max(into.leechers, incoming.leechers);
+    if (trackerCount(incoming.magnet) > trackerCount(into.magnet)) {
+        into.magnet = incoming.magnet;
+    }
+    if (incoming.source.empty()) return;
+    if (into.source.empty()) {
+        into.source = incoming.source;
+        return;
+    }
+    // "Nyaa.si + SolidTorrents": every engine that returned it, once each.
+    if (into.source.find(incoming.source) == std::string::npos) {
+        into.source += " + " + incoming.source;
+    }
+}
+
+} // namespace
 
 const SearchResultsWidget::ColumnInfo
     SearchResultsWidget::COLUMN_INFO[COL_COUNT] = {
@@ -97,7 +151,8 @@ void SearchResultsWidget::resize(int X, int Y, int W, int H) {
 
 void SearchResultsWidget::setResults(const std::vector<SearchResult>& results) {
     if (m_selectMode) exitSelectionMode();
-    m_results = results;
+    m_results.clear();
+    addUniqueResults(results);
     m_checked.assign(m_results.size(), 0);
     updateSortedIndices();
     rows(m_results.size());
@@ -109,12 +164,37 @@ void SearchResultsWidget::appendResults(
     const std::vector<SearchResult>& results) {
     if (results.empty()) return;
 
-    m_results.insert(m_results.end(), results.begin(), results.end());
+    addUniqueResults(results);
     m_checked.resize(m_results.size(), 0);
     updateSortedIndices();
     rows(m_results.size());
     // Do not scroll: the user may be reading an earlier row.
     redraw();
+}
+
+void SearchResultsWidget::addUniqueResults(
+    const std::vector<SearchResult>& results) {
+    // Built once per batch: the table already holds every result seen so far,
+    // and a torrent that comes back from a second engine is folded into the
+    // row it already has instead of adding another one.
+    std::unordered_map<std::string, std::size_t> byHash;
+    byHash.reserve(m_results.size() + results.size());
+    for (std::size_t i = 0; i < m_results.size(); ++i) {
+        const std::string hash = resultHash(m_results[i]);
+        if (!hash.empty()) byHash.emplace(hash, i);
+    }
+    for (const SearchResult& incoming : results) {
+        const std::string hash = resultHash(incoming);
+        if (!hash.empty()) {
+            const auto found = byHash.find(hash);
+            if (found != byHash.end()) {
+                mergeResult(m_results[found->second], incoming);
+                continue;
+            }
+        }
+        m_results.push_back(incoming);
+        if (!hash.empty()) byHash.emplace(hash, m_results.size() - 1);
+    }
 }
 
 void SearchResultsWidget::clear() {
