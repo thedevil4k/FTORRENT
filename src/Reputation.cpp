@@ -460,7 +460,7 @@ bool isVirusTotalUploadUrl(const std::string& url) {
     // A port is allowed; the host is what has to match.
     std::string host = authority;
     const std::size_t colon = host.find(':');
-    if (colon != std::string::npos) host = host.substr(0, colon);
+    if (colon != std::string::npos) host.resize(colon);
     if (host != "www.virustotal.com" && host != "virustotal.com" &&
         host != "upload.virustotal.com") {
         return false;
