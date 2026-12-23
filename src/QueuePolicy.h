@@ -12,10 +12,12 @@
  *
  * The active limits and the seed ratio/time limits are libtorrent's own
  * auto-managed queue (`active_downloads`, `active_seeds`, `active_limit`,
- * `share_ratio_limit`, `seed_time_limit`); this class is the one place that
- * translates the user's settings into those keys, so no widget or session
- * invents its own numbers. Torrents waiting for a slot are paused by libtorrent
- * with `auto_managed` still set: that is what lets the queue start them again
+ * `share_ratio_limit`, `seed_time_limit`); libtorrent's third, hidden criterion
+ * (`seed_time_ratio_limit`, default 700%) is set to an unreachable value so
+ * only the user's two limits count. This class is the one place that translates
+ * the user's settings into those keys, so no widget or session invents its own
+ * numbers. Torrents waiting for a slot are paused by libtorrent with
+ * `auto_managed` still set: that is what lets the queue start them again
  * without a second scheduler.
  *
  * The one limit libtorrent does not enforce by itself is the hard stop: a seed

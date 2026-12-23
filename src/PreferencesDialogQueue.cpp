@@ -4,8 +4,29 @@
 
 #include <FL/fl_ask.H>
 
+#include <cerrno>
+#include <climits>
 #include <cstdlib>
 #include <string>
+
+namespace {
+
+// A queue field is an integer; an empty or malformed field is not the same as
+// "0 = no limit". Returns -1 for anything that is not a complete non-negative
+// integer, which validateQueueSettings() reports as out of range.
+int readQueueField(const Fl_Int_Input* input) {
+    if (!input || !input->value() || input->value()[0] == '\0') return -1;
+    errno = 0;
+    char* end = nullptr;
+    const long value = std::strtol(input->value(), &end, 10);
+    if (errno != 0 || end == input->value() || *end != '\0' || value < 0 ||
+        value > INT_MAX) {
+        return -1;
+    }
+    return static_cast<int>(value);
+}
+
+} // namespace
 
 // The Queue tab of Preferences. It lives apart from PreferencesDialog.cpp so
 // that file stays under the source-size limit, while the tab is still built by
@@ -78,7 +99,7 @@ void PreferencesDialog::createQueueTab() {
         "A seed that reaches the ratio or the time limit is paused and frees "
         "its slot. Resume on that row keeps it seeding past the limit until "
         "you pause it again. 0 turns a limit off. Changes apply when you "
-        "press OK.");
+        "press OK or Apply.");
     note->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
     note->labelsize(11);
     note->labelcolor(fl_rgb_color(100, 100, 100));
@@ -103,22 +124,11 @@ void PreferencesDialog::loadQueueSettings() {
 
 QueuePolicy::Settings PreferencesDialog::currentQueueSettings() const {
     QueuePolicy::Settings queue;
-    queue.activeDownloads =
-        m_maxActiveDownloads && m_maxActiveDownloads->value()
-            ? atoi(m_maxActiveDownloads->value())
-            : 0;
-    queue.activeSeeds = m_maxActiveSeeds && m_maxActiveSeeds->value()
-                            ? atoi(m_maxActiveSeeds->value())
-                            : 0;
-    queue.activeTorrents = m_maxActiveTorrents && m_maxActiveTorrents->value()
-                               ? atoi(m_maxActiveTorrents->value())
-                               : 0;
-    queue.shareRatioPercent = m_seedRatioLimit && m_seedRatioLimit->value()
-                                  ? atoi(m_seedRatioLimit->value())
-                                  : 0;
-    queue.seedTimeMinutes = m_seedTimeLimit && m_seedTimeLimit->value()
-                                ? atoi(m_seedTimeLimit->value())
-                                : 0;
+    queue.activeDownloads = readQueueField(m_maxActiveDownloads);
+    queue.activeSeeds = readQueueField(m_maxActiveSeeds);
+    queue.activeTorrents = readQueueField(m_maxActiveTorrents);
+    queue.shareRatioPercent = readQueueField(m_seedRatioLimit);
+    queue.seedTimeMinutes = readQueueField(m_seedTimeLimit);
     return queue;
 }
 

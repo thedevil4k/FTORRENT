@@ -83,7 +83,7 @@ if ($AllOk) {
         Write-Host "--- ATENCION ---" -ForegroundColor Yellow
         Write-Host "Tienes las herramientas instaladas, pero NO activadas en esta terminal." -ForegroundColor Yellow
         Write-Host "Para activarlas, ejecuta: . .\setup-dev-env.ps1" -ForegroundColor Cyan
-        Write-Host "O simplemente usa .\build.ps1, que lo hara por ti." -ForegroundColor Gray
+    Write-Host "O simplemente usa .\scripts\windows\compilation\compile.ps1, que lo hara por ti." -ForegroundColor Gray
     }
     else {
         Write-Host "OK: Todo esta listo para compilar." -ForegroundColor Green

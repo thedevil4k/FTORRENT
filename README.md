@@ -14,7 +14,7 @@ Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
 
 > [!TIP]
 > ### [Download the latest release](https://github.com/thedevil4k/FTORRENT/releases)
-> Windows releases ship as a ZIP, Linux as Arch, Debian and RPM packages.
+> Windows releases ship as an installer EXE and a portable ZIP (x64 and ARM64); Linux as Arch, Debian and RPM packages (x86_64 and ARM64).
 
 ---
 
@@ -24,7 +24,7 @@ Current implementation status: [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md).
 - Add a `.torrent` file, a folder or a magnet link — or drop them onto the list window
 - Create a `.torrent` from a folder
 - Pause and resume per torrent, remove with confirmation
-- **Download queue.** Preferences → Queue caps active downloads, active seeds and active torrents in total. Torrents beyond those limits wait as **Queued** and start as slots free up (the queue is re-evaluated every second). In Add Torrent, **Priority** sends a High torrent to the front of the waiting downloads and a Low one to the back, and unchecking **Start download immediately** adds it Paused until you Resume it. A seed that reaches the ratio or seed-time limit is paused, shows **Seed limit**, and frees its slot; Resume on it keeps it seeding past the limit until paused again. 0 means no limit, and changes apply when you press OK
+- **Download queue.** Preferences → Queue caps active downloads, active seeds and active torrents in total. Torrents beyond those limits wait as **Queued** and start as slots free up (the queue is re-evaluated every second). In Add Torrent, **Priority** sends a High torrent to the front of the waiting downloads and a Low one to the back, and unchecking **Start download immediately** adds it Paused until you Resume it. A seed that reaches the ratio or seed-time limit is paused, shows **Seed limit**, and frees its slot; Resume on it keeps it seeding past the limit until paused again. 0 means no limit, and changes apply when you press OK or Apply
 - Sortable list with name, size, progress, status, down speed, up speed, ETA, ratio and peers
 
 **Speed and resource control**
@@ -118,7 +118,7 @@ This flow is implemented on `experimental` and covered by offline/loopback tests
 
 ## Building from source
 
-Requires **CMake 3.15+**, a C++20 compiler (GCC 11+, Clang 14+ or VS 2022), **FLTK**, **libtorrent-rasterbar 2.0+**, **OpenSSL**, zlib, libpng and libjpeg. **libarchive** is optional and backs the internal read-only RAR/ZIP engine. The exact versions and the pinning policy are in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+Requires **CMake 3.15+** (**3.21+ on Windows**, where `RUNTIME_DEPENDENCIES` packages the DLLs), a C++20 compiler (GCC 11+, Clang 14+ or VS 2022), **FLTK**, **libtorrent-rasterbar 2.0+**, **OpenSSL**, zlib, libpng and libjpeg. **libarchive** is optional and backs the internal read-only RAR/ZIP engine. The exact versions and the pinning policy are in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ```bash
 # Linux — installs every build and test dependency first
@@ -216,11 +216,22 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `search_parse` | a published magnet keeps its `tr=` trackers, each row gets its own `.torrent` link, and a relative link is never guessed |
 | `filelist` | the trackers and DHT nodes every probe uses, `.torrent` hashing and the sample-torrent parser |
 | `filelist_network` | against the real swarm: Nyaa's `.torrent`, the hash check that refuses a different torrent, a trackerless Pirate Bay magnet reaching its peers, and the wording of an empty swarm |
+| `add_torrent_dialog_hash` | the Calculate hash button and the quarantine path it shows while pieces are downloaded (no swarm; the download itself is `torrent_file_hash`) |
+| `magnet_decoder` | EliteTorrent's hidden magnet decoder: base64 layers plus ROT13, and the page link search |
+| `ram_mode` | ECO/NORMAL/TURBO decide buffering only: no connection, active-slot or rate limit is part of the pack |
+| `peer_encryption` | Off/Prefer/Require mapping to libtorrent's encryption policy, unknown fallback and settings round-trip |
+| `ip_blocklist` | CIDR/range/eMule/PeerGuardian parsing, file and rule caps, settings round-trip and the fail-closed filter |
+| `authenticode` | Authenticode signatures read from disk without running the file, and the exact signature wording (operating-system fixtures, no network) |
+| `public_ip` | ipinfo/ipapi answer parsing: a plausible address and two-letter country, nothing from markup |
+| `virustotal_live` | manual live round trip with a real key and upload; skipped (exit 77) without a key; labelled `network` |
+| `archive_preflight_network` | the preflight check against a loopback seeder; proves the archive itself was never downloaded (labelled `network`) |
+| `format` | exact byte, rate and duration strings every surface uses |
+| `ui_workers` | resume-writer, public-IP and peer-latency work off the UI thread, a hash download cancelled in flight, and the cancel-then-join path |
 | `quality_gates` | the promises that are about the tree and the wording rather than the behaviour: the file size limit, the exact no-hash sentence, the badge order, the shield on all four surfaces, the providers asked only from a click, and no API key in the binary |
 
-`flows` and `filelist_network` touch the network and are labelled `network`; drop them with `ctest --test-dir build -LE network` for an offline run. Tests redirect the settings directory to their own scratch space and never read or delete yours.
+`flows`, `filelist_network`, `archive_preflight_network`, `torrent_file_hash` and the manual `virustotal_live` are labelled `network`; drop them with `ctest --test-dir build -LE network` for an offline run. (`archive_preflight_network` and `torrent_file_hash` use a loopback peer and leave the machine; `virustotal_live` needs a key and is skipped without one.) Tests redirect the settings directory to their own scratch space and never read or delete yours.
 
-CI builds and runs the offline subset on pushes and pull requests that touch code, and a `quality` job holds the tree to its own gates: the compiler is asked to fail on its own warnings (`-DFTORRENT_WARNINGS_AS_ERRORS=ON`) and the product invariants are checked against the source tree; see [.github/workflows/build.yml](.github/workflows/build.yml).
+CI builds and runs the offline subset on pushes and pull requests that touch code, and a `quality` job holds the tree to its own gates: the compiler is asked to fail on its own warnings (`-DFTORRENT_WARNINGS_AS_ERRORS=ON`), the product invariants are checked against the source tree, and cppcheck 2.19 plus clang-tidy are run; see [.github/workflows/build.yml](.github/workflows/build.yml).
 
 ---
 
@@ -273,7 +284,7 @@ change has to follow — invariants, module boundaries, test commands and recipe
 - **Preferences shows what the download folder allows.** The General tab prints the operating system's answer for read, write and execute on the path in the field, offers a button to switch to the protected folder from Security, and says before OK when saving another path would turn that protection off.
 - **A protected download folder, on request.** The Security window can create a new or empty folder, deny execution there and make it the default save path; Add Torrent still overrides it for one download. Files written there later inherit the rule, and a populated folder is refused rather than sealed.
 - **The file list answers before the download.** Every row of Add Torrent is drawn in its own risk colour (an executable at maximum risk) and carries the same content icons as a search row: compressed, encrypted lock, ISO, video and executable. It applies to a `.torrent` opened with Browse, dropped on the window, handed over by a search row or resolved from a magnet.
-- **Security owns its own window now.** The shield in the toolbar opens the provider keys; Preferences keeps four tabs. Add Torrent gains a real quarantine folder (no execute permission, deleted when the dialog closes), the optional file upload to VirusTotal behind its own confirmation, activation/cracking keywords and torrent-title analysis, and RAR password detection that also catches a data read that fails on encryption, not only the per-entry flag.
+- **Security owns its own window now.** The shield in the toolbar opens the provider keys; at that point Preferences kept four tabs (the Queue tab came later). Add Torrent gains a real quarantine folder (no execute permission, deleted when the dialog closes), the optional file upload to VirusTotal behind its own confirmation, activation/cracking keywords and torrent-title analysis, and RAR password detection that also catches a data read that fails on encryption, not only the per-entry flag.
 - **Toolbar rebuilt around one owner.** Bar and button sizes, spacing, the three toolbar levels and the centring arithmetic all live in [`src/ToolbarLayout`](src/ToolbarLayout.h), a policy module with no FLTK dependency. The bar is centred at every width from the 720 px minimum upwards, and the child count that `requiredWidth()` multiplies by the gap is derived from the same table that sizes the widgets, with a startup check that aborts if the pack ever disagrees.
 - **Assets load from disk with a compiled-in fallback.** [`AssetLoader`](src/AssetLoader.h) provides the toolbar PNGs at the right size; if one is missing, the built-in glyph is used instead, so a button is never blank. The XPM glyphs are resampled to 26 px at startup rather than scaled by the widget.
 - **Public IP in the status bar is off by default.** A new installation does not look its address up online until you tick the box; an existing `ShowPublicIp=true` is left alone.

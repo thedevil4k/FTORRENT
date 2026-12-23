@@ -12,11 +12,12 @@ namespace {
 // frees up; a second keeps the queue responsive without making it busy.
 constexpr int kAutoManageIntervalSeconds = 1;
 
-// share_ratio_limit and seed_time_limit have no "off" spelling in libtorrent:
-// the comparison is upload * 100 / download < limit and finished time < limit.
-// A zero would mean "reached immediately", so an unlimited value is a limit no
-// real torrent meets. 1,000,000% is a 10,000x ratio; fifty years is longer
-// than any session runs.
+// share_ratio_limit, seed_time_ratio_limit and seed_time_limit have no "off"
+// spelling in libtorrent: a zero would mean "reached immediately", so an
+// unlimited value is a limit no real torrent meets. 1,000,000% is a 10,000x
+// ratio; fifty years is longer than any session runs. The seed-time ratio is
+// libtorrent's third, normally invisible criterion (default 700%): leaving it
+// at that default would mark seeds done behind the user's back.
 constexpr int kNoRatioLimitPercent = 1000000;
 constexpr int kNoSeedTimeLimitSeconds = 50 * 365 * 24 * 60 * 60;
 
@@ -58,6 +59,8 @@ void QueuePolicy::applyTo(lt::settings_pack& pack, const Settings& values) {
     pack.set_int(lt::settings_pack::share_ratio_limit,
                  in.shareRatioPercent > 0 ? in.shareRatioPercent
                                           : kNoRatioLimitPercent);
+    pack.set_int(lt::settings_pack::seed_time_ratio_limit,
+                 kNoRatioLimitPercent);
     pack.set_int(lt::settings_pack::seed_time_limit,
                  in.seedTimeMinutes > 0 ? in.seedTimeMinutes * 60
                                         : kNoSeedTimeLimitSeconds);

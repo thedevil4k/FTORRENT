@@ -9,7 +9,8 @@ All scripts mentioned here are located in the `scripts/` directory.
 ## 🛠️ Prerequisites
 
 ### Windows
-- **Visual Studio 2019 or 2022** with "Desktop development with C++" workload.
+- **Visual Studio 2022** with "Desktop development with C++" workload.
+- **CMake** 3.21 or higher (Windows needs it for `RUNTIME_DEPENDENCIES`).
 - **Automated Setup**: Run `.\scripts\windows\setup-windows.bat` in the project root. This installs vcpkg, all libraries, and NSIS automatically.
 
 ### Linux
@@ -26,16 +27,16 @@ All scripts mentioned here are located in the `scripts/` directory.
 Run the setup script first (only once), then the build script:
 ```powershell
 .\scripts\windows\setup-windows.bat
-.\scripts\windows\compilation\build-win.ps1
+.\scripts\windows\compilation\compile.ps1
 ```
-*The executable will be generated in `build_windows/bin/`.*
+*The executable is built in `build\Release\FTorrent.exe` and copied to the output folder (`D:\FTorrent-compilation` by default; pass `-OutputDir` to change it).*
 
 ### Linux
 Run the following script to compile the project:
 ```bash
 bash ./scripts/linux/compilation/build-linux.sh
 ```
-*The executable will be generated in `build_linux/bin/`.*
+*The executable will be generated in `build_linux/FTorrent`.*
 
 ---
 
@@ -46,7 +47,7 @@ To create the Windows setup program:
 ```powershell
 .\scripts\windows\installers\create-win-installer.ps1
 ```
-*The `.exe` installer will be located in the `build_windows/` folder.*
+*The `.exe` installer and portable ZIP are written by `create-win-installer.ps1` under `build_installer/`.*
 
 ### Linux (Debian/Ubuntu .deb)
 To create a Debian package:
@@ -132,4 +133,4 @@ so and tells you what to install when that is missing too.*
 
 ## 💡 Troubleshooting
 - **Missing Dependencies on Linux**: Run `bash ./scripts/linux/setup/setup-linux.sh` to ensure all libraries are installed.
-- **CMake Cache Issues**: If you experience errors after updating code or dependencies, delete the `build_windows/` or `build_linux/` folders and run the scripts again.
+- **CMake Cache Issues**: If you experience errors after updating code or dependencies, delete the `build/`, `build_installer/` or `build_linux/` folders and run the scripts again.

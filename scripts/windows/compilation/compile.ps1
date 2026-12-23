@@ -126,12 +126,18 @@ else {
 
 # Copy DLLs from vcpkg
 $VcpkgBin = Join-Path $VcpkgRoot "installed\x64-windows\bin"
+if (-not (Test-Path $VcpkgBin)) {
+    # The project uses vcpkg in manifest mode, where each build keeps its
+    # packages under <build>/vcpkg_installed/<triplet>/bin instead of the
+    # classic <vcpkg root>/installed tree.
+    $VcpkgBin = Join-Path $BuildDir "vcpkg_installed\x64-windows\bin"
+}
 if (Test-Path $VcpkgBin) {
     Copy-Item -Path (Join-Path $VcpkgBin "*.dll") -Destination $OutputDir -Force
     Write-Host "  [OK] DLLs copied from vcpkg" -ForegroundColor Green
 }
 else {
-    Write-Host "  [WARNING] vcpkg bin directory not found ($VcpkgBin)" -ForegroundColor Magenta
+    Write-Error "vcpkg bin directory not found ($VcpkgBin); the portable would not start without its DLLs"
 }
 
 # 6/6 Copying assets
@@ -164,7 +170,7 @@ Settings will be stored in:
 Downloaded torrents will be saved to:
   The path configured in Preferences (default: Downloads folder)
 
-For more information, visit: https://github.com/yourusername/FTorrent
+For more information, visit: https://github.com/thedevil4k/FTorrent
 
 Version: $Version
 Compiled: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")

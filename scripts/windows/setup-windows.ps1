@@ -79,6 +79,6 @@ Write-Host ""
 
 Write-Host "=== Setup finalizado ===" -ForegroundColor Green
 Write-Host "Ya puedes compilar el proyecto o crear el instalador:" -ForegroundColor White
-Write-Host "  Para compilar: .\scripts\windows\compilation\build-windows.ps1" -ForegroundColor Gray
+    Write-Host "  Para compilar: .\scripts\windows\compilation\compile.ps1" -ForegroundColor Gray
 Write-Host "  Para el instalador: .\scripts\windows\installers\create-win-installer.ps1" -ForegroundColor Gray
 Write-Host ""

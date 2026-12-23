@@ -92,7 +92,7 @@ Write-Host ""
 Write-Host "=== Instalación completada ===" -ForegroundColor Green
 Write-Host ""
 Write-Host "Ahora puedes compilar el proyecto ejecutando:" -ForegroundColor Yellow
-Write-Host "  .\build.ps1" -ForegroundColor Gray
+    Write-Host "  .\scripts\windows\compilation\compile.ps1" -ForegroundColor Gray
 Write-Host ""
 Write-Host "O manualmente:" -ForegroundColor Yellow
 Write-Host "  mkdir build" -ForegroundColor Gray

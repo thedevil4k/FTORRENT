@@ -235,6 +235,9 @@ void TorrentManager::pauseTorrent(const std::string& hash) {
 
     auto* torrent = findTorrentInternal(hash);
     if (torrent) {
+        // Pausing is also what ends a seed-limit bypass: the next Resume is
+        // judged by the limit again, as the guide promises.
+        torrent->markUserPaused();
         m_session->pauseTorrent(torrent->getHandle());
         torrent->update();
     }
@@ -248,6 +251,7 @@ void TorrentManager::resumeTorrent(const std::string& hash) {
         // Resuming a seed the limit stopped is the user saying "keep seeding":
         // without this it would be paused again on the next tick.
         if (torrent->isSeedLimitReached()) torrent->allowSeedingPastLimit();
+        torrent->markUserResumed();
         m_session->resumeTorrent(torrent->getHandle());
         // Let the queue know the priority was not forgotten while it was
         // paused or newly added with "Start download immediately" unchecked.
@@ -261,6 +265,7 @@ void TorrentManager::pauseAll() {
     std::lock_guard<std::mutex> lock(m_torrentsMutex);
 
     for (auto& torrent : m_torrents) {
+        torrent->markUserPaused();
         m_session->pauseTorrent(torrent->getHandle());
         torrent->update();
     }
@@ -271,6 +276,7 @@ void TorrentManager::resumeAll() {
 
     for (auto& torrent : m_torrents) {
         if (torrent->isSeedLimitReached()) torrent->allowSeedingPastLimit();
+        torrent->markUserResumed();
         m_session->resumeTorrent(torrent->getHandle());
         QueuePolicy::applyPriority(torrent->getHandle(),
                                    torrent->getQueuePriority());
@@ -291,11 +297,26 @@ void TorrentManager::setRamMode(int mode) {
 }
 
 void TorrentManager::applyQueueSettings(const QueuePolicy::Settings& settings) {
-    {
-        std::lock_guard<std::mutex> lock(m_torrentsMutex);
-        m_queueSettings = QueuePolicy::normalized(settings);
+    const QueuePolicy::Settings normalized = QueuePolicy::normalized(settings);
+    if (m_session) m_session->applyQueueSettings(normalized);
+
+    std::lock_guard<std::mutex> lock(m_torrentsMutex);
+    m_queueSettings = normalized;
+    for (auto& torrent : m_torrents) {
+        if (!torrent || !torrent->isSeedLimitReached()) continue;
+        // Raising or disabling the limit releases seeds that were stopped by
+        // it. A seed at or above the new limit stays stopped; a seed the user
+        // paused by hand has already cleared its Seed limit state.
+        if (QueuePolicy::seedLimitReached(torrent->getSeedRatio(),
+                                          torrent->getSeedSeconds(),
+                                          normalized)) {
+            continue;
+        }
+        torrent->clearSeedLimitState();
+        m_session->resumeTorrent(torrent->getHandle());
+        QueuePolicy::applyPriority(torrent->getHandle(),
+                                   torrent->getQueuePriority());
     }
-    if (m_session) m_session->applyQueueSettings(settings);
 }
 
 TorrentItem* TorrentManager::getTorrent(const std::string& hash) {
@@ -475,7 +496,7 @@ void TorrentManager::applyPendingUpdates() {
     std::unordered_map<std::string, const lt::torrent_status*> byHash;
     byHash.reserve(pending.size());
     for (const lt::torrent_status& status : pending) {
-        byHash[TorrentItem::toHex(status.info_hashes.v1)] = &status;
+        byHash[TorrentItem::infoHashHex(status.info_hashes)] = &status;
     }
 
     for (auto& torrent : m_torrents) {
@@ -503,12 +524,19 @@ void TorrentManager::enforceSeedLimits() {
     // IMPORTANT: Caller must hold m_torrentsMutex
     for (auto& item : m_torrents) {
         if (!item || !item->isValid()) continue;
-        if (item->isSeedLimitReached() || item->isSeedLimitBypassed()) continue;
-        const TorrentItem::State state = item->getState();
-        if (state != TorrentItem::State::Seeding &&
-            state != TorrentItem::State::Complete) {
+        if (item->isUserPaused() || item->isSeedLimitReached() ||
+            item->isSeedLimitBypassed()) {
             continue;
         }
+        const TorrentItem::State state = item->getState();
+        // A completed seed can also be Queued: libtorrent's own seed limit may
+        // have paused it while keeping auto_managed, or the active-seed limit
+        // did. Either way it has had enough if the user's limit says so.
+        const bool completedSeed =
+            state == TorrentItem::State::Seeding ||
+            state == TorrentItem::State::Complete ||
+            (state == TorrentItem::State::Queued && item->getProgress() >= 1.0);
+        if (!completedSeed) continue;
         if (!QueuePolicy::seedLimitReached(item->getSeedRatio(),
                                            item->getSeedSeconds(),
                                            m_queueSettings)) {
@@ -517,8 +545,14 @@ void TorrentManager::enforceSeedLimits() {
         // Pause through the session, not the manager's public pauseTorrent(),
         // which would take the lock this tick already holds. Unsetting
         // auto_managed is what keeps libtorrent's queue from restarting it.
-        item->setSeedLimitReached(true);
-        m_session->pauseTorrent(item->getHandle());
+        try {
+            m_session->pauseTorrent(item->getHandle());
+            item->setSeedLimitReached(true);
+        } catch (const std::exception&) {
+            // The handle went stale between sync and this call (a removal in
+            // progress). The next sync drops the row; do not let an exception
+            // escape the FLTK timer and do not mark it as limit-stopped.
+        }
     }
 }
 
@@ -568,7 +602,7 @@ void TorrentManager::syncTorrentsInternal() {
     byHash.reserve(handles.size());
     for (const auto& handle : handles) {
         if (!handle.is_valid()) continue;
-        byHash[TorrentItem::toHex(handle.info_hashes().v1)] = handle;
+        byHash[TorrentItem::infoHashHex(handle.info_hashes())] = handle;
     }
 
     // 1. Remove the items the session no longer has.

@@ -7,7 +7,7 @@ This guide provides instructions for building FTorrent as a distributable packag
 FTorrent uses **CMake** and **CPack** to generate native installers automatically.
 
 ### Prerequisites (All Platforms)
-- **CMake 3.15+**
+- **CMake 3.15+** (**3.21+ on Windows**, where `RUNTIME_DEPENDENCIES` packages the DLLs)
 - **vcpkg** (Cross-platform package manager)
 - **Compiler** (MSVC on Windows, GCC/Clang on Linux)
 
@@ -15,7 +15,7 @@ FTorrent uses **CMake** and **CPack** to generate native installers automaticall
 
 ## 🪟 Windows Deployment
 
-### 1. Build Architectures (32-bit & 64-bit)
+### 1. Build Architectures (x64 & ARM64)
 
 Open a terminal (PowerShell or CMD) and run:
 
@@ -27,11 +27,11 @@ cmake .. -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPK
 cmake --build . --config Release
 ```
 
-**For 32-bit (x86):**
+**For ARM64:**
 ```powershell
-mkdir build32
-cd build32
-cmake .. -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x86-windows
+mkdir build_arm64
+cd build_arm64
+cmake .. -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=arm64-windows
 cmake --build . --config Release
 ```
 
@@ -114,7 +114,7 @@ CMake DragNDrop packaging, but it is not a supported build.
 These are worth checking before a release, because a regression here is silent:
 
 - Security analysis runs before the download: metadata first, and provider lookups only when a user clicks a shield.
-- No file, name or torrent is ever uploaded. VirusTotal and MalwareBazaar receive a SHA-256 and nothing else.
+- No file, name or torrent is uploaded unless the user presses **Upload to VirusTotal** (or opts into automatic upload) and confirms. Hash lookups send only a SHA-256; the opt-in upload of a quarantined file is the one exception.
 - API keys never reach `settings.ini`: Windows DPAPI, or a 0600 file under the config directory on Linux.
 - Archive preflight pieces go to a temporary directory under the config folder and are deleted when the read ends. Nothing is written to the download folder.
 - The network monitor records engine events only; there is no packet capture in this build.
@@ -122,7 +122,7 @@ These are worth checking before a release, because a regression here is silent:
 ## ✅ Release checklist
 
 1. Bump `project(FTorrent VERSION ...)` in `CMakeLists.txt`. That number becomes the user agents through `src/Version.h`; nothing else needs editing. `security_events` fails if the definition did not reach the source.
-2. `ctest --test-dir build --output-on-failure -LE network` must be green. That is every suite except `flows`, which talks to trackers and search engines.
+2. `ctest --test-dir build --output-on-failure -LE network` must be green. That excludes every suite labelled `network`: `flows`, `filelist_network`, `archive_preflight_network`, `torrent_file_hash` and the manual `virustotal_live`.
 3. Check the packaged binary shows the right version: Preferences ▸ Advanced shows the tracker user agent, and it should read `FTORRENT <version>`.
 4. Update "What changed recently" in `README.md` and the version line in the docs that quote it.
 

@@ -29,7 +29,8 @@ TorrentItem::TorrentItem(const lt::torrent_handle& handle)
     , m_completedTime(0)
     , m_seedLimitReached(false)
     , m_seedLimitBypassed(false)
-    , m_queuePriority(QueuePolicy::Priority::Normal) {
+    , m_queuePriority(QueuePolicy::Priority::Normal)
+    , m_userPaused(false) {
     if (m_handle.is_valid()) {
         update();
     }
@@ -65,7 +66,7 @@ void TorrentItem::updateFromStatus(const lt::torrent_status& status) {
         //
         // It never changes, so it is computed once per torrent instead of
         // allocating a 40-character string on every tick.
-        if (m_hash.empty()) m_hash = toHex(m_handle.info_hashes().v1);
+        if (m_hash.empty()) m_hash = infoHashHex(m_handle.info_hashes());
 
         // Size info
         m_totalSize = status.total_wanted;
@@ -111,6 +112,7 @@ void TorrentItem::clearRates() {
 
 std::string TorrentItem::getStateString() const {
     std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_state == State::Error) return "Error";
     if (m_seedLimitReached) return "Seed limit";
     switch (m_state) {
         case State::Queued:
@@ -133,6 +135,7 @@ std::string TorrentItem::getStateString() const {
 }
 
 int TorrentItem::getETA() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (m_state != State::Downloading || m_downloadRate <= 0) {
         return -1; // No ETA
     }
@@ -195,6 +198,29 @@ void TorrentItem::allowSeedingPastLimit() {
     m_seedLimitBypassed = true;
 }
 
+void TorrentItem::clearSeedLimitState() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_seedLimitReached = false;
+    m_seedLimitBypassed = false;
+}
+
+bool TorrentItem::isUserPaused() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_userPaused;
+}
+
+void TorrentItem::markUserPaused() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_userPaused = true;
+    m_seedLimitReached = false;
+    m_seedLimitBypassed = false;
+}
+
+void TorrentItem::markUserResumed() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_userPaused = false;
+}
+
 QueuePolicy::Priority TorrentItem::getQueuePriority() const {
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_queuePriority;
@@ -206,7 +232,11 @@ void TorrentItem::setQueuePriority(QueuePolicy::Priority priority) {
 }
 
 void TorrentItem::updateState(const lt::torrent_status& status) {
-    if (status.flags & lt::torrent_flags::paused) {
+    if (m_userPaused) {
+        // Until the engine has applied the pause, the status can still say the
+        // torrent is downloading or seeding. The user's Pause wins that tick.
+        m_state = State::Paused;
+    } else if (status.flags & lt::torrent_flags::paused) {
         // Libtorrent's auto-managed queue pauses a torrent that is waiting for
         // a slot while keeping auto_managed set; that is "Queued", not a pause
         // the user asked for. Without this distinction a queued row looked
@@ -251,6 +281,19 @@ std::string TorrentItem::toHex(const lt::sha1_hash& hash) {
     std::string result;
     result.clear();
     for (unsigned char c : hash) {
+        result.push_back(hex[c >> 4]);
+        result.push_back(hex[c & 0xf]);
+    }
+    return result;
+}
+
+std::string TorrentItem::infoHashHex(const lt::info_hash_t& hashes) {
+    if (hashes.has_v1()) return toHex(hashes.v1);
+    if (!hashes.has_v2()) return {};
+    static const char hex[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(64);
+    for (unsigned char c : hashes.v2) {
         result.push_back(hex[c >> 4]);
         result.push_back(hex[c & 0xf]);
     }

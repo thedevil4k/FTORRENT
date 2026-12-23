@@ -89,7 +89,8 @@ void MainWindow::showCreateTorrentDialog() {
 void MainWindow::showPreferencesDialog() {
     PreferencesDialog* dlg = new PreferencesDialog();
 
-    if (dlg->show_modal()) {
+    const bool saved = dlg->show_modal();
+    if (saved) {
         // Settings were saved, might need to apply some changes
         auto& settings = SettingsManager::instance();
         m_censored = settings.getIpCensored();
@@ -97,10 +98,13 @@ void MainWindow::showPreferencesDialog() {
         updateCensorButtonState();
         updateStatusBar();
         updateUI();
-        // Queue limits and seed limits apply at once: the manager keeps a
-        // copy for its seed check and pushes the same values to libtorrent.
-        if (m_manager) m_manager->applyQueueSettings(QueuePolicy::load());
     }
+
+    // OK and Apply both save settings.ini before the window closes, and Apply
+    // does not make show_modal() return true; read the file that is now on
+    // disk, so a queue change applied with Apply (then Cancel) still reaches
+    // the live session. A plain Cancel only re-reads the previous values.
+    if (m_manager) m_manager->applyQueueSettings(QueuePolicy::load());
 
     delete dlg;
 }

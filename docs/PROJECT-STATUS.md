@@ -564,13 +564,12 @@ FLTK on Linux dropped the worker's `Fl::awake()` and the test timed out with an
 empty error. The same code failed identically before this change, which is how
 it was told apart from a regression; with the lock it passes on both platforms.
 
-Static analysis is cppcheck 2.19 over `src` and `tests`
-(`--enable=warning,performance,portability`): no findings after the fixes below
-and three documented suppressions, listed with their reasons in
-`cppcheck-suppressions.txt`. `clang-tidy` is not installed on this machine and
-no package under `C:/msys64/mingw64/bin` provides it, so that half of the gate
-still needs a machine that has it; TSan still only reports inside
-libcrypto/libtorrent teardown, as recorded in phase 1.
+Static analysis is two halves over `src` and `tests`: cppcheck 2.19
+(`--enable=warning,performance,portability`, three documented suppressions in
+`cppcheck-suppressions.txt`) and clang-tidy 21 with the check list and reasons
+in `.clang-tidy`. Both report nothing and both run in the CI `quality` job on
+every push. TSan still only reports inside libcrypto/libtorrent teardown, as
+recorded in phase 1.
 
 Each of those fixes was read against the code it replaced, and every call
 site was followed:

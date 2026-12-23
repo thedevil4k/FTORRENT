@@ -128,10 +128,12 @@ int MainWindow::win_event_handler(int) {
                 win->show();
                 SetForegroundWindow(fl_xid(win));
             } else if (id == 2) {
-                // Actual exit from program
+                // Actual exit from program. Ask FLTK to end its loop so main()
+                // runs the ordered shutdown (probe and worker joins, session
+                // shutdown, resume data and settings). exit(0) skipped all of
+                // it while libtorrent threads were still alive.
                 win->removeTrayIcon();
-                // Close the session and exit
-                exit(0);
+                Fl::program_should_quit(1);
             } else if (id == 3) {
                 // Pause all (Optional: could be implemented in manager)
                 if (win->m_manager) {

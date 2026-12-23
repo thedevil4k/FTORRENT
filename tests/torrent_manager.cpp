@@ -190,6 +190,19 @@ int main() {
         testsupport::ok(!item.isSeedLimitReached() &&
                             item.isSeedLimitBypassed(),
                         "an explicit resume keeps it seeding past the limit");
+
+        lt::sha1_hash v1;
+        v1[0] = 0x12;
+        lt::sha256_hash v2;
+        v2[0] = 0xab;
+        testsupport::ok(TorrentItem::infoHashHex(lt::info_hash_t(v1, v2)) ==
+                            TorrentItem::toHex(v1),
+                        "a hybrid torrent keeps its v1 hash as the identity");
+        const std::string onlyV2 =
+            TorrentItem::infoHashHex(lt::info_hash_t(v2));
+        testsupport::ok(onlyV2.size() == 64 && onlyV2.compare(0, 2, "ab") == 0,
+                        "a v2-only torrent gets its full v2 hash, not all "
+                        "zeroes");
     }
 
     testsupport::section("the active limit queues torrents in priority order");
@@ -251,7 +264,6 @@ int main() {
 
             const std::string highHash = magnetHash(high);
             queue.pauseTorrent(highHash);
-            TorrentItem* next = nullptr;
             bool normalStarted = false;
             for (int i = 0; i < 160 && !normalStarted; ++i) {
                 queue.update();
@@ -266,7 +278,10 @@ int main() {
             testsupport::ok(normalStarted,
                             "pausing the active torrent lets the queued Normal "
                             "one start before Low");
-            (void)next;
+            lowItem = queue.getTorrent(magnetHash(low));
+            testsupport::ok(lowItem && lowItem->getState() ==
+                                           TorrentItem::State::Queued,
+                            "Low is still waiting while Normal fills the slot");
         }
 
         for (const std::string& m : {normal, high, low}) {
@@ -341,7 +356,7 @@ int main() {
         saved.info_hashes = saved.ti->info_hashes();
         saved.total_uploaded = 100;
         saved.total_downloaded = 100;
-        const std::string hash = TorrentItem::toHex(saved.info_hashes.v1);
+        const std::string hash = TorrentItem::infoHashHex(saved.info_hashes);
         {
             const std::vector<char> resume = lt::write_resume_data_buf(saved);
             std::ofstream out(torrentsDir / (hash + ".fastresume"),
@@ -377,6 +392,39 @@ int main() {
                         "the row says it was the seed limit, not a manual "
                         "pause");
         if (seed) {
+            // Raising the limit past the current ratio releases the seed that
+            // was stopped by it. Lowering it again stops the seed once more.
+            settings.setSeedRatioLimitPercent(200);
+            settings.save();
+            seedManager.applyQueueSettings(QueuePolicy::load());
+            bool released = false;
+            for (int i = 0; i < 160 && !released; ++i) {
+                seedManager.update();
+                seed = seedManager.getTorrent(hash);
+                released = seed && !seed->isSeedLimitReached() &&
+                           (seed->getState() == TorrentItem::State::Seeding ||
+                            seed->getState() == TorrentItem::State::Complete);
+                if (!released)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            testsupport::ok(
+                released, "raising the ratio limit releases the stopped seed");
+
+            settings.setSeedRatioLimitPercent(50);
+            settings.save();
+            seedManager.applyQueueSettings(QueuePolicy::load());
+            bool stoppedAgain = false;
+            for (int i = 0; i < 160 && !stoppedAgain; ++i) {
+                seedManager.update();
+                seed = seedManager.getTorrent(hash);
+                stoppedAgain = seed && seed->isSeedLimitReached() &&
+                               seed->getState() == TorrentItem::State::Paused;
+                if (!stoppedAgain)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            testsupport::ok(stoppedAgain,
+                            "lowering the limit again stops the seed");
+
             seedManager.resumeTorrent(hash);
             bool resumed = false;
             for (int i = 0; i < 160 && !resumed; ++i) {
@@ -389,6 +437,35 @@ int main() {
                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
             }
             testsupport::ok(resumed, "Resume keeps it seeding past the limit");
+
+            // A Pause ends the bypass: the next Resume is judged by the limit
+            // again, as the guide and the Preferences note say.
+            seedManager.pauseTorrent(hash);
+            bool paused = false;
+            for (int i = 0; i < 120 && !paused; ++i) {
+                seedManager.update();
+                seed = seedManager.getTorrent(hash);
+                paused =
+                    seed && seed->getState() == TorrentItem::State::Paused &&
+                    !seed->isSeedLimitReached() && !seed->isSeedLimitBypassed();
+                if (!paused)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            testsupport::ok(paused,
+                            "Pause clears the bypass and the Seed limit flag");
+
+            seedManager.resumeTorrent(hash);
+            bool limitedAgain = false;
+            for (int i = 0; i < 160 && !limitedAgain; ++i) {
+                seedManager.update();
+                seed = seedManager.getTorrent(hash);
+                limitedAgain = seed && seed->isSeedLimitReached() &&
+                               seed->getState() == TorrentItem::State::Paused;
+                if (!limitedAgain)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            testsupport::ok(limitedAgain,
+                            "after Pause then Resume the limit stops it again");
             seedManager.removeTorrent(hash, false);
         }
         seedManager.shutdown();

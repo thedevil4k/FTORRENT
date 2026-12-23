@@ -144,6 +144,8 @@ int main() {
             "the default queue limits reach the session");
         testsupport::ok(
             active.get_int(lt::settings_pack::share_ratio_limit) == 200 &&
+                active.get_int(lt::settings_pack::seed_time_ratio_limit) ==
+                    1000000 &&
                 active.get_int(lt::settings_pack::seed_time_limit) ==
                     24 * 60 * 60 &&
                 active.get_int(lt::settings_pack::auto_manage_interval) == 1,

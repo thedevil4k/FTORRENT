@@ -81,6 +81,11 @@ int main() {
         testsupport::ok(pack.get_int(lt::settings_pack::seed_time_limit) ==
                             30 * 60,
                         "the seed-time limit is sent in seconds");
+        testsupport::ok(
+            pack.get_int(lt::settings_pack::seed_time_ratio_limit) == 1000000,
+            "libtorrent's hidden seed-time ratio (default 700%) is neutralised "
+            "so "
+            "only the user's limits count");
         testsupport::ok(pack.get_int(lt::settings_pack::auto_manage_interval) ==
                             1,
                         "the queue is re-evaluated every second, not every 30");
@@ -108,8 +113,8 @@ int main() {
             ratio > 0 && time > 0,
             "an off seed limit is a limit no real seed reaches, not "
             "zero (zero would mean 'already done')");
-        testsupport::ok(ratio >= 100000 && time >= 50 * 365 * 24 * 60 * 60,
-                        "the sentinels are far beyond a real seed");
+        testsupport::ok(ratio == 1000000 && time == 50 * 365 * 24 * 60 * 60,
+                        "the sentinels are the intended values");
     }
 
     testsupport::section("a seed has reached its limit at the boundary");

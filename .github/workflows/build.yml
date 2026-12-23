@@ -17,7 +17,7 @@ on:
 
 jobs:
   release:
-    needs: [build-windows, build-linux, build-arch, quality]
+    needs: [build-windows, build-linux, build-arch, quality, test-windows]
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
@@ -278,6 +278,18 @@ jobs:
         sudo apt-get install -y clang-tidy
         mapfile -t files < <(git ls-files 'src/*.cpp')
         clang-tidy -p build_quality --quiet "${files[@]}"
+
+    - name: Static analysis with cppcheck
+      # The other half of the gate in AGENTS.md, which was documented but
+      # never run here. The version on Ubuntu 24.04 is the one the tree was
+      # checked with (cppcheck 2.19).
+      run: |
+        sudo apt-get install -y cppcheck
+        cppcheck --std=c++20 --enable=warning,performance,portability \
+          --inline-suppr --suppress=missingIncludeSystem \
+          --suppress=unusedFunction \
+          --suppressions-list=cppcheck-suppressions.txt \
+          --error-exitcode=1 -I src src tests
 
     - name: Run the offline tests
       # The same suite the `test` job runs, on a build whose warnings were

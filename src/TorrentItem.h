@@ -140,6 +140,15 @@ public:
     bool isSeedLimitBypassed() const;
     void setSeedLimitReached(bool reached);
     void allowSeedingPastLimit();
+    // An explicit Pause re-arms the limit: the bypass ends and the row no
+    // longer says Seed limit, so the next Resume is judged by the limit again.
+    void clearSeedLimitState();
+    // A pause the user asked for. It wins over the status current until the
+    // engine applies the pause, so the manager cannot mistake that tick for an
+    // active seed and flag it as Seed limit again.
+    bool isUserPaused() const;
+    void markUserPaused();
+    void markUserResumed();
 
     // The queue priority chosen when the torrent was added. It is reapplied
     // when an explicit pause/resume puts the torrent back in the queue.
@@ -197,6 +206,10 @@ public:
 
     // Utility
     static std::string toHex(const lt::sha1_hash& hash);
+    // The torrent's identity in the manager: its v1 hash when it has one (hex,
+    // as before), otherwise its full v2 hash. A v2-only torrent used to get the
+    // all-zero v1 hash and collide with every other v2-only torrent.
+    static std::string infoHashHex(const lt::info_hash_t& hashes);
 
 private:
     lt::torrent_handle m_handle;
@@ -232,6 +245,7 @@ private:
     bool m_seedLimitReached;
     bool m_seedLimitBypassed;
     QueuePolicy::Priority m_queuePriority;
+    bool m_userPaused;
 
     void updateState(const lt::torrent_status& status);
     State convertState(lt::torrent_status::state_t ltState) const;

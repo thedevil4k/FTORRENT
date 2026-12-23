@@ -12,16 +12,20 @@
 #include "SettingsManager.h"
 #include "TorrentFileList.h"
 #include "test_support.h"
+#include "torrent_fixture.h"
 
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Check_Browser.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Widget.H>
 
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -340,6 +344,41 @@ int main() {
         settings.setProtectedDownloadFolder("");
         settings.save();
     }
+
+    testsupport::section("Priority and Start immediately reach the result");
+    {
+        const fs::path priorityRoot =
+            fs::temp_directory_path() / "ftorrent-add-dialog-priority";
+        const fs::path torrentPath =
+            testsupport::writeTestTorrent(priorityRoot);
+        AddTorrentDialog dialog;
+        dialog.setTorrentPath(torrentPath.string());
+        testsupport::forceLayout(&dialog);
+
+        Fl_Choice* priority = nullptr;
+        Fl_Check_Button* startNow = dynamic_cast<Fl_Check_Button*>(
+            byLabel(&dialog, "Start download immediately"));
+        Fl_Button* ok = dynamic_cast<Fl_Button*>(byLabel(&dialog, "OK"));
+        std::function<void(Fl_Widget*)> findChoice = [&](Fl_Widget* w) {
+            if (auto* c = dynamic_cast<Fl_Choice*>(w)) priority = c;
+            if (Fl_Group* g = w->as_group())
+                for (int i = 0; i < g->children(); ++i) findChoice(g->child(i));
+        };
+        findChoice(&dialog);
+        testsupport::ok(priority && startNow && ok,
+                        "the priority choice, start checkbox and OK exist");
+        if (priority && startNow && ok) {
+            priority->value(1); // High in the dialog's menu order
+            startNow->value(0);
+            ok->do_callback();
+            testsupport::ok(dialog.getPriority() == QueuePolicy::Priority::High,
+                            "the High choice becomes High for the queue");
+            testsupport::ok(!dialog.getStartImmediately(),
+                            "unchecking Start immediately is kept");
+        }
+        fs::remove_all(priorityRoot, ec);
+    }
+
     fs::remove_all(protectedFolder, ec);
     testsupport::removeScratchConfig("add_torrent_archive");
     return testsupport::report("add_torrent_dialog");

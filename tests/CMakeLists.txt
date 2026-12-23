@@ -355,7 +355,8 @@ set_tests_properties(file_hash http_client security_analyzer security_keys
     antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
     ip_blocklist network_binding authenticode archive_sandbox engine_catalogue public_ip single_instance torrent_session
     torrent_manager queue_policy engine_benchmark open_folder PROPERTIES LABELS "unit")
-set_tests_properties(search_parse filelist format PROPERTIES LABELS "unit")
+set_tests_properties(search_parse filelist format search_scope
+    PROPERTIES LABELS "unit")
 # The swarm probe: real trackers, real DHT, real .torrent downloads.
 set_tests_properties(filelist_network PROPERTIES LABELS "network")
 # The loopback archive check: a real libtorrent session and a real peer, but

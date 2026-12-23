@@ -32,7 +32,8 @@ for arg in "$@"; do
     case "$arg" in
         --clean) CLEAN=1 ;;
         --all)   ALL=1 ;;
-        -*)      echo "Unknown option: $arg" >&2; exit 2 ;;
+        # Everything else goes to ctest: -R <regex>, -V, -j and so on are
+        # documented above, and rejecting them here made those examples fail.
         *)       CTEST_ARGS+=("$arg") ;;
     esac
 done

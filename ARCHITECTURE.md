@@ -193,6 +193,9 @@ headless:
 | `antivirus_exclusion` | the exclusion match by whole path component, separators and case, and the platform probe's honest "not available" |
 | `single_instance` | one process per configuration directory: the first gets the lock, the second is refused with a reason |
 | `torrent_session` | a real session adds a torrent and writes its resume data on shutdown (no peers, no network) |
+| `queue_policy` | the queue defaults and clamped ranges, zero as unlimited, the mapping to libtorrent's active and seed keys, the ratio/time hard-stop boundary and the settings round-trip |
+| `torrent_manager` | one torrent listed once, rates from one snapshot, Queued versus Paused; a High/Normal/Low queue with one active slot, a paused add, and a restored 1.00x seed paused at a 50% ratio limit, released by raising the limit and stopped again by Pause then Resume |
+| `preferences_dialog` | the General, Connection, BitTorrent, Queue and Advanced controls reach the settings they own; no two widgets on the same tab overlap; the Queue tab opens on the defaults and stores new limits on OK |
 | `open_folder` | the POSIX opener receives a path as one argument and no shell interprets it (skipped where it is not xdg-open) |
 
 They link `ftorrent_core`, the same object library the app is built from, so a

@@ -1,4 +1,5 @@
 #include "SettingsManager.h"
+#include "QueuePolicy.h"
 #include "SystemUtils.h"
 #include "Version.h"
 #include <fstream>
@@ -167,13 +168,14 @@ void SettingsManager::setDefaults() {
     setNATPMPEnabled(true);
     setPeerEncryptionPolicy(1);
 
-    // Download queue. These are QueuePolicy::defaults(); an older settings
-    // file without them falls back to the same values in the getters.
-    setMaxActiveDownloads(3);
-    setMaxActiveSeeds(5);
-    setMaxActiveTorrents(15);
-    setSeedRatioLimitPercent(200);
-    setSeedTimeLimitMinutes(24 * 60);
+    // Download queue. QueuePolicy owns the defaults; an older settings file
+    // without these keys falls back to the same values in the getters below.
+    const QueuePolicy::Settings queueDefaults = QueuePolicy::defaults();
+    setMaxActiveDownloads(queueDefaults.activeDownloads);
+    setMaxActiveSeeds(queueDefaults.activeSeeds);
+    setMaxActiveTorrents(queueDefaults.activeTorrents);
+    setSeedRatioLimitPercent(queueDefaults.shareRatioPercent);
+    setSeedTimeLimitMinutes(queueDefaults.seedTimeMinutes);
 
     // UI
     setWindowWidth(1024);
@@ -409,7 +411,8 @@ void SettingsManager::setPeerEncryptionPolicy(int policy) {
 // Download queue. The fallback is the default a fresh install gets; QueuePolicy
 // is the owner of the range and of the mapping to libtorrent.
 int SettingsManager::getMaxActiveDownloads() const {
-    return getInt("MaxActiveDownloads", 3);
+    return getInt("MaxActiveDownloads",
+                  QueuePolicy::defaults().activeDownloads);
 }
 
 void SettingsManager::setMaxActiveDownloads(int active) {
@@ -417,7 +420,7 @@ void SettingsManager::setMaxActiveDownloads(int active) {
 }
 
 int SettingsManager::getMaxActiveSeeds() const {
-    return getInt("MaxActiveSeeds", 5);
+    return getInt("MaxActiveSeeds", QueuePolicy::defaults().activeSeeds);
 }
 
 void SettingsManager::setMaxActiveSeeds(int active) {
@@ -425,7 +428,7 @@ void SettingsManager::setMaxActiveSeeds(int active) {
 }
 
 int SettingsManager::getMaxActiveTorrents() const {
-    return getInt("MaxActiveTorrents", 15);
+    return getInt("MaxActiveTorrents", QueuePolicy::defaults().activeTorrents);
 }
 
 void SettingsManager::setMaxActiveTorrents(int active) {
@@ -433,7 +436,8 @@ void SettingsManager::setMaxActiveTorrents(int active) {
 }
 
 int SettingsManager::getSeedRatioLimitPercent() const {
-    return getInt("SeedRatioLimitPercent", 200);
+    return getInt("SeedRatioLimitPercent",
+                  QueuePolicy::defaults().shareRatioPercent);
 }
 
 void SettingsManager::setSeedRatioLimitPercent(int percent) {
@@ -441,7 +445,8 @@ void SettingsManager::setSeedRatioLimitPercent(int percent) {
 }
 
 int SettingsManager::getSeedTimeLimitMinutes() const {
-    return getInt("SeedTimeLimitMinutes", 24 * 60);
+    return getInt("SeedTimeLimitMinutes",
+                  QueuePolicy::defaults().seedTimeMinutes);
 }
 
 void SettingsManager::setSeedTimeLimitMinutes(int minutes) {

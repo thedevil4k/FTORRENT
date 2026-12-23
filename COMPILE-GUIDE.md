@@ -46,9 +46,6 @@ Complete PowerShell script with validation, DLL copying, assets bundling, and po
    ```powershell
    .\scripts\windows\compilation\compile.ps1 -OutputDir "D:\FTorrent-compilation"
    ```
-   ```powershell
-   .\scripts\windows\compilation\compile.ps1 -OutputDir "D:\FTorrent-compilation"
-   ```
 
 3. **Wait for it to finish** (1-5 minutes the first time)
 
@@ -81,8 +78,12 @@ Complete PowerShell script with validation, DLL copying, assets bundling, and po
 
 5. **Copy necessary DLLs:**
    ```batch
-   xcopy /Y C:\vcpkg\installed\x64-windows\bin\*.dll Release\
+   xcopy /Y build\vcpkg_installed\x64-windows\bin\*.dll Release\
    ```
+   With vcpkg in manifest mode the DLLs live under the build's
+   `vcpkg_installed\x64-windows\bin`; a classic vcpkg install keeps them in
+   `C:\vcpkg\installed\x64-windows\bin`. The packaged build resolves them with
+   CMake's `RUNTIME_DEPENDENCIES` instead of copying every file by hand.
 
 ---
 
@@ -177,7 +178,7 @@ cd C:\vcpkg
 
 **Solution:**
 1. Ensure you run from the compilation folder
-2. Or copy all DLLs from `C:\vcpkg\installed\x64-windows\bin\`
+2. Or copy all DLLs from `build\vcpkg_installed\x64-windows\bin\` (manifest mode) or `C:\vcpkg\installed\x64-windows\bin\` (classic mode)
 3. The `compile.ps1` script does this automatically
 
 ---
@@ -229,7 +230,7 @@ chmod +x scripts/linux/compilation/build-linux.sh
 ./scripts/linux/compilation/build-linux.sh
 ```
 
-The executable will be located in `build_linux/bin/FTorrent`.
+The executable will be located in `build_linux/FTorrent`.
 
 ### 3. Creating Installers (.deb / .rpm)
 
@@ -312,7 +313,7 @@ cmake --build . --config Debug
 
 - [ ] Run the automated setup (`.\scripts\windows\setup-windows.bat`)
 - [ ] Visual Studio 2019+ installed
-- [ ] CMake 3.15+ installed
+- [ ] CMake 3.15+ installed (3.21+ on Windows, for `RUNTIME_DEPENDENCIES`)
 - [ ] Git installed (optional but recommended)
 
 ---

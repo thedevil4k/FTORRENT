@@ -1,6 +1,7 @@
 # Dependencies
 
-FTorrent is C++20 and builds with CMake 3.15 or newer.
+FTorrent is C++20 and builds with CMake 3.15 or newer (3.21 or newer on
+Windows, where `RUNTIME_DEPENDENCIES` packages the DLLs).
 
 ## Supported platforms
 

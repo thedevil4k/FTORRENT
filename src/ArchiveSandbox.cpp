@@ -184,7 +184,11 @@ int ArchiveSandbox::runHelper(int argc, char** argv) {
         rlimit limit{};
         limit.rlim_cur = static_cast<rlim_t>(kHelperMemoryLimit);
         limit.rlim_max = static_cast<rlim_t>(kHelperMemoryLimit);
-        (void)::setrlimit(RLIMIT_AS, &limit);
+        if (::setrlimit(RLIMIT_AS, &limit) != 0) {
+            // A read without the cap is exactly what this helper exists to
+            // avoid; fail the read rather than run it unbounded.
+            return 70;
+        }
     }
 #endif
 
@@ -193,9 +197,9 @@ int ArchiveSandbox::runHelper(int argc, char** argv) {
     // something in it tried to. CLONE_NEWUSER is what lets an unprivileged
     // process ask for it; when the kernel or the container refuses, the read
     // still happens and the report says the isolation is not there.
-    if (::unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0) {
-        // Nothing to do: the report records the answer honestly below.
-    }
+    // Best effort: when the kernel or the container refuses, the read still
+    // happens; the report does not claim a namespace it did not get.
+    (void)::unshare(CLONE_NEWUSER | CLONE_NEWNET);
 #endif
 
     const QuarantineArchiveReport report =
@@ -306,6 +310,7 @@ ArchiveSandbox::inspect(const std::string& archivePath,
 
     QuarantineArchiveReport report;
     bool helperRan = false;
+    bool capsFailed = false;
 
 #ifdef _WIN32
     // Quoted arguments: both paths come from the system and can contain
@@ -356,6 +361,7 @@ ArchiveSandbox::inspect(const std::string& archivePath,
         // cannot allocate past the limit and cannot start children of its own,
         // and the OS enforces both.
         HANDLE job = CreateJobObjectA(nullptr, nullptr);
+        bool capsApplied = false;
         if (job) {
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
             limits.BasicLimitInformation.LimitFlags =
@@ -363,32 +369,42 @@ ArchiveSandbox::inspect(const std::string& archivePath,
                 JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
             limits.ProcessMemoryLimit = kHelperMemoryLimit;
             limits.BasicLimitInformation.ActiveProcessLimit = 1;
-            (void)SetInformationJobObject(job,
-                                          JobObjectExtendedLimitInformation,
-                                          &limits, sizeof(limits));
-            (void)AssignProcessToJobObject(job, process.hProcess);
+            const BOOL configured =
+                SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                        &limits, sizeof(limits));
+            const BOOL assigned =
+                configured && AssignProcessToJobObject(job, process.hProcess);
+            capsApplied = assigned != FALSE;
         }
-        ResumeThread(process.hThread);
+        if (!capsApplied) {
+            // Running without a job object would mean no memory limit and no
+            // one-process limit. Fail closed: kill the suspended child before
+            // it executes a single instruction.
+            capsFailed = true;
+            TerminateProcess(process.hProcess, 1);
+        } else {
+            ResumeThread(process.hThread);
 
-        // Polled rather than one long wait, so a cancelled read stops the
-        // helper instead of leaving it to finish on its own.
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(kHelperTimeoutMs);
-        bool finished = false;
-        while (std::chrono::steady_clock::now() < deadline) {
-            if (cancelled && cancelled->load()) break;
-            const DWORD waited = WaitForSingleObject(process.hProcess, 20);
-            if (waited == WAIT_OBJECT_0) {
-                finished = true;
-                break;
+            // Polled rather than one long wait, so a cancelled read stops the
+            // helper instead of leaving it to finish on its own.
+            const auto deadline = std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(kHelperTimeoutMs);
+            bool finished = false;
+            while (std::chrono::steady_clock::now() < deadline) {
+                if (cancelled && cancelled->load()) break;
+                const DWORD waited = WaitForSingleObject(process.hProcess, 20);
+                if (waited == WAIT_OBJECT_0) {
+                    finished = true;
+                    break;
+                }
+                if (waited != WAIT_TIMEOUT) break;
             }
-            if (waited != WAIT_TIMEOUT) break;
+            helperRan = finished;
+            // A helper that outlived its budget, or whose read was cancelled,
+            // is killed: a reader stuck on a crafted archive must not keep a
+            // process alive forever.
+            if (!finished) TerminateProcess(process.hProcess, 1);
         }
-        helperRan = finished;
-        // A helper that outlived its budget, or whose read was cancelled, is
-        // killed: a reader stuck on a crafted archive must not keep a process
-        // alive forever.
-        if (!finished) TerminateProcess(process.hProcess, 1);
         if (job) CloseHandle(job);
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
@@ -445,6 +461,12 @@ ArchiveSandbox::inspect(const std::string& archivePath,
     }
 #endif
 
+    if (capsFailed) {
+        failed.message = "The archive was not read: the helper's memory limit "
+                         "could not be applied.";
+        fs::remove(reportPath, ec);
+        return failed;
+    }
     if (!helperRan) {
         failed.message = "The archive was not read: the helper process did "
                          "not finish.";

@@ -289,16 +289,23 @@ bool TorrentSession::addTorrentFile(const std::string& torrentFile,
             }
         }
 
-        // Add flags for better handling
-        params.flags |= lt::torrent_flags::auto_managed |
-                        lt::torrent_flags::duplicate_is_error;
+        // Add flags for better handling. startPaused clears auto_managed at
+        // once so the torrent is paused from its first status, not only after
+        // add_torrent_alert arrives.
+        params.flags |= lt::torrent_flags::duplicate_is_error;
+        if (startPaused) {
+            params.flags |= lt::torrent_flags::paused;
+            params.flags &= ~lt::torrent_flags::auto_managed;
+        } else {
+            params.flags |= lt::torrent_flags::auto_managed;
+        }
         applyPeerExchange(params);
 
         // The handle only exists once libtorrent accepts the add, so the
         // chosen priority waits for add_torrent_alert keyed by info hash.
         if (params.ti) {
             const std::string hash =
-                TorrentItem::toHex(params.ti->info_hashes().v1);
+                TorrentItem::infoHashHex(params.ti->info_hashes());
             if (!hash.empty()) {
                 std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
                 m_addPriorities[hash] = PendingAdd{priority, startPaused};
@@ -353,11 +360,16 @@ bool TorrentSession::addMagnetLink(const std::string& magnetLink,
             }
         }
 
-        params.flags |= lt::torrent_flags::auto_managed |
-                        lt::torrent_flags::duplicate_is_error;
+        params.flags |= lt::torrent_flags::duplicate_is_error;
+        if (startPaused) {
+            params.flags |= lt::torrent_flags::paused;
+            params.flags &= ~lt::torrent_flags::auto_managed;
+        } else {
+            params.flags |= lt::torrent_flags::auto_managed;
+        }
         applyPeerExchange(params);
 
-        const std::string hash = TorrentItem::toHex(params.info_hashes.v1);
+        const std::string hash = TorrentItem::infoHashHex(params.info_hashes);
         if (!hash.empty()) {
             std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
             m_addPriorities[hash] = PendingAdd{priority, startPaused};
@@ -380,7 +392,7 @@ void TorrentSession::removeTorrent(const lt::torrent_handle& handle,
     if (!m_initialized || !m_session || !handle.is_valid()) {
         return;
     }
-    const std::string hash = TorrentItem::toHex(handle.info_hashes().v1);
+    const std::string hash = TorrentItem::infoHashHex(handle.info_hashes());
     {
         std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
         m_priorities.erase(hash);
@@ -558,10 +570,17 @@ void TorrentSession::processAlerts() {
                                   add->error.message();
                 std::cerr << msg << std::endl;
                 if (m_errorCallback) m_errorCallback(msg);
+                const std::string hash =
+                    TorrentItem::infoHashHex(add->params.info_hashes);
+                if (!hash.empty()) {
+                    std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
+                    m_addPriorities.erase(hash);
+                    m_priorities.erase(hash);
+                }
             } else if (add->handle.is_valid()) {
                 PendingAdd pending;
                 const std::string hash =
-                    TorrentItem::toHex(add->handle.info_hashes().v1);
+                    TorrentItem::infoHashHex(add->handle.info_hashes());
                 {
                     std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
                     const auto found = m_addPriorities.find(hash);
@@ -716,7 +735,7 @@ void TorrentSession::writeResumeData(const lt::save_resume_data_alert* rd) {
     // bytes and the destination travel to the writer's own thread. The alert
     // itself cannot: libtorrent owns it until the next pop_alerts().
     std::vector<char> bencoded = lt::write_resume_data_buf(rd->params);
-    const std::string hash = TorrentItem::toHex(rd->handle.info_hashes().v1);
+    const std::string hash = TorrentItem::infoHashHex(rd->handle.info_hashes());
     m_resumeWriter.submit(getResumeDataPath(), hash, std::move(bencoded));
 }
 

@@ -28,6 +28,7 @@
  * - Connection: port, speed and connection limits, proxy and kill switch,
  *   and the network interface (VPN) binding
  * - BitTorrent: DHT, PEX, LSD, UPnP, NAT-PMP and peer encryption policy
+ * - Queue: active download/seed/total limits and the seed ratio/time limits
  * - Advanced: the user agent and the IP blocklist
  *
  * The provider keys are not here: they have their own window, opened from the
