@@ -65,12 +65,10 @@ could be closed:
 9. `9361a83` - **resize instead of self-substr** in the VirusTotal upload URL
    validator, the one finding cppcheck 2.13 reported.
 
-CI run #122 on `9361a83` has every completed job green: `test`, `test-windows`,
-`quality` (now including cppcheck), `sanitizers`, both Linux builds,
-`build-windows (arm64)` and `build-arch`. `build-windows (x64)` was left
-running in its slow vcpkg configure at the time of this update; its previous
-run had the same long configure and passed on a rerun. Earlier, run #119 on
-`88bc6fa` was green.
+CI run #122 on `9361a83` is green on every job, including `test-windows`,
+`quality` (now including cppcheck), `sanitizers`, both Linux builds, both
+Windows builds (`x64` after its long vcpkg configure) and `build-arch`.
+Earlier, run #119 on `88bc6fa` was green.
 
 Before it, the **clang-tidy and Phase 3 batch** landed as `045dcb4`, `425b541`
 and `89fa4ed`: clang-tidy 21 wired up as the second half of the static-analysis
@@ -569,7 +567,7 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | ASan+UBSan (Linux, Debug) | 49/49 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #122 on `9361a83`: `test`, `test-windows`, `quality` (incl. cppcheck), `sanitizers`, both Linux builds, `build-windows (arm64)` and `build-arch` green; `build-windows (x64)` still in its long vcpkg configure at this writing (same as run #119, which was green; run #119 on `88bc6fa`: every job green). Earlier: run #118 `74a2b4c` green on attempt 2 after a vcpkg 404; #117 `2ac6690`, #116 `003d8da`, #115 `54fbacd` green; #114 failed on a preprocessor line fixed in `54fbacd`; #113 failed `sanitizers` on the helper memory cap, fixed in `fc6b2bc`/`54fbacd` |
+| GitHub CI | run #122 on `9361a83`: every job green, including cppcheck in `quality`, `test-windows`, `sanitizers`, Windows x64/ARM64, Linux x86_64/ARM64 and `build-arch`. Earlier: #119 `88bc6fa` every job green; #118 `74a2b4c` green on attempt 2 after a vcpkg 404; #117 `2ac6690`, #116 `003d8da`, #115 `54fbacd` green; #114 failed on a preprocessor line fixed in `54fbacd`; #113 failed `sanitizers` on the helper memory cap, fixed in `fc6b2bc`/`54fbacd` |
 
 The portable build `D:\FTorrent-0.6.0-win64-portable-test-9361a83` has 46 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
