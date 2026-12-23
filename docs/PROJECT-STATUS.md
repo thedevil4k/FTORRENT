@@ -6,14 +6,14 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `74a2b4c` (Let the engine dropdown ask its reachability probes again)
-- **Last status update:** 20 December 2026
+- **HEAD:** `9361a83` (Resize the upload URL host instead of copying its own prefix)
+- **Last status update:** 23 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app. **32-bit is
   not supported**: CI builds and packages x86_64 and arm64 only, and the i386
   job was removed on 21 December.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-74a2b4c`
-  (built from `74a2b4c`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-9361a83`
+  (built from `9361a83`)
 
 ## Where we stopped (read this first)
 
@@ -42,11 +42,35 @@ could be closed:
    row is never what a search is aimed at. `startEngineStatusCheck(force)`
    runs one round at a time, joins the previous round's threads first and
    leaves a running search's status line alone.
+6. `88bc6fa` - **a real download queue**: Preferences gains a Queue tab with
+   active download/seed/total limits and seed ratio/time limits, Add Torrent's
+   Priority and "Start download immediately" finally do something, active
+   torrents show Queued, and a seed stopped at its limit shows Seed limit.
+   `QueuePolicy` owns the values and the mapping to libtorrent.
+7. `a5a3ddf` - **the whole-project review fixes**: Pause re-arms a seed limit,
+   raising/disabling a limit releases stopped seeds, libtorrent's hidden
+   seed-time-ratio criterion is neutralised, v2-only identities no longer
+   collide on zero hashes, Apply reaches the live queue, tray Exit runs the
+   ordered shutdown, ArchiveSandbox fails closed when it cannot apply a cap,
+   and CI/build/docs drift was corrected (cppcheck in CI, release waits for
+   test-windows, manifest-mode DLL path, 32-bit and network-suite wording,
+   missing test rows, stale script names, broken Debian fallback dependency).
+   Two new regression rows were added: the Low priority stays queued behind
+   Normal, and an Add Torrent dialog check pins Priority and Start immediately.
+8. `bf08108` - **paused state and priority survive a restart**, and the two
+   CI surprises of `a5a3ddf` are fixed: cppcheck 2.13 on the runner does not
+   skip comments in a suppression list, and FLTK 1.3 has no
+   `Fl::program_should_quit` (the tray falls back to hiding its top-level
+   windows, which ends `Fl::run` on 1.3).
+9. `9361a83` - **resize instead of self-substr** in the VirusTotal upload URL
+   validator, the one finding cppcheck 2.13 reported.
 
-CI run #118 on `74a2b4c` is green: attempt 2 succeeded after attempt 1 failed
-`build-windows (x64)` only, on a vcpkg download of freetype from
-gitlab.freedesktop.org answering 404 — external to this tree, and fixed by
-re-running the job.
+CI run #122 on `9361a83` has every completed job green: `test`, `test-windows`,
+`quality` (now including cppcheck), `sanitizers`, both Linux builds,
+`build-windows (arm64)` and `build-arch`. `build-windows (x64)` was left
+running in its slow vcpkg configure at the time of this update; its previous
+run had the same long configure and passed on a rerun. Earlier, run #119 on
+`88bc6fa` was green.
 
 Before it, the **clang-tidy and Phase 3 batch** landed as `045dcb4`, `425b541`
 and `89fa4ed`: clang-tidy 21 wired up as the second half of the static-analysis
@@ -475,6 +499,14 @@ EliteTorrent.
 ## Recent commits
 
 ```
+9361a83 Resize the upload URL host instead of copying its own prefix
+bf08108 Keep paused torrents and queue priority across a restart; fix CI gates
+a5a3ddf Fix what the whole-project review found, from the queue to CI and docs
+88bc6fa Give torrents a real download queue with limits and priorities
+66c2b83 Wait for the engine probes on the clock, not on Fl::wait calls
+2ac6690 Show one row per torrent across engines, and fix the README encoding
+eff9a8c Record the head after dropping 32-bit
+003d8da Drop 32-bit from CI now that it is not a target
 54fbacd Fix the sanitizer guard so every compiler parses it
 fc6b2bc Skip the helper's memory cap under a sanitizer build
 31607ae Let engines.ini add, replace and disable a search engine
@@ -528,24 +560,26 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 48/48 in ~25 s, warnings-as-errors, on `31607ae` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 48/48 on `31607ae` |
+| Windows build + offline suite | 49/49 in ~25 s, warnings-as-errors, on `9361a83` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 49/49 on `9361a83` |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 135 files, exit 0, no findings |
+| cppcheck 2.19, warning/performance/portability | 138 files, exit 0, no findings; the runner's 2.13 raised one `uselessCallsSubstr` on `Reputation.cpp`, fixed in `9361a83` |
+| clang-tidy 21 | 0 findings |
 | `check_invariants.py` | 17/17 |
-| ASan+UBSan (Linux, Debug) | 48/48 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
+| ASan+UBSan (Linux, Debug) | 49/49 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #118 on `74a2b4c`: green on attempt 2 (attempt 1 failed only `build-windows (x64)` on a vcpkg freetype download that answered 404; a re-run passed); run #117 on `2ac6690`: every job green; run #116 on `003d8da`: every job green on the two architectures that remain (no i386); run #115 on `54fbacd`: every job green, including the new clang-tidy step in `quality` and the sanitizer job; run #114 failed every job on one preprocessor line, fixed in `54fbacd`; run #113 ran the offline suite green but failed `sanitizers` on the memory cap, fixed in `fc6b2bc` and `54fbacd` |
+| GitHub CI | run #122 on `9361a83`: `test`, `test-windows`, `quality` (incl. cppcheck), `sanitizers`, both Linux builds, `build-windows (arm64)` and `build-arch` green; `build-windows (x64)` still in its long vcpkg configure at this writing (same as run #119, which was green; run #119 on `88bc6fa`: every job green). Earlier: run #118 `74a2b4c` green on attempt 2 after a vcpkg 404; #117 `2ac6690`, #116 `003d8da`, #115 `54fbacd` green; #114 failed on a preprocessor line fixed in `54fbacd`; #113 failed `sanitizers` on the helper memory cap, fixed in `fc6b2bc`/`54fbacd` |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-74a2b4c` has 44 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-9361a83` has 46 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`d9569fd88c9f56c97a73513b2a0b63cfabffa9a1f4b1a01dff80f1cc4e4e8747` and the ZIP
+`c9d6c87c2e06c5cde931619595cb7a37d413da679d0fedb3c5081e728f4837a2` and the ZIP
 SHA-256 is
-`40e904f6566d099d59ca3be62cd359a45f069ad58d31e56fdcc0022b772c0e7f`. It was built
-from `74a2b4c`; the previous package (`...-2ac6690`) had exe
-`10b0450783ce7065f7af03b0192d33026bd2c5a46a7bc33067ec0093bdaa1741` and ZIP
-`225949a6e1dec23069ffaa0468b8e47ee2b540fa9501da2dd3b8fc5cafc3654e`.
+`0344d65d2f3be086f12e309aee5223699a0695ce968e9862149f81a738b0b9b3`. It was built
+from `9361a83` and now includes `README.md`, `USER-GUIDE.md` and an updated
+`README-TEST-BUILD.txt`; the previous package (`...-74a2b4c`) had exe
+`d9569fd88c9f56c97a73513b2a0b63cfabffa9a1f4b1a01dff80f1cc4e4e8747` and ZIP
+`40e904f6566d099d59ca3be62cd359a45f069ad58d31e56fdcc0022b772c0e7f`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
