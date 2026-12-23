@@ -281,14 +281,18 @@ jobs:
 
     - name: Static analysis with cppcheck
       # The other half of the gate in AGENTS.md, which was documented but
-      # never run here. The version on Ubuntu 24.04 is the one the tree was
-      # checked with (cppcheck 2.19).
+      # never run here. The runner's apt package is cppcheck 2.13 (the dev
+      # machine has 2.19); 2.13 does not skip comments in a suppression list,
+      # so strip them into a temporary copy. The entries and their reasons
+      # stay in the tracked file.
       run: |
         sudo apt-get install -y cppcheck
+        grep -v '^[[:space:]]*#' cppcheck-suppressions.txt \
+          > /tmp/cppcheck-suppressions.txt
         cppcheck --std=c++20 --enable=warning,performance,portability \
           --inline-suppr --suppress=missingIncludeSystem \
           --suppress=unusedFunction \
-          --suppressions-list=cppcheck-suppressions.txt \
+          --suppressions-list=/tmp/cppcheck-suppressions.txt \
           --error-exitcode=1 -I src src tests
 
     - name: Run the offline tests

@@ -341,6 +341,61 @@ int main() {
         pausedManager.shutdown();
     }
 
+    testsupport::section("a paused torrent stays paused across a restart");
+    {
+        const fs::path torrentsDir =
+            fs::path(SystemUtils::getConfigDir()) / "torrents";
+        fs::remove_all(torrentsDir, ec);
+        fs::create_directories(torrentsDir, ec);
+        const std::string link = magnet(5);
+
+        {
+            TorrentManager first;
+            testsupport::ok(first.initialize(),
+                            "the first manager starts for the paused add");
+            testsupport::ok(
+                first.addMagnetLink(link, (root / "restart-download").string(),
+                                    {}, QueuePolicy::Priority::High, true),
+                "a paused High priority magnet is added");
+            bool paused = false;
+            for (int i = 0; i < 120 && !paused; ++i) {
+                first.update();
+                const TorrentItem* item = first.getTorrent(magnetHash(link));
+                paused = item && item->getState() == TorrentItem::State::Paused;
+                if (!paused)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            testsupport::ok(paused, "it is Paused before the restart");
+            first.shutdown();
+        }
+
+        {
+            TorrentManager restored;
+            testsupport::ok(restored.initialize(),
+                            "the manager restores resume data");
+            bool pausedAfterRestart = false;
+            for (int i = 0; i < 200 && !pausedAfterRestart; ++i) {
+                restored.update();
+                const TorrentItem* item = restored.getTorrent(magnetHash(link));
+                pausedAfterRestart =
+                    item && item->getState() == TorrentItem::State::Paused;
+                if (!pausedAfterRestart)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            testsupport::ok(pausedAfterRestart,
+                            "it is still Paused after the restart, not "
+                            "auto-started");
+            const TorrentItem* restoredItem =
+                restored.getTorrent(magnetHash(link));
+            testsupport::ok(restoredItem && restoredItem->getQueuePriority() ==
+                                                QueuePolicy::Priority::High,
+                            "its High priority survives the restart too");
+            restored.removeTorrent(magnetHash(link), false);
+            restored.shutdown();
+        }
+        fs::remove_all(torrentsDir, ec);
+    }
+
     testsupport::section("a seed that already reached its ratio is paused");
     {
         const fs::path torrentsDir =

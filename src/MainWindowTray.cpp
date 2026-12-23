@@ -133,7 +133,13 @@ int MainWindow::win_event_handler(int) {
                 // shutdown, resume data and settings). exit(0) skipped all of
                 // it while libtorrent threads were still alive.
                 win->removeTrayIcon();
+#if FL_MAJOR_VERSION > 1 || (FL_MAJOR_VERSION == 1 && FL_MINOR_VERSION >= 4)
                 Fl::program_should_quit(1);
+#else
+                // FLTK 1.3 (the vcpkg build) has no program_should_quit; its
+                // run() returns once no top-level window is shown.
+                while (Fl_Window* w = Fl::first_window()) w->hide();
+#endif
             } else if (id == 3) {
                 // Pause all (Optional: could be implemented in manager)
                 if (win->m_manager) {

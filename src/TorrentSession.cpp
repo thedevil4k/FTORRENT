@@ -28,6 +28,29 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// Queue priority survives a restart as one settings key per torrent. The hash
+// makes it independent of add order; a removed torrent clears its key.
+std::string priorityKey(const std::string& hash) {
+    return "QueuePriority." + hash;
+}
+
+const char* priorityName(QueuePolicy::Priority priority) {
+    switch (priority) {
+        case QueuePolicy::Priority::High:
+            return "High";
+        case QueuePolicy::Priority::Low:
+            return "Low";
+        default:
+            return "Normal";
+    }
+}
+
+QueuePolicy::Priority priorityFromName(const std::string& name) {
+    if (name == "High") return QueuePolicy::Priority::High;
+    if (name == "Low") return QueuePolicy::Priority::Low;
+    return QueuePolicy::Priority::Normal;
+}
+
 // The name a person would recognise for the torrent behind an alert. Metadata
 // may not have arrived yet; "torrent" is better than an empty column.
 std::string torrentNameOf(const lt::torrent_handle& handle) {
@@ -312,6 +335,8 @@ bool TorrentSession::addTorrentFile(const std::string& torrentFile,
                 // Visible to the manager as soon as the torrent is listed,
                 // even if that happens before add_torrent_alert is handled.
                 m_priorities[hash] = priority;
+                SettingsManager::instance().setString(priorityKey(hash),
+                                                      priorityName(priority));
             }
         }
         m_session->async_add_torrent(params);
@@ -374,6 +399,8 @@ bool TorrentSession::addMagnetLink(const std::string& magnetLink,
             std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
             m_addPriorities[hash] = PendingAdd{priority, startPaused};
             m_priorities[hash] = priority;
+            SettingsManager::instance().setString(priorityKey(hash),
+                                                  priorityName(priority));
         }
         m_session->async_add_torrent(params);
 
@@ -397,6 +424,9 @@ void TorrentSession::removeTorrent(const lt::torrent_handle& handle,
         std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
         m_priorities.erase(hash);
         m_addPriorities.erase(hash);
+    }
+    if (!hash.empty()) {
+        SettingsManager::instance().setString(priorityKey(hash), "");
     }
 
     lt::remove_flags_t flags = {};
@@ -576,6 +606,8 @@ void TorrentSession::processAlerts() {
                     std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
                     m_addPriorities.erase(hash);
                     m_priorities.erase(hash);
+                    SettingsManager::instance().setString(priorityKey(hash),
+                                                          "");
                 }
             } else if (add->handle.is_valid()) {
                 PendingAdd pending;
@@ -713,7 +745,29 @@ void TorrentSession::loadResidentTorrents() {
                     continue;
                 }
 
+                // A pause the user asked for (or one the seed limit applied)
+                // is stored without auto_managed; preserve it across a restart.
+                // A queue-paused torrent keeps auto_managed, so libtorrent may
+                // start it again when a slot is free.
+                const bool wasPaused =
+                    (params.flags & lt::torrent_flags::paused) &&
+                    !(params.flags & lt::torrent_flags::auto_managed);
+                const std::string hash =
+                    TorrentItem::infoHashHex(params.info_hashes);
+                if (!hash.empty()) {
+                    const QueuePolicy::Priority savedPriority =
+                        priorityFromName(SettingsManager::instance().getString(
+                            priorityKey(hash), ""));
+                    std::lock_guard<std::mutex> lock(m_addPrioritiesMutex);
+                    m_addPriorities[hash] =
+                        PendingAdd{savedPriority, wasPaused};
+                    m_priorities[hash] = savedPriority;
+                }
                 params.flags |= lt::torrent_flags::auto_managed;
+                if (wasPaused) {
+                    params.flags |= lt::torrent_flags::paused;
+                    params.flags &= ~lt::torrent_flags::auto_managed;
+                }
                 applyPeerExchange(params);
                 m_session->async_add_torrent(params);
                 loaded++;

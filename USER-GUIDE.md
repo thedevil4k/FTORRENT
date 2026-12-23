@@ -36,7 +36,7 @@ To get the best performance, you can adjust:
 
 When a seed reaches either limit it is paused, the Status column says **Seed limit**, and its slot goes to a queued seed. Pressing **Resume** on that row keeps it seeding past the limit until you pause it again. `0` turns that limit off. Limits apply when you press **OK** or **Apply**, without a restart; raising or turning off a seed limit releases seeds that were stopped by it.
 
-In **Add Torrent**, **Priority** decides which waiting download starts first: **High** goes to the front of the queue, **Low** to the back, and **Normal** keeps the order it was added in. Unchecking **Start download immediately** adds the torrent **Paused**; press **Resume** when you want it to join the queue with the priority you chose.
+In **Add Torrent**, **Priority** decides which waiting download starts first: **High** goes to the front of the queue, **Low** to the back, and **Normal** keeps the order it was added in. Unchecking **Start download immediately** adds the torrent **Paused**; press **Resume** when you want it to join the queue with the priority you chose. Both the priority and the paused state are remembered across restarts.
 
 ## 💎 System Tray Integration
 
