@@ -414,6 +414,15 @@ bool SearchEngine::searchStreaming(const std::string& query,
             }
             break;
         }
+        // Detail pages are resolved before this page is batched to the table.
+        // searchStreaming() is the path the app actually uses, and without
+        // this call an engine such as EliteTorrent or Pirate Face delivered
+        // rows with no magnet (and, for EliteTorrent, no seeders/leechers).
+        resolveDetails(found, shouldStop);
+        if (shouldStop && shouldStop()) {
+            error = "Cancelled";
+            return false;
+        }
         for (size_t i = 0; i < found.size() && total < 200; i += BATCH) {
             if (shouldStop && shouldStop()) {
                 error = "Cancelled";

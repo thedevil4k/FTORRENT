@@ -191,6 +191,40 @@ int main() {
            "the .torrent button is attached to most rows");
     }
 
+    section("the streaming search resolves EliteTorrent detail rows");
+    {
+        SearchEngine::Definition def;
+        for (const SearchEngine::Definition& candidate :
+             SearchEngine::builtinEngines()) {
+            if (candidate.name == "EliteTorrent") def = candidate;
+        }
+        SearchEngine engine(def);
+        std::vector<SearchResult> rows;
+        std::string streamError;
+        const bool answered = engine.searchStreaming(
+            "test",
+            [&rows](const std::vector<SearchResult>& batch) {
+                rows.insert(rows.end(), batch.begin(), batch.end());
+            },
+            [] { return false; }, streamError);
+        int withMagnet = 0;
+        int withTorrent = 0;
+        int withStats = 0;
+        for (const SearchResult& row : rows) {
+            if (!row.magnet.empty()) ++withMagnet;
+            if (!row.torrentUrl.empty()) ++withTorrent;
+            if (row.seeders >= 0 || row.leechers >= 0) ++withStats;
+        }
+        std::cout << "        EliteTorrent streamed rows=" << rows.size()
+                  << " magnets=" << withMagnet << " torrents=" << withTorrent
+                  << " stats=" << withStats << " error=" << streamError << '\n';
+        ok(answered && !rows.empty(), "the streamed search answers");
+        ok(withMagnet == static_cast<int>(rows.size()),
+           "every streamed row got its magnet from the detail page");
+        ok(withTorrent > 0, "the .torrent links are kept too");
+        ok(withStats > 0, "Semillas/Clientes become seeders and leechers");
+    }
+
     std::cout << "\nfilelist_network checks=" << checks
               << " failures=" << failures << "\n";
     return failures ? 1 : 0;

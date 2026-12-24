@@ -65,14 +65,27 @@ std::string MagnetDecoder::eliteTorrentLink(const std::string& value) {
             (httpsAt != std::string::npos && httpsAt < at)) {
             at = httpsAt;
         }
+        if (at == std::string::npos) {
+            // Some detail pages carry the .torrent as a site-relative path
+            // instead of an absolute URL; it is still the download link.
+            if (rotated.rfind("/wp-content/", 0) == 0 ||
+                rotated.rfind("//", 0) == 0) {
+                at = 0;
+            }
+        }
         if (at == std::string::npos) continue;
 
         std::size_t end = at;
-        while (end < rotated.size() &&
-               !std::isspace(static_cast<unsigned char>(rotated[end])) &&
-               rotated[end] != '"' && rotated[end] != '\'' &&
-               rotated[end] != '<' && rotated[end] != '>') {
+        while (end < rotated.size() && rotated[end] != '"' &&
+               rotated[end] != '\'' && rotated[end] != '<' &&
+               rotated[end] != '>') {
             ++end;
+        }
+        // A .torrent file name may contain spaces, so only trailing whitespace
+        // is noise here, never the space between words of the path.
+        while (end > at &&
+               std::isspace(static_cast<unsigned char>(rotated[end - 1]))) {
+            --end;
         }
         return rotated.substr(at, end - at);
     }
@@ -111,6 +124,26 @@ int pageCount(const std::string& html, const char* label) {
     }
 }
 
+// Turns a decoded .torrent address into one HttpClient can request: resolve
+// the site-relative form and encode spaces (some file names contain them).
+std::string downloadUrl(std::string link) {
+    if (link.rfind("//", 0) == 0) {
+        link = "https:" + link;
+    } else if (link.rfind('/', 0) == 0) {
+        link = "https://www.elitetorrent.com" + link;
+    }
+    std::string out;
+    out.reserve(link.size());
+    for (char c : link) {
+        if (c == ' ') {
+            out += "%20";
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 std::string MagnetDecoder::eliteTorrentPage(const std::string& html) {
@@ -128,8 +161,10 @@ MagnetDecoder::eliteTorrentDetails(const std::string& html) {
         if (link.rfind("magnet:?", 0) == 0) {
             if (detail.magnet.empty()) detail.magnet = link;
         } else if (link.rfind("http://", 0) == 0 ||
-                   link.rfind("https://", 0) == 0) {
-            if (detail.torrentUrl.empty()) detail.torrentUrl = link;
+                   link.rfind("https://", 0) == 0 || link.rfind('/', 0) == 0) {
+            if (detail.torrentUrl.empty()) {
+                detail.torrentUrl = downloadUrl(link);
+            }
         }
     }
 
@@ -148,10 +183,10 @@ MagnetDecoder::eliteTorrentDetails(const std::string& html) {
         if (link.rfind("magnet:?", 0) == 0) {
             if (detail.magnet.empty()) detail.magnet = link;
         } else if (link.rfind("http://", 0) == 0 ||
-                   link.rfind("https://", 0) == 0) {
+                   link.rfind("https://", 0) == 0 || link.rfind('/', 0) == 0) {
             if (link.find("acortame-esto.com") == std::string::npos &&
                 detail.torrentUrl.empty()) {
-                detail.torrentUrl = link;
+                detail.torrentUrl = downloadUrl(link);
             }
         }
     }

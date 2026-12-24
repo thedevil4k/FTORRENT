@@ -110,6 +110,23 @@ int main() {
                             single.seeders == -1 && single.leechers == -1,
                         "a torrent-only page without stats neither loses the "
                         "link nor invents counts");
+
+        const std::string relative = "/wp-content/uploads/files/"
+                                     "1611617414-tt5607714 720 vo.torrent";
+        const std::string relativePage =
+            "<a class=enlace_torrent href=\"https://acortame-esto.com/"
+            "s.php?i=" +
+            hide(relative) + "&st=et\">torrent</a>";
+        const MagnetDecoder::EliteTorrentDetail relativeDetail =
+            MagnetDecoder::eliteTorrentDetails(relativePage);
+        testsupport::ok(
+            MagnetDecoder::eliteTorrentLink(hide(relative)) == relative,
+            "a relative .torrent shortener value is decoded as a path");
+        testsupport::ok(
+            relativeDetail.torrentUrl ==
+                "https://www.elitetorrent.com/wp-content/uploads/files/"
+                "1611617414-tt5607714%20720%20vo.torrent",
+            "the site-relative path becomes an absolute encoded URL");
     }
 
     return testsupport::report("magnet_decoder");

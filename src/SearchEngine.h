@@ -168,8 +168,9 @@ private:
     bool applySelector(const std::string& chunk, const std::string& selector,
                        std::string& out) const;
 
-    // Fills in the magnet of every row that only carries a detailId, and drops
-    // the rows that turn out to have none at all.
+    // Fills in the magnet/links and counts of every row that carries a
+    // detailId, and drops rows with neither a magnet nor a .torrent. Both
+    // search() and searchStreaming() call it before returning or batching rows.
     void resolveDetails(std::vector<SearchResult>& rows,
                         const StopCheck& shouldStop) const;
 
