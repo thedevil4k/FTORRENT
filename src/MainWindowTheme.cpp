@@ -269,7 +269,16 @@ std::string MainWindow::formatStatusBar() const {
     int upRate = m_manager->getTotalUploadRate();
 
     std::ostringstream oss;
-    oss << "Torrents: " << totalTorrents << " (Active: " << activeTorrents
+    // Latency leads the status bar: it is the one item that must never be the
+    // part clipped at the narrowest supported width. The manager falls back to
+    // a network probe when no peer has an RTT, so this is normally a number;
+    // "--" is only for a machine that cannot reach any probe at all.
+    if (m_latency >= 0) {
+        oss << "LATENCY: " << m_latency << " ms";
+    } else {
+        oss << "LATENCY: -- ms";
+    }
+    oss << "  |  Torrents: " << totalTorrents << " (Active: " << activeTorrents
         << ")  |  ";
 
     if (downRate > 0 || upRate > 0) {
@@ -277,17 +286,6 @@ std::string MainWindow::formatStatusBar() const {
             << "↑ " << Format::perSecond(upRate);
     } else {
         oss << "Idle";
-    }
-
-    // Latency comes before the variable-length RAM/version/IP tail: at the
-    // narrowest supported width (720 px) that tail can clip, and the one
-    // promise here is that the latency is always visible. With no peer sample
-    // the manager falls back to a network probe, so this is normally a number;
-    // "--" is only for a machine that cannot reach any probe at all.
-    if (m_latency >= 0) {
-        oss << "  |  LATENCY: " << m_latency << " ms";
-    } else {
-        oss << "  |  LATENCY: -- ms";
     }
 
     // Add RAM usage

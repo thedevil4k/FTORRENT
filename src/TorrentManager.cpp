@@ -43,7 +43,11 @@ TorrentManager::TorrentManager()
     m_peerLatencyService = std::make_unique<PeerLatencyService>(
         [this, alive](int milliseconds) {
             if (!alive || !*alive) return;
-            m_peerLatency.store(milliseconds);
+            // A failed probe must not turn a previously shown number into
+            // "--"; keep the last known value until another measurement
+            // replaces it. On a fresh start with no network the label stays
+            // at "-- ms", which is still visible and honest.
+            if (milliseconds >= 0) m_peerLatency.store(milliseconds);
             notifyStatsUpdated();
         },
         [this, alive](const std::atomic<bool>& cancel) {

@@ -422,6 +422,7 @@ int main() {
             std::function<void(Fl_Widget*)> rec = [&](Fl_Widget* x) {
                 if (Fl_Box* b = dynamic_cast<Fl_Box*>(x))
                     if (b->label() && *b->label() &&
+                        strncmp(b->label(), "LATENCY:", 8) != 0 &&
                         strncmp(b->label(), "Torrents:", 9) != 0)
                         found = b->label();
                 if (Fl_Group* g = x->as_group())

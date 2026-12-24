@@ -142,13 +142,13 @@ int main() {
     testsupport::section("the status bar always carries a latency slot");
     {
         win->updateStatusBar();
-        const std::string status = boxTextStartingWith(top, "Torrents:");
+        const std::string status = boxTextStartingWith(top, "LATENCY:");
         testsupport::ok(!status.empty(), "the status bar has its summary");
-        testsupport::ok(status.find("LATENCY:") != std::string::npos,
-                        "latency is present even with no peer sample yet");
-        testsupport::ok(status.find("LATENCY:") < status.find("RAM:"),
-                        "latency comes before the variable tail so it is not "
-                        "the part clipped at 720px");
+        testsupport::ok(status.find("LATENCY:") == 0,
+                        "latency starts the status bar, before every other "
+                        "field");
+        testsupport::ok(status.find("Torrents:") != std::string::npos,
+                        "the rest of the summary follows it");
     }
 
     testsupport::section("clicks at the minimum width (720)");
