@@ -294,11 +294,13 @@ std::vector<SearchEngine::Definition> SearchEngine::builtinEngines() {
     }
 
     // EliteTorrent (Spanish): the results page has no magnet at all. Each row
-    // links to a detail page, and the magnet there is hidden behind an ad
-    // shortener: its i= parameter is base64 several times and then ROT13.
-    // MagnetDecoder undoes that; resolveDetails fetches one page per row, with
-    // its own request cap. The detail id is already an absolute URL, which the
-    // resolver fetches as it is instead of putting it through %i encoding.
+    // links to a detail page, where the download links (a magnet and/or a
+    // .torrent) are hidden behind an ad shortener: its i= parameter is base64
+    // several times and then ROT13. MagnetDecoder undoes that without loading
+    // the shortener or a browser; resolveDetails fetches one page per row, with
+    // its own request cap, takes both kinds of link and reads the Semillas /
+    // Clientes counts the page prints. The detail id is already an absolute
+    // URL, which the resolver fetches as it is instead of using %i encoding.
     {
         Definition d;
         d.name = "EliteTorrent";

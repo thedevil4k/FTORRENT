@@ -1,6 +1,7 @@
 #include "SearchEngine.h"
 #include "HttpClient.h"
 #include "MagnetDecoder.h"
+#include "TorrentFileList.h"
 
 #include <algorithm>
 #include <atomic>
@@ -221,19 +222,50 @@ void SearchEngine::resolveDetails(std::vector<SearchResult>& rows,
             }
             HttpClient::Response res = HttpClient::get(url, ua, 10, shouldStop);
             std::string magnet;
+            std::string torrentUrl;
+            int seeders = -1;
+            int leechers = -1;
             bool found = false;
             if (res.ok) {
                 if (m_def.magnetDecoder == "elitetorrent") {
-                    magnet = MagnetDecoder::eliteTorrentPage(res.body);
-                    found = !magnet.empty();
+                    // The ad shortener is decoded locally from the page's i=
+                    // parameter: the shortener itself is never fetched. A page
+                    // may offer a magnet, a .torrent link or both, and may also
+                    // print the swarm counts beside them.
+                    const MagnetDecoder::EliteTorrentDetail detail =
+                        MagnetDecoder::eliteTorrentDetails(res.body);
+                    magnet = detail.magnet;
+                    torrentUrl = detail.torrentUrl;
+                    seeders = detail.seeders;
+                    leechers = detail.leechers;
+                    found = !magnet.empty() || !torrentUrl.empty();
                 } else {
                     found = jsonField(res.body, "magnet", magnet) &&
                             !magnet.empty();
                 }
             }
+            // A .torrent link can stand in for the magnet: ask its own file
+            // for the info hash, so a page that only publishes the torrent is
+            // still a normal row (and the .torrent link stays for the file
+            // list). This only runs when the page had no magnet.
+            if (magnet.empty() && !torrentUrl.empty()) {
+                HttpClient::Response file =
+                    HttpClient::get(torrentUrl, ua, 10, shouldStop);
+                if (file.ok) {
+                    const std::string hash =
+                        TorrentFileList::infoHashOfTorrentFile(file.body);
+                    if (!hash.empty()) {
+                        magnet = "magnet:?xt=urn:btih:" + hash;
+                        found = true;
+                    }
+                }
+            }
             if (found) {
                 std::lock_guard<std::mutex> lock(writeLock);
                 r.magnet = magnet;
+                if (!torrentUrl.empty()) r.torrentUrl = torrentUrl;
+                if (seeders >= 0) r.seeders = seeders;
+                if (leechers >= 0) r.leechers = leechers;
                 normalizeResult(r);
             }
         }
@@ -245,12 +277,15 @@ void SearchEngine::resolveDetails(std::vector<SearchResult>& rows,
     for (size_t t = 0; t < threads; ++t) pool.emplace_back(worker);
     for (std::thread& t : pool) t.join();
 
-    // An entry with no torrent behind it has nothing to offer here, and a row
-    // without a magnet cannot be downloaded from the results table.
-    rows.erase(
-        std::remove_if(rows.begin(), rows.end(),
-                       [](const SearchResult& r) { return r.magnet.empty(); }),
-        rows.end());
+    // An entry with neither a magnet nor a .torrent link has nothing to offer
+    // here. A torrent-only row is kept: the resolver above already turned its
+    // file into a magnet when the file could be read.
+    rows.erase(std::remove_if(rows.begin(), rows.end(),
+                              [](const SearchResult& r) {
+                                  return r.magnet.empty() &&
+                                         r.torrentUrl.empty();
+                              }),
+               rows.end());
 }
 
 // Short human form of a fetch ("HTTP 200, 22 KB via direct") for error lines.

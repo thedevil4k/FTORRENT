@@ -1,6 +1,7 @@
 #include "MagnetDecoder.h"
 
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <regex>
 #include <string>
@@ -49,14 +50,21 @@ std::string MagnetDecoder::rot13(const std::string& text) {
     return out;
 }
 
-std::string MagnetDecoder::eliteTorrentValue(const std::string& value) {
+std::string MagnetDecoder::eliteTorrentLink(const std::string& value) {
     std::string current = value;
     for (int layer = 0; layer < MAX_BASE64_LAYERS; ++layer) {
         current = base64Decode(current);
         if (current.empty()) return {};
 
         const std::string rotated = rot13(current);
-        const std::size_t at = rotated.find("magnet:?");
+        std::size_t at = rotated.find("magnet:?");
+        const std::size_t httpAt = rotated.find("http://");
+        const std::size_t httpsAt = rotated.find("https://");
+        if (at == std::string::npos) at = httpAt;
+        if (at == std::string::npos ||
+            (httpsAt != std::string::npos && httpsAt < at)) {
+            at = httpsAt;
+        }
         if (at == std::string::npos) continue;
 
         std::size_t end = at;
@@ -71,12 +79,84 @@ std::string MagnetDecoder::eliteTorrentValue(const std::string& value) {
     return {};
 }
 
-std::string MagnetDecoder::eliteTorrentPage(const std::string& html) {
-    static const std::regex link(R"(acortame-esto\.com/s\.php\?i=([^&"']+))");
-    for (std::sregex_iterator it(html.begin(), html.end(), link), end;
-         it != end; ++it) {
-        const std::string magnet = eliteTorrentValue((*it)[1].str());
-        if (!magnet.empty()) return magnet;
+std::string MagnetDecoder::eliteTorrentValue(const std::string& value) {
+    const std::string link = eliteTorrentLink(value);
+    return link.rfind("magnet:?", 0) == 0 ? link : std::string();
+}
+
+namespace {
+
+// A count from the detail page ("540", "1.251") as an int; -1 when absent or
+// malformed. Only the digits are kept, so the site's thousands separators do
+// not turn 1.251 into 1.
+int pageCount(const std::string& html, const char* label) {
+    const std::string pattern =
+        std::string(label) +
+        R"(\s*</b>\s*:\s*(?:<[^>]+>\s*)*([0-9][0-9.,' ]*))";
+    try {
+        const std::regex re(pattern, std::regex::icase);
+        std::smatch match;
+        if (!std::regex_search(html, match, re)) return -1;
+        std::string digits;
+        for (char c : match[1].str()) {
+            if (std::isdigit(static_cast<unsigned char>(c))) digits += c;
+        }
+        if (digits.empty()) return -1;
+        const long value = std::strtol(digits.c_str(), nullptr, 10);
+        return value > 0
+                   ? static_cast<int>(value > 2147483647L ? 2147483647L : value)
+                   : 0;
+    } catch (const std::regex_error&) {
+        return -1;
     }
-    return {};
+}
+
+} // namespace
+
+std::string MagnetDecoder::eliteTorrentPage(const std::string& html) {
+    return eliteTorrentDetails(html).magnet;
+}
+
+MagnetDecoder::EliteTorrentDetail
+MagnetDecoder::eliteTorrentDetails(const std::string& html) {
+    EliteTorrentDetail detail;
+    static const std::regex shortener(
+        R"(acortame-esto\.com/s\.php\?i=([^&"']+))");
+    for (std::sregex_iterator it(html.begin(), html.end(), shortener), end;
+         it != end; ++it) {
+        const std::string link = eliteTorrentLink((*it)[1].str());
+        if (link.rfind("magnet:?", 0) == 0) {
+            if (detail.magnet.empty()) detail.magnet = link;
+        } else if (link.rfind("http://", 0) == 0 ||
+                   link.rfind("https://", 0) == 0) {
+            if (detail.torrentUrl.empty()) detail.torrentUrl = link;
+        }
+    }
+
+    // A page may also print its download links directly. Only anchors that
+    // carry the download class are considered, so a poster or an ad URL is
+    // never mistaken for the torrent.
+    static const std::regex torrentAnchor(
+        R"(<a\b[^>]*class="?enlace_torrent[^>]*>)");
+    static const std::regex hrefRe("href=\"([^\"]+)\"");
+    for (std::sregex_iterator it(html.begin(), html.end(), torrentAnchor), end;
+         it != end; ++it) {
+        const std::string tag = it->str();
+        std::smatch href;
+        if (!std::regex_search(tag, href, hrefRe)) continue;
+        const std::string link = href[1].str();
+        if (link.rfind("magnet:?", 0) == 0) {
+            if (detail.magnet.empty()) detail.magnet = link;
+        } else if (link.rfind("http://", 0) == 0 ||
+                   link.rfind("https://", 0) == 0) {
+            if (link.find("acortame-esto.com") == std::string::npos &&
+                detail.torrentUrl.empty()) {
+                detail.torrentUrl = link;
+            }
+        }
+    }
+
+    detail.seeders = pageCount(html, "Semillas");
+    detail.leechers = pageCount(html, "Clientes");
+    return detail;
 }

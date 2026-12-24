@@ -68,5 +68,49 @@ int main() {
         MagnetDecoder::eliteTorrentPage("<p>no links here</p>").empty(),
         "a page without links returns nothing");
 
+    testsupport::section(
+        "a detail page yields magnet, torrent and swarm counts");
+    {
+        const std::string torrentUrl =
+            "https://www.elitetorrent.com/wp-content/uploads/2026/05/"
+            "el-testamento-de-ann-lee-(torrent47).torrent";
+        auto hide = [](const std::string& link) {
+            std::string value = MagnetDecoder::rot13(link);
+            for (int layer = 0; layer < 4; ++layer) value = base64Encode(value);
+            return value;
+        };
+        const std::string page =
+            "<div class=infotorrent id=torrent-info><b>Semillas</b>: 540 | "
+            "<b>Clientes</b>: 841<br></div>"
+            "<a class=\"enlace_torrent degradado1\" "
+            "href=\"https://acortame-esto.com/s.php?i=" +
+            hide(torrentUrl) +
+            "&st=et\">Descargar el .torrent</a>"
+            "<a class=\"enlace_torrent degradado1\" "
+            "href=\"https://acortame-esto.com/s.php?i=" +
+            hide(magnet) + "&st=et\">Descargar por magnet link</a>";
+        const MagnetDecoder::EliteTorrentDetail detail =
+            MagnetDecoder::eliteTorrentDetails(page);
+        testsupport::ok(MagnetDecoder::eliteTorrentLink(hide(torrentUrl)) ==
+                            torrentUrl,
+                        "the same decoder returns a .torrent shortener value");
+        testsupport::ok(detail.magnet == magnet,
+                        "the magnet link is decoded from the other anchor");
+        testsupport::ok(detail.torrentUrl == torrentUrl,
+                        "the .torrent link is decoded too, not discarded");
+        testsupport::ok(detail.seeders == 540 && detail.leechers == 841,
+                        "Semillas and Clientes become the row counts");
+
+        const std::string onlyTorrent =
+            "<a class=enlace_torrent href=\"" + torrentUrl + "\">torrent</a>";
+        const MagnetDecoder::EliteTorrentDetail single =
+            MagnetDecoder::eliteTorrentDetails(onlyTorrent);
+        testsupport::ok(single.magnet.empty() &&
+                            single.torrentUrl == torrentUrl &&
+                            single.seeders == -1 && single.leechers == -1,
+                        "a torrent-only page without stats neither loses the "
+                        "link nor invents counts");
+    }
+
     return testsupport::report("magnet_decoder");
 }
