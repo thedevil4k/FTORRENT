@@ -30,6 +30,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <memory>
+#include <string>
 
 using testsupport::forceLayout;
 using testsupport::ok;
@@ -54,6 +55,19 @@ static bool hasBoxStartingWith(Fl_Widget* w, const char* prefix) {
         for (int i = 0; i < g->children(); i++)
             if (hasBoxStartingWith(g->child(i), prefix)) return true;
     return false;
+}
+
+static std::string boxTextStartingWith(Fl_Widget* w, const char* prefix) {
+    if (Fl_Box* b = dynamic_cast<Fl_Box*>(w)) {
+        const char* label = b->label();
+        if (label && strncmp(label, prefix, strlen(prefix)) == 0) return label;
+    }
+    if (Fl_Group* g = w->as_group())
+        for (int i = 0; i < g->children(); i++) {
+            const std::string found = boxTextStartingWith(g->child(i), prefix);
+            if (!found.empty()) return found;
+        }
+    return std::string();
 }
 
 // The engine dropdown, matched by tooltip prefix instead of by type alone
@@ -124,6 +138,18 @@ int main() {
     win->setTorrentManager(mgr.get());
     win->show();
     Fl_Widget* top = Fl::first_window();
+
+    testsupport::section("the status bar always carries a latency slot");
+    {
+        win->updateStatusBar();
+        const std::string status = boxTextStartingWith(top, "Torrents:");
+        testsupport::ok(!status.empty(), "the status bar has its summary");
+        testsupport::ok(status.find("LATENCY:") != std::string::npos,
+                        "latency is present even with no peer sample yet");
+        testsupport::ok(status.find("LATENCY:") < status.find("RAM:"),
+                        "latency comes before the variable tail so it is not "
+                        "the part clipped at 720px");
+    }
 
     testsupport::section("clicks at the minimum width (720)");
     win->resize(0, 0, 720, 900);

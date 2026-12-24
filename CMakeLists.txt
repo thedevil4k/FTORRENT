@@ -120,6 +120,7 @@ set(SOURCES
     src/AssetLoader.cpp
     src/FolderAccess.cpp
     src/PeerLatency.cpp
+    src/NetworkLatency.cpp
     src/SingleInstance.cpp
     src/AntivirusExclusion.cpp
     src/MagnetDecoder.cpp
@@ -212,6 +213,7 @@ set(HEADERS
     src/SettingsManager.h
     src/FolderAccess.h
     src/PeerLatency.h
+    src/NetworkLatency.h
     src/SingleInstance.h
     src/AntivirusExclusion.h
     src/MagnetDecoder.h

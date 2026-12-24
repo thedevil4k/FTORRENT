@@ -9,6 +9,7 @@
 #include "SystemUtils.h"
 #include "SettingsManager.h"
 #include "PeerLatencyService.h"
+#include "NetworkLatency.h"
 #include "PublicIpService.h"
 
 TorrentManager::TorrentManager()
@@ -47,7 +48,13 @@ TorrentManager::TorrentManager()
         },
         [this, alive](const std::atomic<bool>& cancel) {
             if (!alive || !*alive || cancel.load()) return -1;
-            return samplePeerRtt();
+            const int peerSample = samplePeerRtt();
+            if (peerSample >= 0) return peerSample;
+            if (cancel.load()) return -1;
+            // With no connected peer there is no peer RTT to show. Fall back
+            // to a payload-free TCP connect so the status bar still has a
+            // number; the peer median wins whenever the swarm supplies one.
+            return NetworkLatency::fallbackMs();
         });
 }
 

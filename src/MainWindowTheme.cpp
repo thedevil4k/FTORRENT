@@ -279,6 +279,17 @@ std::string MainWindow::formatStatusBar() const {
         oss << "Idle";
     }
 
+    // Latency comes before the variable-length RAM/version/IP tail: at the
+    // narrowest supported width (720 px) that tail can clip, and the one
+    // promise here is that the latency is always visible. With no peer sample
+    // the manager falls back to a network probe, so this is normally a number;
+    // "--" is only for a machine that cannot reach any probe at all.
+    if (m_latency >= 0) {
+        oss << "  |  LATENCY: " << m_latency << " ms";
+    } else {
+        oss << "  |  LATENCY: -- ms";
+    }
+
     // Add RAM usage
     oss << "  |  RAM: " << SystemUtils::getRamUsage();
 
@@ -297,14 +308,6 @@ std::string MainWindow::formatStatusBar() const {
                     << getFlagEmoji(m_manager->getCountryCode());
             }
         }
-    }
-
-    if (m_latency >= 0) {
-        oss << "  |  LATENCY: " << m_latency << " ms";
-    } else {
-        // "--" means no peer has a measured round-trip time yet; it is never
-        // a zero that would look instantaneous.
-        oss << "  |  LATENCY: -- ms";
     }
 
     return oss.str();

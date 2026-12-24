@@ -88,14 +88,17 @@ public:
     int getTotalDownloadRate() const;
     int getTotalUploadRate() const;
     int getActiveTorrentsCount() const;
-    // Median peer round-trip time in ms, or -1 when no peer has one. Called
-    // only when the user asked to see it, at PeerLatency's interval.
+    // Median peer round-trip time in ms, or -1 when no peer has one. The
+    // sampler thread asks this first; when it has no answer it falls back to a
+    // payload-free TCP connect so the status bar still shows a latency.
     int samplePeerRtt() const;
 
     // Starts one sample on the manager's own sampler thread; the answer comes
     // back through notifyStatsUpdated(). A sample already in flight makes this
     // a no-op, so the timer cannot pile them up.
     void requestPeerLatencySample();
+    // Last sampled number: peer median when available, otherwise the network
+    // fallback. -1 only when neither could be measured.
     int getPeerLatency() const;
 
     // IP and Country

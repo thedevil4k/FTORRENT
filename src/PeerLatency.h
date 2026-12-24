@@ -6,12 +6,12 @@
 /**
  * @brief How one latency number is derived from peer round-trip times.
  *
- * The status bar used to ping a public DNS server every second. That contacted
- * a third party nobody asked for, and it said nothing about the torrents
- * themselves. The samples now come from libtorrent's peer information, and
- * this module owns the two rules around them: how many are collected (so a
- * large swarm cannot turn one UI tick into a full scan) and how they become a
- * single representative number.
+ * The samples come from libtorrent's peer information, and this module owns
+ * the two rules around them: how many are collected (so a large swarm cannot
+ * turn one UI tick into a full scan) and how they become a single
+ * representative number. When there is no peer sample yet, TorrentManager's
+ * sampler asks NetworkLatency for a payload-free TCP fallback instead of
+ * showing an empty slot.
  */
 namespace PeerLatency {
 
