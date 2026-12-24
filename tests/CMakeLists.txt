@@ -225,7 +225,8 @@ add_custom_target(ftorrent_test_assets ALL
             ${CMAKE_SOURCE_DIR}/src/assets ${CMAKE_CURRENT_BINARY_DIR}/assets
     COMMENT "Staging src/assets beside the test binaries for AssetLoader"
 )
-foreach(stage icons toolbar_layout toolbar_clicks add_torrent_dialog flows)
+foreach(stage icons toolbar_layout toolbar_clicks add_torrent_dialog flows
+        security_dialog)
     add_dependencies(${stage} ftorrent_test_assets)
 endforeach()
 

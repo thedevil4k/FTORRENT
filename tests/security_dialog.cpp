@@ -125,10 +125,19 @@ int main() {
         collectButtons(&dialog, "Save key", save);
         std::vector<Fl_Button*> remove;
         collectButtons(&dialog, "Remove key", remove);
+        std::vector<Fl_Button*> freeKey;
+        collectButtons(&dialog, "Get free key", freeKey);
         testsupport::ok(save.size() == 2,
                         "each provider has a Save key button");
         testsupport::ok(remove.size() == 2,
                         "each provider has a Remove key button");
+        testsupport::ok(freeKey.size() == 2,
+                        "each provider has a Get free key button");
+        if (freeKey.size() == 2) {
+            testsupport::ok(freeKey[0]->image() != nullptr &&
+                                freeKey[1]->image() != nullptr,
+                            "each provider button carries its logo");
+        }
 
         // The path of the file each key lives in is part of the window: a
         // user who wants to back a key up or delete it by hand needs it, and

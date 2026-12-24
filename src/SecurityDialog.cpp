@@ -1,4 +1,5 @@
 #include "SecurityDialog.h"
+#include "AssetLoader.h"
 #include "SecurityKeys.h"
 #include "SystemUtils.h"
 #include "PathUtils.h"
@@ -19,7 +20,12 @@ SecurityDialog::SecurityDialog()
     loadProtectedFolder();
 }
 
-SecurityDialog::~SecurityDialog() = default;
+SecurityDialog::~SecurityDialog() {
+    delete m_virusTotalLogo;
+    delete m_bazaarLogo;
+    delete m_virusTotalButtonLogo;
+    delete m_bazaarButtonLogo;
+}
 
 void SecurityDialog::createUI() {
     m_body = new Fl_Group(0, 0, 560, 562);
@@ -37,16 +43,40 @@ void SecurityDialog::createUI() {
     why->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
     why->labelsize(11);
 
-    Fl_Box* vtLabel = new Fl_Box(20, 86, 220, 22, "VirusTotal API key:");
-    vtLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    // Provider logos: the same PNGs the providers use, loaded from assets/ at
+    // a size that fits the section header and the free-key button. If the
+    // asset is missing both fall back to the text-only window.
+    constexpr int kLogoSize = 24;
+    constexpr int kButtonLogoSize = 18;
+    m_virusTotalLogo = AssetLoader::load("virustotal.png", kLogoSize);
+    m_bazaarLogo = AssetLoader::load("malware_bazaar.png", kLogoSize);
+    m_virusTotalButtonLogo =
+        AssetLoader::load("virustotal.png", kButtonLogoSize);
+    m_bazaarButtonLogo =
+        AssetLoader::load("malware_bazaar.png", kButtonLogoSize);
+    if (m_virusTotalLogo) {
+        Fl_Box* logo = new Fl_Box(20, 82, kLogoSize, kLogoSize);
+        logo->box(FL_NO_BOX);
+        logo->image(m_virusTotalLogo);
+        logo->tooltip("VirusTotal");
+    }
 
-    m_virusTotalKey = new Fl_Secret_Input(20, 108, 390, 28);
+    Fl_Box* vtLabel = new Fl_Box(52, 84, 300, 22, "VirusTotal API key:");
+    vtLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    vtLabel->labelfont(FL_HELVETICA_BOLD);
+
+    m_virusTotalKey = new Fl_Secret_Input(20, 108, 380, 28);
     m_virusTotalKey->tooltip(
         "A free VirusTotal API key. Used only when you click a shield or ask "
         "to upload a quarantined file.");
 
-    m_getVirusTotalKey = new Fl_Button(420, 108, 120, 28, "Get free key");
+    m_getVirusTotalKey = new Fl_Button(405, 108, 135, 28, "Get free key");
     m_getVirusTotalKey->callback(onGetVirusTotalKey, this);
+    if (m_virusTotalButtonLogo) {
+        m_getVirusTotalKey->image(m_virusTotalButtonLogo);
+        m_getVirusTotalKey->align(FL_ALIGN_IMAGE_NEXT_TO_TEXT);
+        m_getVirusTotalKey->labelsize(11);
+    }
     m_getVirusTotalKey->tooltip(
         "Opens virustotal.com to create a free account and copy your own API "
         "key. FTorrent never ships or shares a key.");
@@ -57,16 +87,29 @@ void SecurityDialog::createUI() {
     m_clearVirusTotalKey = new Fl_Button(140, 142, 120, 26, "Remove key");
     m_clearVirusTotalKey->callback(onClearVirusTotalKey, this);
 
-    Fl_Box* bazaarLabel =
-        new Fl_Box(20, 180, 260, 22, "MalwareBazaar Auth-Key:");
-    bazaarLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    if (m_bazaarLogo) {
+        Fl_Box* logo = new Fl_Box(20, 176, kLogoSize, kLogoSize);
+        logo->box(FL_NO_BOX);
+        logo->image(m_bazaarLogo);
+        logo->tooltip("MalwareBazaar");
+    }
 
-    m_malwareBazaarKey = new Fl_Secret_Input(20, 202, 390, 28);
+    Fl_Box* bazaarLabel =
+        new Fl_Box(52, 178, 300, 22, "MalwareBazaar Auth-Key:");
+    bazaarLabel->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    bazaarLabel->labelfont(FL_HELVETICA_BOLD);
+
+    m_malwareBazaarKey = new Fl_Secret_Input(20, 202, 380, 28);
     m_malwareBazaarKey->tooltip(
         "The abuse.ch Auth-Key. MalwareBazaar answers HTTP 401 without one.");
 
-    m_getBazaarKey = new Fl_Button(420, 202, 120, 28, "Get free key");
+    m_getBazaarKey = new Fl_Button(405, 202, 135, 28, "Get free key");
     m_getBazaarKey->callback(onGetBazaarKey, this);
+    if (m_bazaarButtonLogo) {
+        m_getBazaarKey->image(m_bazaarButtonLogo);
+        m_getBazaarKey->align(FL_ALIGN_IMAGE_NEXT_TO_TEXT);
+        m_getBazaarKey->labelsize(11);
+    }
     m_getBazaarKey->tooltip(
         "Opens auth.abuse.ch to create the free Auth-Key MalwareBazaar asks "
         "for. FTorrent never ships or shares a key.");

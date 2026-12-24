@@ -9,6 +9,7 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Output.H>
 #include <FL/Fl_Secret_Input.H>
+#include <FL/Fl_Image.H>
 
 #include "SecurityKeys.h"
 
@@ -56,6 +57,13 @@ private:
     Fl_Button* m_chooseProtectedFolder;
     Fl_Button* m_createProtectedFolder;
     Fl_Button* m_closeButton;
+
+    // Runtime provider logos from assets/. Owned here because Fl_Box and
+    // Fl_Button only borrow the image they draw.
+    Fl_Image* m_virusTotalLogo = nullptr;
+    Fl_Image* m_bazaarLogo = nullptr;
+    Fl_Image* m_virusTotalButtonLogo = nullptr;
+    Fl_Image* m_bazaarButtonLogo = nullptr;
 
     bool m_changed = false;
 
