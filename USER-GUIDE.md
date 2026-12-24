@@ -88,6 +88,7 @@ A missing, empty or broken file never costs you your search: lines that do not p
 -   **Torrent List:** Shows the name, size, progress, speed, and status of each download.
 -   **Status Bar:** At the bottom, you will see:
     -   **Total Speed:** Combined download and upload rates.
+    -   **Latency:** The median round-trip time of connected peers, or a short payload-free TCP connect to a public endpoint when no peer has answered yet. It stays ahead of the RAM/version tail so it is visible even at the narrowest window; `-- ms` appears only if no probe answers.
     -   **Privacy Toggle:** Hidden/Visible eye icon to mask your public IP and sensitive data.
     -   **Resource Monitor:** Real-time RAM consumption of the application.
     -   **Session Status:** Indicates if the engine is running or paused.

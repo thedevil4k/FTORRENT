@@ -17,7 +17,9 @@ compiles and the tests pass.
   sends only the hash. Sending the file itself to VirusTotal happens only from
   the Add Torrent button or from the automatic-upload checkbox, which starts
   off, after a confirmation that names the file. Nothing else the user
-  downloads or checks leaves the machine.
+  downloads or checks leaves the machine. The latency fallback opens a short
+  payload-free TCP connection to a fixed public endpoint when no peer has an
+  RTT; nothing about the user or the torrent is sent.
 - **Downloads for inspection go to quarantine.** The only place pieces are
   written for hashing or uploading is a fresh folder under the system temp
   directory, sealed with `NoExecute` through `Quarantine::denyExecution()` (no
@@ -184,7 +186,7 @@ header.
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
 | UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
-| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/IpBlocklist.*`, `src/NetworkBinding.*`, `src/AntivirusExclusion.*` |
+| Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/NetworkLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/IpBlocklist.*`, `src/NetworkBinding.*`, `src/AntivirusExclusion.*` |
 
 The window logo is the one binary payload in the tree. The PNG
 (`src/assets/window-logo.png`) is the source of truth and CMake turns it into
@@ -215,6 +217,7 @@ The owner of each rule:
 | Is the download folder excluded from antivirus? | `AntivirusExclusion` (read-only, best effort, says when it cannot know) |
 | How is peer latency summarised? | `PeerLatency` (sample limits and the median) |
 | Who samples peer latency? | `PeerLatencyService` (own thread, joined before the session dies) |
+| What latency is shown before a peer has an RTT? | `NetworkLatency` (payload-free TCP connect to fixed public endpoints; `TorrentManager`'s sampler uses it only when `samplePeerRtt()` returns -1) |
 | Who joins a background worker when the app closes? | `WorkerRegistry` (sets the worker's flag, then joins) |
 | Where is a `.fastresume` file written? | `ResumeDataWriter` (own thread, flushed on shutdown) |
 | Who asks for the public address? | `PublicIpService` (worker + UI-thread delivery) |
