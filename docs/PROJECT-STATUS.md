@@ -6,14 +6,14 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `9361a83` (Resize the upload URL host instead of copying its own prefix)
-- **Last status update:** 23 December 2026
+- **HEAD:** `3fed1a4` (Document latency fallback, EliteTorrent details and provider logos)
+- **Last status update:** 24 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app. **32-bit is
   not supported**: CI builds and packages x86_64 and arm64 only, and the i386
   job was removed on 21 December.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-9361a83`
-  (built from `9361a83`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-3fed1a4`
+  (built from `3fed1a4`)
 
 ## Where we stopped (read this first)
 
@@ -64,11 +64,25 @@ could be closed:
    windows, which ends `Fl::run` on 1.3).
 9. `9361a83` - **resize instead of self-substr** in the VirusTotal upload URL
    validator, the one finding cppcheck 2.13 reported.
+10. `8ec9152` - **latency always has a value in the status bar**: connected
+    peers still supply the median RTT, but with no peer sample the manager's
+    sampler falls back to a payload-free TCP connect to fixed public endpoints
+    (`NetworkLatency`). The indicator moved ahead of the RAM/version tail so it
+    is not the part clipped at 720 px. `peer_latency` covers the loopback TCP
+    measurement and `toolbar_clicks` pins the latency slot before the tail.
+11. `bb87dcd` - **EliteTorrent rows carry both links and the swarm counts**:
+    the ad shortener is decoded locally (magnet and `.torrent` values), a
+    torrent-only detail page is turned into a magnet through its info hash, and
+    the page's `Semillas` / `Clientes` numbers become seeders and leechers.
+12. `8b11214` - **the Security window's provider sections and Get free key
+    buttons carry the VirusTotal and MalwareBazaar logos** from `assets/`, with
+    the text-only fallback when an asset is missing.
+13. `3fed1a4` - documentation for those three changes.
 
-CI run #122 on `9361a83` is green on every job, including `test-windows`,
+CI run #123 on `3fed1a4` is green on every job, including `test-windows`,
 `quality` (now including cppcheck), `sanitizers`, both Linux builds, both
 Windows builds (`x64` after its long vcpkg configure) and `build-arch`.
-Earlier, run #119 on `88bc6fa` was green.
+Earlier, run #122 on `9361a83` and run #119 on `88bc6fa` were green.
 
 Before it, the **clang-tidy and Phase 3 batch** landed as `045dcb4`, `425b541`
 and `89fa4ed`: clang-tidy 21 wired up as the second half of the static-analysis
@@ -558,26 +572,27 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 49/49 in ~25 s, warnings-as-errors, on `9361a83` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 49/49 on `9361a83` |
+| Windows build + offline suite | 49/49 in ~54 s, warnings-as-errors, on `3fed1a4` |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 49/49 on `3fed1a4` |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 138 files, exit 0, no findings; the runner's 2.13 raised one `uselessCallsSubstr` on `Reputation.cpp`, fixed in `9361a83` |
+| cppcheck 2.19, warning/performance/portability | 139 files, exit 0, no findings (the runner's 2.13 raised one `uselessCallsSubstr` on `Reputation.cpp`, fixed in `9361a83`) |
 | clang-tidy 21 | 0 findings |
 | `check_invariants.py` | 17/17 |
 | ASan+UBSan (Linux, Debug) | 49/49 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
 | libFuzzer, 45 s per target | no crashes; found the Clang-only `Json` type issue (fixed) |
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
-| GitHub CI | run #122 on `9361a83`: every job green, including cppcheck in `quality`, `test-windows`, `sanitizers`, Windows x64/ARM64, Linux x86_64/ARM64 and `build-arch`. Earlier: #119 `88bc6fa` every job green; #118 `74a2b4c` green on attempt 2 after a vcpkg 404; #117 `2ac6690`, #116 `003d8da`, #115 `54fbacd` green; #114 failed on a preprocessor line fixed in `54fbacd`; #113 failed `sanitizers` on the helper memory cap, fixed in `fc6b2bc`/`54fbacd` |
+| GitHub CI | run #123 on `3fed1a4`: every job green, including cppcheck in `quality`, `test-windows`, `sanitizers`, Windows x64/ARM64, Linux x86_64/ARM64 and `build-arch`. Earlier: #122 on `9361a83` every job green; #119 `88bc6fa` every job green; #118 `74a2b4c` green on attempt 2 after a vcpkg 404; #117 `2ac6690`, #116 `003d8da`, #115 `54fbacd` green; #114 failed on a preprocessor line fixed in `54fbacd`; #113 failed `sanitizers` on the helper memory cap, fixed in `fc6b2bc`/`54fbacd` |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-9361a83` has 46 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-3fed1a4` has 48 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`c9d6c87c2e06c5cde931619595cb7a37d413da679d0fedb3c5081e728f4837a2` and the ZIP
+`2dc46c3cb7bfa4d7eed6a3bb0b3006aaf606dae197844ddae0f5794148d3287b` and the ZIP
 SHA-256 is
-`0344d65d2f3be086f12e309aee5223699a0695ce968e9862149f81a738b0b9b3`. It was built
-from `9361a83` and now includes `README.md`, `USER-GUIDE.md` and an updated
-`README-TEST-BUILD.txt`; the previous package (`...-74a2b4c`) had exe
-`d9569fd88c9f56c97a73513b2a0b63cfabffa9a1f4b1a01dff80f1cc4e4e8747` and ZIP
-`40e904f6566d099d59ca3be62cd359a45f069ad58d31e56fdcc0022b772c0e7f`.
+`8ddcea4783dcfb942eebce24e33089866261dd05155ea3f3fe0e2a3530ffdc1e`. It was built
+from `3fed1a4`, includes `README.md`, `USER-GUIDE.md`, the two new provider
+logos and an updated `README-TEST-BUILD.txt`, and its start/close smoke test
+exited 0. The previous package (`...-9361a83`) has 46 files, exe
+`c9d6c87c2e06c5cde931619595cb7a37d413da679d0fedb3c5081e728f4837a2` and ZIP
+`0344d65d2f3be086f12e309aee5223699a0695ce968e9862149f81a738b0b9b3`.
 
 Run #100 failed only `archive_local` on the Ubuntu 24.04 jobs: libarchive 3.7.2
 discards the RAR5 encryption flag, unlike 3.8.5 on Windows/WSL. `4abc282` asks
