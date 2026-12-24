@@ -123,7 +123,7 @@ set(SOURCES
     src/NetworkLatency.cpp
     src/SingleInstance.cpp
     src/AntivirusExclusion.cpp
-    src/MagnetDecoder.cpp
+    src/EliteTorrent.cpp
     src/RamMode.cpp
     src/PeerEncryption.cpp
     src/ProxyConfig.cpp
@@ -216,7 +216,7 @@ set(HEADERS
     src/NetworkLatency.h
     src/SingleInstance.h
     src/AntivirusExclusion.h
-    src/MagnetDecoder.h
+    src/EliteTorrent.h
     src/RamMode.h
     src/PeerEncryption.h
     src/ProxyConfig.h

@@ -44,15 +44,16 @@ answer one question each:
 | `src/SearchEngineParse.cpp` | the page reader: the selectors, the JSON paths, the magnet harvester and the number parsing |
 | `src/SearchEngineCatalogue.cpp` | the catalogue: the built-in sites and the INI format a site is described in |
 
-`MagnetDecoder` (`src/MagnetDecoder.{h,cpp}`) owns EliteTorrent's detail page:
-the ad shortener's `i=` value is base64 layers followed by ROT13, so the final
-magnet and/or `.torrent` address are decoded locally and the shortener itself is
-never opened. It also reads the page's `Semillas` and `Clientes` counts, and
-turns a relative `.torrent` path (including file names with spaces) into an
-absolute URL. A detail page that only offers a `.torrent` is resolved through
-that file's info hash, so the row still carries a magnet. `SearchEngine`
-calls `resolveDetails()` from both `search()` and `searchStreaming()`, before
-the streaming path batches a page to the table; the UI uses `searchStreaming()`.
+`EliteTorrent` (`src/EliteTorrent.{h,cpp}`) is the EliteTorrent-only ad-bypass
+module: the shortener's `i=` value is base64 layers followed by ROT13, so
+`bypassShortener()`/`decodeValue()` return the final magnet and/or `.torrent`
+address locally and the shortener itself is never opened. `parseDetail()` also
+reads the page's `Semillas` and `Clientes` counts and turns a relative
+`.torrent` path (including file names with spaces) into an absolute URL. A
+detail page that only offers a `.torrent` is resolved through that file's info
+hash, so the row still carries a magnet. `SearchEngine` calls
+`resolveDetails()` from both `search()` and `searchStreaming()`, before the
+streaming path batches a page to the table; the UI uses `searchStreaming()`.
 
 The split is a file-level decision, not a class-level one: `MainWindow` is
 still one class with one header, and the private members the other files touch

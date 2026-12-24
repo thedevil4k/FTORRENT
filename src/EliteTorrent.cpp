@@ -1,4 +1,4 @@
-#include "MagnetDecoder.h"
+#include "EliteTorrent.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -38,7 +38,7 @@ std::string base64Decode(const std::string& in) {
 
 } // namespace
 
-std::string MagnetDecoder::rot13(const std::string& text) {
+std::string EliteTorrent::rot13(const std::string& text) {
     std::string out = text;
     for (char& ch : out) {
         if (ch >= 'a' && ch <= 'z') {
@@ -50,7 +50,7 @@ std::string MagnetDecoder::rot13(const std::string& text) {
     return out;
 }
 
-std::string MagnetDecoder::eliteTorrentLink(const std::string& value) {
+std::string EliteTorrent::decodeValue(const std::string& value) {
     std::string current = value;
     for (int layer = 0; layer < MAX_BASE64_LAYERS; ++layer) {
         current = base64Decode(current);
@@ -92,9 +92,23 @@ std::string MagnetDecoder::eliteTorrentLink(const std::string& value) {
     return {};
 }
 
-std::string MagnetDecoder::eliteTorrentValue(const std::string& value) {
-    const std::string link = eliteTorrentLink(value);
+std::string EliteTorrent::decodeMagnet(const std::string& value) {
+    const std::string link = decodeValue(value);
     return link.rfind("magnet:?", 0) == 0 ? link : std::string();
+}
+
+std::string EliteTorrent::bypassShortener(const std::string& hrefOrValue) {
+    const std::size_t query = hrefOrValue.find("i=");
+    if (query == std::string::npos && (hrefOrValue.rfind("magnet:?", 0) == 0 ||
+                                       hrefOrValue.rfind("http://", 0) == 0 ||
+                                       hrefOrValue.rfind("https://", 0) == 0 ||
+                                       hrefOrValue.rfind('/', 0) == 0)) {
+        return hrefOrValue;
+    }
+    if (query == std::string::npos) return decodeValue(hrefOrValue);
+    const std::size_t start = query + 2;
+    const std::size_t end = hrefOrValue.find_first_of("&#\"'", start);
+    return decodeValue(hrefOrValue.substr(start, end - start));
 }
 
 namespace {
@@ -146,18 +160,17 @@ std::string downloadUrl(std::string link) {
 
 } // namespace
 
-std::string MagnetDecoder::eliteTorrentPage(const std::string& html) {
-    return eliteTorrentDetails(html).magnet;
+std::string EliteTorrent::magnetFromPage(const std::string& html) {
+    return parseDetail(html).magnet;
 }
 
-MagnetDecoder::EliteTorrentDetail
-MagnetDecoder::eliteTorrentDetails(const std::string& html) {
-    EliteTorrentDetail detail;
+EliteTorrent::Detail EliteTorrent::parseDetail(const std::string& html) {
+    Detail detail;
     static const std::regex shortener(
         R"(acortame-esto\.com/s\.php\?i=([^&"']+))");
     for (std::sregex_iterator it(html.begin(), html.end(), shortener), end;
          it != end; ++it) {
-        const std::string link = eliteTorrentLink((*it)[1].str());
+        const std::string link = decodeValue((*it)[1].str());
         if (link.rfind("magnet:?", 0) == 0) {
             if (detail.magnet.empty()) detail.magnet = link;
         } else if (link.rfind("http://", 0) == 0 ||

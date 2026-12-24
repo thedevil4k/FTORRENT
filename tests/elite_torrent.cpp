@@ -1,10 +1,10 @@
-// MagnetDecoder checks.
+// EliteTorrent module checks.
 //
-// EliteTorrent hides its magnet behind an ad shortener: base64 several times,
-// then ROT13. These checks build that chain themselves, so they do not depend
-// on a live site or on one link that could change tomorrow, and they make sure
-// a bad value produces nothing instead of a made-up magnet.
-#include "MagnetDecoder.h"
+// EliteTorrent hides its magnet/.torrent behind an ad shortener: base64 several
+// times, then ROT13. These checks build that chain themselves, so they do not
+// depend on a live site or on one link that could change tomorrow, and they
+// make sure a bad value produces nothing instead of a made-up magnet.
+#include "EliteTorrent.h"
 #include "test_support.h"
 
 #include <string>
@@ -41,20 +41,24 @@ int main() {
     const std::string magnet =
         "magnet:?xt=urn:btih:"
         "E22CDB1400B67F4D2C182D004068DEF091935E46&dn=CSI";
-    testsupport::ok(MagnetDecoder::rot13("magnet:?") == "zntarg:?",
+    testsupport::ok(EliteTorrent::rot13("magnet:?") == "zntarg:?",
                     "the magnet prefix rotates");
-    testsupport::ok(MagnetDecoder::rot13(MagnetDecoder::rot13(magnet)) ==
-                        magnet,
+    testsupport::ok(EliteTorrent::rot13(EliteTorrent::rot13(magnet)) == magnet,
                     "rotating twice returns the original");
 
     testsupport::section("base64 layers then ROT13");
-    std::string hidden = MagnetDecoder::rot13(magnet);
+    std::string hidden = EliteTorrent::rot13(magnet);
     for (int layer = 0; layer < 3; ++layer) hidden = base64Encode(hidden);
-    testsupport::ok(MagnetDecoder::eliteTorrentValue(hidden) == magnet,
+    testsupport::ok(EliteTorrent::decodeMagnet(hidden) == magnet,
                     "three base64 layers and a ROT13 decode to the magnet");
+    testsupport::ok(EliteTorrent::decodeMagnet("not base64 at all").empty(),
+                    "a value that never becomes a magnet returns nothing");
     testsupport::ok(
-        MagnetDecoder::eliteTorrentValue("not base64 at all").empty(),
-        "a value that never becomes a magnet returns nothing");
+        EliteTorrent::bypassShortener(
+            "https://acortame-esto.com/s.php?i=" + hidden + "&st=et") == magnet,
+        "the full ad-shortener link is bypassed in one call");
+    testsupport::ok(EliteTorrent::bypassShortener(magnet) == magnet,
+                    "a direct magnet is returned unchanged");
 
     testsupport::section("the detail page is searched for the right link");
     const std::string html =
@@ -62,10 +66,10 @@ int main() {
         "Descargar el .torrent</a>"
         "<a href=\"https://acortame-esto.com/s.php?i=" +
         hidden + "&st=et\">Descargar por magnet link</a>";
-    testsupport::ok(MagnetDecoder::eliteTorrentPage(html) == magnet,
+    testsupport::ok(EliteTorrent::magnetFromPage(html) == magnet,
                     "every shortener link is tried until one is a magnet");
     testsupport::ok(
-        MagnetDecoder::eliteTorrentPage("<p>no links here</p>").empty(),
+        EliteTorrent::magnetFromPage("<p>no links here</p>").empty(),
         "a page without links returns nothing");
 
     testsupport::section(
@@ -75,7 +79,7 @@ int main() {
             "https://www.elitetorrent.com/wp-content/uploads/2026/05/"
             "el-testamento-de-ann-lee-(torrent47).torrent";
         auto hide = [](const std::string& link) {
-            std::string value = MagnetDecoder::rot13(link);
+            std::string value = EliteTorrent::rot13(link);
             for (int layer = 0; layer < 4; ++layer) value = base64Encode(value);
             return value;
         };
@@ -89,9 +93,8 @@ int main() {
             "<a class=\"enlace_torrent degradado1\" "
             "href=\"https://acortame-esto.com/s.php?i=" +
             hide(magnet) + "&st=et\">Descargar por magnet link</a>";
-        const MagnetDecoder::EliteTorrentDetail detail =
-            MagnetDecoder::eliteTorrentDetails(page);
-        testsupport::ok(MagnetDecoder::eliteTorrentLink(hide(torrentUrl)) ==
+        const EliteTorrent::Detail detail = EliteTorrent::parseDetail(page);
+        testsupport::ok(EliteTorrent::decodeValue(hide(torrentUrl)) ==
                             torrentUrl,
                         "the same decoder returns a .torrent shortener value");
         testsupport::ok(detail.magnet == magnet,
@@ -103,8 +106,8 @@ int main() {
 
         const std::string onlyTorrent =
             "<a class=enlace_torrent href=\"" + torrentUrl + "\">torrent</a>";
-        const MagnetDecoder::EliteTorrentDetail single =
-            MagnetDecoder::eliteTorrentDetails(onlyTorrent);
+        const EliteTorrent::Detail single =
+            EliteTorrent::parseDetail(onlyTorrent);
         testsupport::ok(single.magnet.empty() &&
                             single.torrentUrl == torrentUrl &&
                             single.seeders == -1 && single.leechers == -1,
@@ -117,11 +120,10 @@ int main() {
             "<a class=enlace_torrent href=\"https://acortame-esto.com/"
             "s.php?i=" +
             hide(relative) + "&st=et\">torrent</a>";
-        const MagnetDecoder::EliteTorrentDetail relativeDetail =
-            MagnetDecoder::eliteTorrentDetails(relativePage);
-        testsupport::ok(
-            MagnetDecoder::eliteTorrentLink(hide(relative)) == relative,
-            "a relative .torrent shortener value is decoded as a path");
+        const EliteTorrent::Detail relativeDetail =
+            EliteTorrent::parseDetail(relativePage);
+        testsupport::ok(EliteTorrent::decodeValue(hide(relative)) == relative,
+                        "a relative .torrent shortener value is a path");
         testsupport::ok(
             relativeDetail.torrentUrl ==
                 "https://www.elitetorrent.com/wp-content/uploads/files/"
@@ -129,5 +131,5 @@ int main() {
             "the site-relative path becomes an absolute encoded URL");
     }
 
-    return testsupport::report("magnet_decoder");
+    return testsupport::report("elite_torrent");
 }

@@ -1,6 +1,6 @@
 #include "SearchEngine.h"
 #include "HttpClient.h"
-#include "MagnetDecoder.h"
+#include "EliteTorrent.h"
 #include "TorrentFileList.h"
 
 #include <algorithm>
@@ -232,8 +232,8 @@ void SearchEngine::resolveDetails(std::vector<SearchResult>& rows,
                     // parameter: the shortener itself is never fetched. A page
                     // may offer a magnet, a .torrent link or both, and may also
                     // print the swarm counts beside them.
-                    const MagnetDecoder::EliteTorrentDetail detail =
-                        MagnetDecoder::eliteTorrentDetails(res.body);
+                    const EliteTorrent::Detail detail =
+                        EliteTorrent::parseDetail(res.body);
                     magnet = detail.magnet;
                     torrentUrl = detail.torrentUrl;
                     seeders = detail.seeders;

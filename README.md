@@ -217,7 +217,7 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `filelist` | the trackers and DHT nodes every probe uses, `.torrent` hashing and the sample-torrent parser |
 | `filelist_network` | against the real swarm: Nyaa's `.torrent`, the hash check that refuses a different torrent, a trackerless Pirate Bay magnet reaching its peers, the wording of an empty swarm, and the streaming search resolving EliteTorrent rows into magnets, `.torrent` links and counts |
 | `add_torrent_dialog_hash` | the Calculate hash button and the quarantine path it shows while pieces are downloaded (no swarm; the download itself is `torrent_file_hash`) |
-| `magnet_decoder` | EliteTorrent's hidden magnet decoder: base64 layers plus ROT13, both magnet and `.torrent` shortener values, relative paths with spaces turned into absolute URLs, and the page's `Semillas`/`Clientes` counts |
+| `elite_torrent` | EliteTorrent's own ad-shortener bypass module: base64 layers plus ROT13, full ad links and raw values, magnet and `.torrent` targets, relative paths with spaces turned into absolute URLs, and the page's `Semillas`/`Clientes` counts |
 | `ram_mode` | ECO/NORMAL/TURBO decide buffering only: no connection, active-slot or rate limit is part of the pack |
 | `peer_encryption` | Off/Prefer/Require mapping to libtorrent's encryption policy, unknown fallback and settings round-trip |
 | `ip_blocklist` | CIDR/range/eMule/PeerGuardian parsing, file and rule caps, settings round-trip and the fail-closed filter |

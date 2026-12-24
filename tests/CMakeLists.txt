@@ -44,8 +44,8 @@
 #   antivirus_exclusion
 #                   the exclusion match (whole components, separators, case)
 #                   and the platform probe's honest "not available"
-#   magnet_decoder  EliteTorrent's hidden magnet: base64 layers + ROT13,
-#                   constructed by the test, and the page link search
+#   elite_torrent   EliteTorrent's ad-shortener bypass: base64 layers + ROT13,
+#                   the page link search and the Semillas/Clientes counts
 #   ram_mode        ECO/NORMAL/TURBO decide buffering only: no connection,
 #                   active-slot or rate limit is ever part of the pack
 #   peer_encryption Off/Prefer/Require map to the libtorrent encryption
@@ -152,7 +152,7 @@ ftorrent_add_test(folder_access folder_access.cpp)
 ftorrent_add_test(peer_latency peer_latency.cpp)
 ftorrent_add_test(settings_manager settings_manager.cpp)
 ftorrent_add_test(antivirus_exclusion antivirus_exclusion.cpp)
-ftorrent_add_test(magnet_decoder magnet_decoder.cpp)
+ftorrent_add_test(elite_torrent elite_torrent.cpp)
 ftorrent_add_test(engine_benchmark engine_benchmark.cpp)
 ftorrent_add_test(ram_mode ram_mode.cpp)
 ftorrent_add_test(peer_encryption peer_encryption.cpp)
@@ -242,7 +242,7 @@ add_test(NAME folder_access COMMAND folder_access)
 add_test(NAME peer_latency COMMAND peer_latency)
 add_test(NAME settings_manager COMMAND settings_manager)
 add_test(NAME antivirus_exclusion COMMAND antivirus_exclusion)
-add_test(NAME magnet_decoder COMMAND magnet_decoder)
+add_test(NAME elite_torrent COMMAND elite_torrent)
 add_test(NAME engine_benchmark COMMAND engine_benchmark)
 add_test(NAME ram_mode COMMAND ram_mode)
 add_test(NAME peer_encryption COMMAND peer_encryption)
@@ -312,7 +312,7 @@ endif()
 set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog quarantine
     protected_download folder_access peer_latency settings_manager
-    antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
+    antivirus_exclusion elite_torrent ram_mode peer_encryption proxy_config
     ip_blocklist network_binding authenticode archive_sandbox engine_catalogue public_ip single_instance torrent_session
     torrent_manager queue_policy engine_benchmark open_folder preferences_dialog
     icons_full flows file_hash http_client
@@ -353,7 +353,7 @@ set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     PROPERTIES LABELS "ui")
 set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
-    antivirus_exclusion magnet_decoder ram_mode peer_encryption proxy_config
+    antivirus_exclusion elite_torrent ram_mode peer_encryption proxy_config
     ip_blocklist network_binding authenticode archive_sandbox engine_catalogue public_ip single_instance torrent_session
     torrent_manager queue_policy engine_benchmark open_folder PROPERTIES LABELS "unit")
 set_tests_properties(search_parse filelist format search_scope
