@@ -47,9 +47,12 @@ answer one question each:
 `MagnetDecoder` (`src/MagnetDecoder.{h,cpp}`) owns EliteTorrent's detail page:
 the ad shortener's `i=` value is base64 layers followed by ROT13, so the final
 magnet and/or `.torrent` address are decoded locally and the shortener itself is
-never opened. It also reads the page's `Semillas` and `Clientes` counts. A
-detail page that only offers a `.torrent` is resolved through that file's info
-hash, so the row still carries a magnet.
+never opened. It also reads the page's `Semillas` and `Clientes` counts, and
+turns a relative `.torrent` path (including file names with spaces) into an
+absolute URL. A detail page that only offers a `.torrent` is resolved through
+that file's info hash, so the row still carries a magnet. `SearchEngine`
+calls `resolveDetails()` from both `search()` and `searchStreaming()`, before
+the streaming path batches a page to the table; the UI uses `searchStreaming()`.
 
 The split is a file-level decision, not a class-level one: `MainWindow` is
 still one class with one header, and the private members the other files touch
@@ -165,7 +168,7 @@ State ownership for the toolbar button itself:
 | Centring margins | `MainWindow::layoutToolbar()` | written to both spacers from `ToolbarLayout::margin()`; a spacer is shown even at zero width, because a hidden one takes its gaps with it |
 | Last layout applied | `MainWindow::m_toolbarLevel` + `m_toolbarSlack` | the level alone is not enough: widening the window inside one level still has to re-centre |
 | Public IP in the status bar | `SettingsManager::ShowPublicIp` | **off by default**: showing it makes `TorrentManager::update()` ask an external service for the address, so a fresh install contacts nothing until Preferences turns it on. The default lives in `setDefaults()` *and* in the `getBool` fallback, which have to agree; once the key is in `settings.ini` the stored value wins, so changing the default never overrides a choice the user already made |
-| Latency in the status bar | `MainWindow::m_latency` | `PeerLatency` summarises the round-trip time of connected peers at a bounded interval. When no peer has an RTT, the manager's sampler thread uses `NetworkLatency::fallbackMs()`: a payload-free TCP connect to fixed public endpoints, so a working connection still has a number. No setting gates it; `MainWindow` only reads the stored value, never samples |
+| Latency in the status bar | `MainWindow::m_latency` | It leads the status bar, before torrents/RAM/version/IP. `PeerLatency` summarises the round-trip time of connected peers at a bounded interval. When no peer has an RTT, the manager's sampler thread uses `NetworkLatency::fallbackMs()`: a payload-free TCP connect to fixed public endpoints, so a working connection still has a number. A failed later probe keeps the last valid value instead of flickering to `--`. No setting gates it; `MainWindow` only reads the stored value, never samples |
 
 Data flow: window width → `ToolbarLayout::forWidth()` → `Spec` →
 `MainWindow::layoutToolbar()` moves widgets → `applyLimitStyle()` paints the

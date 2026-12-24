@@ -171,7 +171,7 @@ header.
 | :--- | :--- |
 | Entry point and wiring | `src/main.cpp`, `src/MainWindow.*` (the window, its search view, its theme, its actions and its tray) |
 | Torrent engine | `src/TorrentSession.*`, `src/TorrentManager.*`, `src/TorrentItem.*`, `src/QueuePolicy.*` (active and seed limits, queue priority) |
-| Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
+| Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/MagnetDecoder.*` (EliteTorrent's shortener decode and detail counts), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
 | Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` (provider ids and key normalisation) |
@@ -228,6 +228,7 @@ The owner of each rule:
 | What starts, finds and prioritises a quarantine download? | `TorrentFileHashTask::prepareForDownload()` and its session loop |
 | Which file does the optional upload send? | `AddTorrentDialogFileHash` keeps it; `m_quarantineFilePath` names it |
 | Are these two search results the same torrent? | `TorrentFileList::magnetHash()` (lowercase hex, hex or base32), applied by `SearchResultsWidget::addUniqueResults()` when a batch lands |
+| Which search path resolves detail rows? | `SearchEngine::resolveDetails()`; both `search()` and `searchStreaming()` call it before returning or batching rows, because the UI uses `searchStreaming()` and a row without its detail page has no magnet, `.torrent` link or counts |
 | What does a shield say? | `SecurityBadge` |
 | Which content icons does a file earn? | `SecurityBadge::contentBadgesFor()` |
 | What colour is an Add Torrent file row? | `SecurityFileBrowser` (runnable is maximum risk) |
