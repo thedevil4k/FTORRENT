@@ -42,7 +42,7 @@ public:
     // user already confirmed the checkbox, so it does not ask again; the
     // manual button always confirms once, in words that say the file itself
     // leaves the machine.
-    void uploadQuarantinedFile(bool automatic);
+    void uploadQuarantinedFile();
 
     // Keeps the upload button honest: it is enabled only when there is a
     // quarantined file, a VirusTotal key and no transfer already running.

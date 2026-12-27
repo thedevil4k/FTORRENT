@@ -4,7 +4,6 @@
 #include "SecurityBadge.h"
 #include "SecurityKeys.h"
 #include "SecurityReputation.h"
-#include "SettingsManager.h"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -110,7 +109,7 @@ constexpr int kBrowserY = 294;
 constexpr int kBrowserHeight = 150;
 
 constexpr int kPanelTop = 454;
-constexpr int kPanelHeight = 306;
+constexpr int kPanelHeight = 338;
 // Inside the panel, measured from its top edge.
 constexpr int kShieldOffset = 10;
 constexpr int kSummaryOffset = 8;
@@ -118,19 +117,20 @@ constexpr int kDetailOffset = 36;
 constexpr int kDetailHeight = 48;
 constexpr int kHintOffset = 88;
 constexpr int kButtonsOffset = 106;
-constexpr int kUploadOffset = 138;
-constexpr int kAutoUploadOffset = 170;
-constexpr int kReputationOffset = 196;
+constexpr int kCheckHashOffset = 138;
+constexpr int kUploadOffset = 170;
+constexpr int kAutoUploadOffset = 202;
+constexpr int kReputationOffset = 228;
 // The line plus the hash small print can wrap to five lines at this width.
 // The height is what stops the last of them from being drawn over the rows
 // below when FLTK wraps text past its box.
 constexpr int kReputationHeight = 60;
-constexpr int kQuarantineOffset = 258;
-constexpr int kProgressOffset = 288;
+constexpr int kQuarantineOffset = 290;
+constexpr int kProgressOffset = 320;
 
-constexpr int kArchiveTop = 764;
+constexpr int kArchiveTop = 796;
 constexpr int kArchiveHeight = 76;
-constexpr int kButtonsTop = 868;
+constexpr int kButtonsTop = 900;
 
 } // namespace
 
@@ -287,11 +287,22 @@ void AddTorrentDialog::createUI() {
     m_calculateHashButton->tooltip(
         "Downloads only the pieces that cover the highlighted file into a "
         "temporary folder where it cannot execute, computes its SHA-256, and "
-        "for a RAR/ZIP extracts and hashes the executables inside. Each hash "
-        "is checked with VirusTotal and MalwareBazaar (hashes only). The file "
-        "is kept until this window closes. Nothing is run and no file is "
-        "uploaded unless you ask.");
+        "for a RAR/ZIP extracts and hashes the executables inside. The file "
+        "is kept until this window closes; nothing is run, no provider is "
+        "asked, and no file is uploaded unless you ask.");
     m_calculateHashButton->deactivate();
+
+    // Hash-only lookup: the third explicit way to ask a provider, between
+    // downloading a file's pieces and sending the file itself. It never
+    // downloads and never uploads a file, so it is enabled whenever a hash
+    // check is possible; with no hash it prints the exact no-hash sentence.
+    m_checkHashButton = new Fl_Button(kLeft + 10, kPanelTop + kCheckHashOffset,
+                                      460, 26, "Check hash only");
+    m_checkHashButton->callback(onCheckHashOnly, this);
+    m_checkHashButton->tooltip(
+        "Asks VirusTotal and MalwareBazaar about the SHA-256 already in the "
+        "torrent metadata or computed by a quarantine download. Sends only "
+        "the hash, never the file, and downloads nothing.");
 
     m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset, 145,
                                    26, "Upload to VirusTotal");
@@ -364,13 +375,6 @@ void AddTorrentDialog::createUI() {
         new Fl_Hold_Browser(kLeft, kArchiveTop, kContentWidth, kArchiveHeight);
     m_archiveBrowser->textsize(11);
     m_archiveBrowser->hide();
-
-    // Restore the optional upload choice. It is stored as a setting because it
-    // is a decision about the user's files leaving the machine, and repeating
-    // it on every launch would be noise.
-    m_autoUpload->value(
-        SettingsManager::instance().getBool("QuarantineAutoUpload", false) ? 1
-                                                                           : 0);
 }
 
 void AddTorrentDialog::createButtons() {
@@ -386,40 +390,38 @@ void AddTorrentDialog::onAutoUploadChanged(Fl_Widget* w, void* data) {
     auto* check = static_cast<Fl_Check_Button*>(w);
     if (!check) return;
 
-    bool enabled = check->value() != 0;
-    if (enabled) {
+    if (check->value() != 0) {
         std::string key;
         if (!SecurityKeys::load(SecurityKeys::Provider::VirusTotal, key)) {
             fl_alert("Add a VirusTotal API key first: open Security from the "
                      "toolbar.");
             check->value(0);
-            enabled = false;
         } else {
-            // The checkbox is the consent, but it is asked once, in words that
-            // say the file itself leaves the machine. From then on it is the
-            // automatic mode the user just chose.
+            // The checkbox is the opt-in for this dialog; every file is still
+            // named and confirmed when it actually leaves the machine.
             const int choice = fl_choice(
                 "VirusTotal will receive each quarantined file itself, not "
-                "only its hash.\n\nAllow that after each quarantine "
-                "download?",
+                "only its hash.\n\nAllow that in this window? Each file is "
+                "still named and confirmed when it is sent.",
                 "Cancel", "Allow uploads", nullptr);
-            if (choice != 1) {
-                check->value(0);
-                enabled = false;
-            }
+            if (choice != 1) check->value(0);
         }
     }
 
-    auto& settings = SettingsManager::instance();
-    settings.setBool("QuarantineAutoUpload", enabled);
-    settings.save();
+    // The consent belongs to this dialog only: a later run must start with
+    // the box off, and must never inherit permission to send a file.
     if (dlg) dlg->updateSecurityPanel();
+}
+
+void AddTorrentDialog::onCheckHashOnly(Fl_Widget*, void* data) {
+    auto* dlg = static_cast<AddTorrentDialog*>(data);
+    if (dlg) dlg->checkReputation();
 }
 
 void AddTorrentDialog::onUpload(Fl_Widget*, void* data) {
     auto* dlg = static_cast<AddTorrentDialog*>(data);
     if (dlg && dlg->m_reputationHelper) {
-        dlg->m_reputationHelper->uploadQuarantinedFile(false);
+        dlg->m_reputationHelper->uploadQuarantinedFile();
     }
 }
 

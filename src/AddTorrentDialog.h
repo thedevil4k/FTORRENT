@@ -136,9 +136,12 @@ private:
     Fl_Box* m_securityHint;
     ResultTextDisplay* m_reputationLabel;
     Fl_Button* m_checkArchive;
+    // Hash-only provider lookup, an explicit alternative to downloading the
+    // file to quarantine or uploading it. Sends only the SHA-256.
+    Fl_Button* m_checkHashButton;
     // Optional second half of the quarantine flow: the file itself can be sent
     // to VirusTotal, but only after an explicit click here or on the checkbox
-    // beside it. Off by default.
+    // beside it. Starts off in every dialog and never persists across runs.
     Fl_Check_Button* m_autoUpload;
     Fl_Button* m_uploadButton;
     // Opens the public VirusTotal report page for the digest; enabled once
@@ -281,6 +284,7 @@ private:
     std::optional<lt::add_torrent_params> buildAddTorrentParams();
     void checkArchive();
     static void onCheckArchive(Fl_Widget* w, void* data);
+    static void onCheckHashOnly(Fl_Widget* w, void* data);
     static void onAutoUploadChanged(Fl_Widget* w, void* data);
     static void onUpload(Fl_Widget* w, void* data);
     static void onOpenReport(Fl_Widget* w, void* data);
@@ -306,7 +310,8 @@ private:
     static void onOpenQuarantineButton(Fl_Widget*, void* data);
     void clearHashProgress();
     // Asks the providers an explicit, already-computed hash. Only ever called
-    // from a click: the shield, or the quarantine download that click started.
+    // from a click: the shield, "Check hash only", or after an upload the user
+    // confirmed. A quarantine download only computes the digest.
     void requestHashLookup(const std::string& sha256);
     // The same request for one file extracted from a quarantined archive. It
     // is defined here, next to the other provider request, so the rule "the

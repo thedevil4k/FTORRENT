@@ -160,28 +160,21 @@ bool AddTorrentDialogFileHash::calculateHash() {
         self->updateSecurityPanel();
         self->clearHashProgress();
 
-        if (result.ok) {
-            // The click that started this download is also the click that asks
-            // the providers about the digest it produced. Only hashes are
-            // sent; the file itself only leaves the machine through the
-            // separate, opt-in upload below.
-            self->requestHashLookup(result.sha256);
-            if (result.archive.inspected) {
-                self->m_reputationHelper->showQuarantineArchive(result.archive);
-                if (result.archive.passwordProtected) {
-                    fl_alert("The archive needs a password.\n\n%s\n\n"
-                             "FTorrent does not ask for or guess one, so the "
-                             "files inside could not be hashed.",
-                             result.archive.message.c_str());
-                }
+        if (result.ok && result.archive.inspected) {
+            self->m_reputationHelper->showQuarantineArchive(result.archive);
+            if (result.archive.passwordProtected) {
+                fl_alert("The archive needs a password.\n\n%s\n\n"
+                         "FTorrent does not ask for or guess one, so the "
+                         "files inside could not be hashed.",
+                         result.archive.message.c_str());
             }
         }
 
-        // The checkbox is the consent the user gave before, so the automatic
-        // half does not ask again. It still only happens after a real file
-        // exists in quarantine.
+        // A quarantine download only computes the digest and shows it. The
+        // providers are asked from an explicit click on the shield or "Check
+        // hash only", never as a side effect of this download.
         if (result.ok && self->m_autoUpload && self->m_autoUpload->value()) {
-            self->m_reputationHelper->uploadQuarantinedFile(true);
+            self->m_reputationHelper->uploadQuarantinedFile();
         }
     };
 

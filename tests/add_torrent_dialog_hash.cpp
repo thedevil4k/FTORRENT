@@ -11,13 +11,17 @@
 //   - the button enables once there is something to hash (files on the list)
 //   - clicking it shows where the pieces are being isolated
 #include "AddTorrentDialog.h"
+#include "SecurityTypes.h"
+#include "SettingsManager.h"
 #include "TorrentFileList.h"
 #include "WorkerRegistry.h"
 #include "test_support.h"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Text_Display.H>
 #include <FL/Fl_Widget.H>
 
 #include <chrono>
@@ -69,6 +73,18 @@ Fl_Widget* byLabelPrefix(Fl_Widget* widget, const char* prefix) {
     return nullptr;
 }
 
+Fl_Text_Display* textDisplay(Fl_Widget* widget) {
+    if (auto* display = dynamic_cast<Fl_Text_Display*>(widget)) return display;
+    if (Fl_Group* group = widget ? widget->as_group() : nullptr) {
+        for (int i = 0; i < group->children(); ++i) {
+            if (Fl_Text_Display* found = textDisplay(group->child(i))) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 int main() {
@@ -78,8 +94,39 @@ int main() {
         "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
         "&dn=Fake%20Release%202.0";
 
+    // A stale consent from an earlier run must never reopen the automatic
+    // upload in a new dialog.
+    SettingsManager::instance().setBool("QuarantineAutoUpload", true);
+    SettingsManager::instance().save();
+
     AddTorrentDialog dialog;
     dialog.setMagnetLink(magnet);
+
+    Fl_Widget* checkHash = byLabel(&dialog, "Check hash only");
+    ok(checkHash != nullptr,
+       "the dialog has a button to check only the hash");
+    ok(checkHash && static_cast<Fl_Button*>(checkHash)->active(),
+       "the hash-only button is available even before a list arrives");
+
+    Fl_Widget* autoUpload = byLabelPrefix(
+        &dialog, "Upload each quarantined file to VirusTotal automatically");
+    ok(autoUpload != nullptr, "the automatic-upload checkbox exists");
+    ok(autoUpload && static_cast<Fl_Check_Button*>(autoUpload)->value() == 0,
+       "automatic upload starts off even if a setting was left on");
+
+    // With no whole-file hash in the metadata, the hash-only button must give
+    // the exact product sentence and start neither a download nor a lookup.
+    if (checkHash) {
+        checkHash->callback()(checkHash, checkHash->user_data());
+        Fl_Text_Display* display = textDisplay(&dialog);
+        const std::string text =
+            display && display->buffer() ? display->buffer()->text() : "";
+        ok(text == reputationNoHashMessage(),
+           "clicking Check hash only without a hash shows the exact no-hash "
+           "sentence");
+        ok(byLabelPrefix(&dialog, "Quarantine (files") == nullptr,
+           "the hash-only button does not start a download");
+    }
 
     Fl_Widget* button = byLabel(&dialog, "Download to quarantine");
     ok(button != nullptr, "the Download to quarantine button exists");
@@ -127,6 +174,12 @@ int main() {
     // before any piece is fetched.
     button->callback()(button, button->user_data());
     Fl::wait(0.05);
+    Fl_Text_Display* display = textDisplay(&dialog);
+    const std::string downloadText =
+        display && display->buffer() ? display->buffer()->text() : "";
+    ok(downloadText.find("Checking the hash with VirusTotal") ==
+           std::string::npos,
+       "starting a quarantine download does not ask a provider on its own");
 
     // The quarantine path label is the box that starts with "Quarantine
     // (files"; other widgets can start with "Quarantine" (the check line of

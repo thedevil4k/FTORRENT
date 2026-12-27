@@ -146,16 +146,21 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
         } else if (line.empty()) {
             line = verdict;
         }
-        if (line.empty() && !dlg->m_fileHashRunning) {
-            line = hashSmallPrint(hash, hashPath);
+        // Every answer names the hash it was based on, or says there was none;
+        // a verdict on its own does not tell the user which digest it covers.
+        // NoCompleteHash already says so in the exact product sentence.
+        if (!dlg->m_fileHashRunning &&
+            dlg->m_reputation.state != ReputationState::NoCompleteHash) {
+            if (!line.empty()) line += "\n";
+            line += hashSmallPrint(hash, hashPath);
         }
     }
     dlg->m_reputationLabel->buffer()->text(line.c_str());
-    if (!dlg->m_fileHashSha256.empty()) {
-        // A computed digest is the result the user came for: the line that
-        // carries it is green, so the answer is visible where they look.
-        dlg->m_reputationLabel->textcolor(fl_rgb_color(64, 184, 80));
-    }
+    // Only a computed digest gets the green line; reset the colour when a
+    // later flow clears it so a plain verdict is not left green.
+    dlg->m_reputationLabel->textcolor(
+        !dlg->m_fileHashSha256.empty() ? fl_rgb_color(64, 184, 80)
+                                       : FL_FOREGROUND_COLOR);
     if (reputationHasDetections(dlg->m_reputation)) {
         dlg->m_reputationLabel->labelcolor(
             SecurityBadge::riskColor(RiskLevel::Critical));
@@ -225,7 +230,7 @@ void AddTorrentDialogReputation::refreshUploadState() {
     }
 }
 
-void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
+void AddTorrentDialogReputation::uploadQuarantinedFile() {
     if (dlg->m_uploadRunning) return;
 
     if (dlg->m_quarantineFilePath.empty()) {
@@ -246,15 +251,14 @@ void AddTorrentDialogReputation::uploadQuarantinedFile(bool automatic) {
     }
 
     const std::string path = dlg->m_quarantineFilePath;
-    if (!automatic) {
-        // Sending the file itself is a different promise from sending a hash.
-        // It is stated in the question, not in a footnote.
-        const int choice = fl_choice(
-            "VirusTotal will receive the file itself, not only its SHA-256:\n\n"
-            "%s\n\nSend it?",
-            "Cancel", "Upload", nullptr, path.c_str());
-        if (choice != 1) return;
-    }
+    // Sending the file itself is a different promise from sending a hash.
+    // Every upload names the exact file, including one triggered by the
+    // automatic-upload checkbox.
+    const int choice = fl_choice(
+        "VirusTotal will receive the file itself, not only its SHA-256:\n\n"
+        "%s\n\nSend it?",
+        "Cancel", "Upload", nullptr, path.c_str());
+    if (choice != 1) return;
 
     dlg->m_uploadRunning = true;
     dlg->m_checkLine =

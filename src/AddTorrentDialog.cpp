@@ -29,7 +29,7 @@
 #include <cstring>
 
 AddTorrentDialog::AddTorrentDialog()
-    : Fl_Window(520, 910, "Add Torrent")
+    : Fl_Window(520, 942, "Add Torrent")
     , m_okClicked(false) {
     m_startImmediatelyResult = true;
     m_priority = Priority::Normal;
@@ -488,6 +488,15 @@ void AddTorrentDialog::updateSecurityPanel() {
         if (hasFile && !m_fileHashRunning && !m_archiveRunning)
             m_calculateHashButton->activate();
         else m_calculateHashButton->deactivate();
+    }
+
+    // The hash-only lookup is available whenever a check can be asked: with a
+    // known digest it sends that, and with none it prints the exact no-hash
+    // sentence instead of starting a download.
+    if (m_checkHashButton) {
+        if (!m_fileHashRunning && !m_archiveRunning)
+            m_checkHashButton->activate();
+        else m_checkHashButton->deactivate();
     }
 
     m_reputationHelper->refreshReputationLabel();
