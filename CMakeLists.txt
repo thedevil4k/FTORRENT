@@ -131,6 +131,7 @@ set(SOURCES
     src/NetworkBinding.cpp
     src/Authenticode.cpp
     src/ArchiveSandbox.cpp
+    src/ElevatedSeal.cpp
     src/EngineCatalogue.cpp
     src/SecretStore.cpp
     src/ToolbarLayout.cpp

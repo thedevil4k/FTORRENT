@@ -4,6 +4,7 @@
 #include "SystemUtils.h"
 #include "PathUtils.h"
 #include "ProtectedDownload.h"
+#include "ElevatedSeal.h"
 #include "SettingsManager.h"
 
 #include <FL/Fl.H>
@@ -13,7 +14,7 @@
 #include <string>
 
 SecurityDialog::SecurityDialog()
-    : Fl_Window(560, 610, "Security") {
+    : Fl_Window(560, 668, "Security") {
     createUI();
     end();
     set_modal();
@@ -29,7 +30,7 @@ SecurityDialog::~SecurityDialog() {
 }
 
 void SecurityDialog::createUI() {
-    m_body = new Fl_Group(0, 0, 560, 562);
+    m_body = new Fl_Group(0, 0, 560, 620);
     m_body->begin();
 
     Fl_Box* heading = new Fl_Box(20, 16, 520, 24, "Reputation providers");
@@ -196,9 +197,33 @@ void SecurityDialog::createUI() {
         "Creates the folder if needed and denies execution on every file "
         "inside. Only a new or empty folder is accepted.");
 
+    // Optional elevation: the normal app stays unprivileged and only this one
+    // command asks the OS for admin/root rights to protect a folder more
+    // strongly (a SYSTEM-owned deny ACE on Windows, a noexec mount on Linux).
+    m_elevationNote = new Fl_Box(20, 560, 520, 26);
+    m_elevationNote->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+    m_elevationNote->labelsize(11);
+    m_elevationNote->labelcolor(fl_rgb_color(110, 110, 110));
+#ifdef _WIN32
+    m_elevationNote->copy_label(
+        "Optional: seal as Administrator to also remove the standard user's "
+        "right to undo the rule. Only a new or empty folder is accepted.");
+#else
+    m_elevationNote->copy_label(
+        "Optional: mount as noexec with polkit, so files cannot run even if "
+        "created with an execute bit. Requires a configured polkit policy.");
+#endif
+
+    m_elevateProtectedFolder =
+        new Fl_Button(305, 588, 235, 26, "Protect as Administrator (optional)");
+    m_elevateProtectedFolder->callback(onElevateProtectedFolder, this);
+    m_elevateProtectedFolder->tooltip(
+        "Runs one elevated helper to seal the chosen new or empty folder. "
+        "FTorrent itself stays unprivileged.");
+
     m_body->end();
 
-    m_closeButton = new Fl_Button(440, 570, 100, 30, "Close");
+    m_closeButton = new Fl_Button(440, 628, 100, 30, "Close");
     m_closeButton->callback(onClose, this);
 }
 
@@ -471,6 +496,26 @@ void SecurityDialog::onCreateProtectedFolder(Fl_Widget*, void* data) {
     settings.save();
     self->m_useProtectedDownload->value(1);
     self->m_protectedPath->value(path.c_str());
+    self->refreshProtectedFolder();
+}
+
+void SecurityDialog::onElevateProtectedFolder(Fl_Widget*, void* data) {
+    auto* self = static_cast<SecurityDialog*>(data);
+    if (!self) return;
+    const char* typed = self->m_protectedPath->value();
+    const std::string requested = typed ? typed : "";
+    std::string error;
+    if (!ElevatedSeal::startForFolder(requested, error)) {
+        fl_alert("The folder could not be protected with elevated rights:\n%s",
+                 error.c_str());
+        return;
+    }
+    auto& settings = SettingsManager::instance();
+    settings.setProtectedDownloadFolder(requested);
+    settings.setProtectedDownloadEnabled(true);
+    settings.save();
+    self->m_useProtectedDownload->value(1);
+    self->m_changed = true;
     self->refreshProtectedFolder();
 }
 

@@ -4,6 +4,7 @@
 // their own window, opened from the shield button in the toolbar, and it has to
 // keep the promise the tab made: a pasted key is stored as one token, and
 // saving one provider never touches the other.
+#include "ElevatedSeal.h"
 #include "SecurityDialog.h"
 #include "SecurityKeys.h"
 #include "NoExecute.h"
@@ -214,11 +215,17 @@ int main() {
         collectPlainInputs(&dialog, inputs);
         std::vector<Fl_Button*> create;
         collectButtons(&dialog, "Create and protect", create);
+        std::vector<Fl_Button*> elevate;
+        collectButtons(&dialog, "Protect as Administrator (optional)", elevate);
         testsupport::ok(checks.size() == 1,
                         "the window has the protected-folder switch");
         testsupport::ok(inputs.size() == 1, "the window has one folder field");
         testsupport::ok(create.size() == 1,
                         "the window has a Create and protect button");
+        testsupport::ok(elevate.size() == 1,
+                        "the window has the optional elevated seal button");
+        testsupport::ok(!ElevatedSeal::isHelperInvocation(0, nullptr),
+                        "a normal command line is not the elevated helper");
 
         if (checks.size() == 1 && inputs.size() == 1 && create.size() == 1) {
             testsupport::ok(checks[0]->value() == 0,

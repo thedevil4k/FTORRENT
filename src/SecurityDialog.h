@@ -56,6 +56,8 @@ private:
     Fl_Input* m_protectedPath;
     Fl_Button* m_chooseProtectedFolder;
     Fl_Button* m_createProtectedFolder;
+    Fl_Button* m_elevateProtectedFolder;
+    Fl_Box* m_elevationNote;
     Fl_Button* m_closeButton;
 
     // Runtime provider logos from assets/. Owned here because Fl_Box and
@@ -87,6 +89,7 @@ private:
     static void onToggleProtectedFolder(Fl_Widget* w, void* data);
     static void onChooseProtectedFolder(Fl_Widget* w, void* data);
     static void onCreateProtectedFolder(Fl_Widget* w, void* data);
+    static void onElevateProtectedFolder(Fl_Widget* w, void* data);
     static void onClose(Fl_Widget* w, void* data);
 };
 

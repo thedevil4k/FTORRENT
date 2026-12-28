@@ -2,6 +2,7 @@
 #include <FL/fl_ask.H>
 #include "MainWindow.h"
 #include "ArchiveSandbox.h"
+#include "ElevatedSeal.h"
 #include "TorrentManager.h"
 #include "SettingsManager.h"
 #include "SingleInstance.h"
@@ -18,6 +19,12 @@ int main(int argc, char** argv) {
     // must never look like a second copy of the application.
     if (ArchiveSandbox::isHelperInvocation(argc, argv)) {
         return ArchiveSandbox::runHelper(argc, argv);
+    }
+    // The optional elevated folder-sealing helper is another short-lived
+    // invocation of this binary: recognise it before FLTK or the single-instance
+    // lock, and apply the second-generation marker check there too.
+    if (ElevatedSeal::isHelperInvocation(argc, argv)) {
+        return ElevatedSeal::runHelper(argc, argv);
     }
 
     // Makes the FLTK toolkit usable from the worker threads below.
