@@ -57,8 +57,16 @@ same-user attackers are outside what the no-execute rule can stop.
   opaque data beside them; an archive with nothing runnable is not unpacked.
 - **A protected download folder can be the default.** Only a new or empty
   folder is accepted, a populated one needs the marker written at seal time,
-  and `Add Torrent` still lets one download choose another folder. The marker
-  is checked with the OS before the folder is trusted again.
+  and `Add Torrent` still lets one download choose another folder. The folder
+  is trusted again only when that marker is present and every file inside is
+  refused execution by the OS; a populated folder without the marker is
+  refused even by the repair button unless the user confirms it explicitly.
+  An optional `ElevatedSeal` helper can perform the seal with admin/root
+  rights (SYSTEM-owned deny ACE and removal of the user's `WRITE_DAC` on
+  Windows, a `noexec` mount via polkit on Linux), under the four process caps;
+  the GUI itself remains unprivileged. This is still prevention against
+  accidental execution and unprivileged tampering, not a sandbox against an
+  administrator or root.
 - **Path handling.** Torrent paths are never used as paths for extracted
   entries, and reading a downloaded file for hashing or archive listing
   requires a plain relative path inside the torrent (no absolute path, no
@@ -66,9 +74,11 @@ same-user attackers are outside what the no-execute rule can stop.
 - **Keys and passwords.** Provider keys and the optional proxy password are
   stored with DPAPI on Windows or a 0600 file in a 0700 directory on Linux,
   outside `settings.ini`.
-- **Providers.** Asked only after a click; a lookup sends only the SHA-256;
-  the file itself is uploaded only from the explicit button or the opt-in
-  checkbox, with confirmation. Files over 32 MiB go through VirusTotal's upload-URL flow, whose address is checked to be VirusTotal before the file is sent; anything over 650 MB is refused.
+- **Providers.** Asked only after a click on the shield, "Check hash only" or
+  an explicit upload button; a quarantine download only computes the digest.
+  A lookup sends only the SHA-256; the file itself is uploaded only from the
+  explicit button or the opt-in checkbox (which starts off in every dialog),
+  always with a confirmation naming the file. Files over 32 MiB go through VirusTotal's upload-URL flow, whose address is checked to be VirusTotal before the file is sent; anything over 650 MB is refused.
 - **Network input.** `HttpClient` refuses non-HTTPS URLs, caps the response at
   5 MiB, validates TLS, rejects header injection and does not follow redirects
   on provider calls. JSON parsing has a depth cap.

@@ -318,10 +318,13 @@ few thousand entries. Fetching the metadata itself still runs in the
 `NoExecute` (`src/NoExecute.{h,cpp}`) is the one implementation of "files in
 this folder cannot run". It is a deny `FILE_EXECUTE` ACE for `Everyone` with
 `OBJECT_INHERIT_ACE`, `CONTAINER_INHERIT_ACE` and `INHERIT_ONLY_ACE` on Windows,
-and 0700 directories with 0600 files elsewhere. After writing the rule,
-`NoExecute::seal()` asks the operating system whether every regular file can
-still be opened with `GENERIC_EXECUTE` (on Linux, `access(X_OK)`); a file that
-can is a failure, not a claim. That verification, not the presence of the ACE,
+and 0700 directories with 0600 files on Linux, plus a direct non-inheritable
+deny on each regular file. After writing the rule, `NoExecute::seal()` asks the
+operating system whether every regular file can still be opened with
+`GENERIC_EXECUTE` (on Linux, `access(X_OK | F_OK)`); a file that can is a
+failure, not a claim. Symlinks inside the tree are refused instead of followed,
+and repeated seals prune the explicit deny ACEs this function wrote so the DACL
+does not grow on every repair. That verification, not the presence of the ACE,
 is what the tests pin.
 
 `Quarantine` (`src/Quarantine.{h,cpp}`) owns the only place a downloaded file
@@ -380,23 +383,25 @@ process that can spawn too many:
 `AddTorrentDialog`'s **Download to quarantine** downloads the highlighted
 file's pieces into that folder through `TorrentFileHashTask` with
 `keepFile=true`, then hashes those bytes. The task clears the `paused` and
-`auto_managed` flags a parsed magnet carries, applies the file priorities once
-the metadata arrives, and uses the same DHT fallback as the listing probe when
-it knows no peer. A kept archive is passed to `QuarantineArchive`, and its
-result gives the Add Torrent panel one row per extracted file. The digest is
-then asked about through `AddTorrentDialog::requestHashLookup`; the file is
+`auto_managed` flags a parsed magnet carries, adds the default trackers so a
+.torrent with dead trackers or a bare magnet is not left with DHT alone,
+applies the file priorities once the metadata arrives, and closes its session
+in order on every exit including failures. A kept archive is passed to
+`QuarantineArchive`, and its result gives the Add Torrent panel one row per
+extracted file. The digest is shown with the quarantine folder; providers are
+asked only from a click on the shield or **Check hash only**, which call
+`AddTorrentDialog::checkReputation()` -> `requestHashLookup()`. The file is
 kept because the optional upload needs something to send, and the folder is
-deleted when the dialog
-is destroyed. The shield-click path uses the same folder with `keepFile=false`,
-so the bytes are deleted as soon as the digest exists.
+deleted when the dialog is destroyed.
 
 The upload is the one path that lets a file leave the machine, and it cannot
 start on its own:
 
-- the **Upload to VirusTotal** button asks for confirmation in words that say
-  the file itself will be sent;
-- the **Upload automatically after quarantine** checkbox is off by default and
-  confirms once when ticked;
+- the **Upload to VirusTotal** button asks for confirmation naming the file in
+  words that say the file itself will be sent;
+- the **Upload automatically after quarantine** checkbox starts off in every
+  dialog and is never persisted in settings; when ticked, every automatic
+  upload still asks for confirmation naming the exact file;
 - both need a stored VirusTotal key, and the 32 MiB boundary between the direct upload and the upload-URL flow (plus the 650 MB ceiling) lives in named constants in
   `Reputation`;
 - `VirusTotalProvider::uploadFile()` builds the multipart body in
@@ -488,28 +493,37 @@ this module's business. It then calls `NoExecute::seal()` and returns the
 absolute path, which `SecurityDialog` stores as `ProtectedDownloadFolder` with
 `ProtectedDownloadEnabled`. A marker (`.ftorrent-protected`) is written inside
 the sealed folder and covered by the rule; a populated folder is trusted on a
-later start only when that marker still cannot be opened for execution. A
-missing marker means the folder is refused with a reason and the ordinary path
-is used, because sealing it automatically could strip permissions from the
-user's own programs; the Security window is the explicit repair. `defaultSavePath()`
-returns the protected folder while it is enabled, recreates and seals it if it
-disappeared, and falls back to `DefaultSavePath` with a reason when the rule
-cannot be applied - a folder is never handed out unprotected.
+later start only when that marker is present and `NoExecute::seal()` verifies
+every file inside is refused execution by the OS. A missing marker means the
+folder is refused with a reason and the ordinary path is used, because sealing
+it automatically could strip permissions from the user's own programs; even
+`reseal()` refuses an unmarked populated folder unless the Security window
+explicitly confirms the repair. `defaultSavePath()` returns the protected folder
+while it is enabled, recreates and seals it if it disappeared, and falls back to
+`DefaultSavePath` with a reason when the rule cannot be applied - a folder is
+never handed out unprotected. `ElevatedSeal` (`src/ElevatedSeal.{h,cpp}`) is
+the optional admin/root path: Security launches one capped helper with `runas`
+on Windows (Everyone's deny ACE plus a deny of `WRITE_DAC`/`DELETE` for Users)
+or `pkexec` on Linux (a `noexec` bind mount), under the four process caps; the
+application itself stays unprivileged.
 `AddTorrentDialog::loadDefaults()` is its only consumer; the Save to field
 stays editable, so a per-download path still wins. Unlike quarantine, the
 folder is not deleted: its files stay there until the user moves or deletes
 them.
 
 `FolderAccess` (`src/FolderAccess.{h,cpp}`) answers one question for the
-Preferences window: what can this user do with this path? On Windows it opens
-the path with the access the operation needs (`FILE_LIST_DIRECTORY`,
-`FILE_ADD_FILE`, `GENERIC_EXECUTE`, with `FILE_FLAG_BACKUP_SEMANTICS` for a
-directory); on POSIX it asks `access(2)`. It never creates or changes anything,
-so the permissions the General tab prints are the operating system's answer
-rather than an inference from mode bits. The same tab shows the protected
-folder as the path in effect when it is on, and its button reseals and selects
-it; pressing OK with another path turns the protection off, which the note
-beside the field says first.
+Preferences and Add Torrent windows: what can this user do with this path? On
+Windows it opens the path with the access the operation needs
+(`FILE_LIST_DIRECTORY`, `FILE_ADD_FILE`, `GENERIC_EXECUTE`, with
+`FILE_FLAG_BACKUP_SEMANTICS` for a directory); on POSIX it asks `access(2)`.
+For a directory, `executable` means traverse, so `filesRunnable` probes a
+short-lived file created inside the folder and answers the question users
+actually care about: could a program dropped here run? The permissions printed
+are therefore the operating system's answer rather than an inference from mode
+bits, and a sealed folder is no longer labelled "Execute: yes" beside a claim
+that files cannot run. Preferences shows the protected folder as the path in
+effect when it is on, and its button selects it; pressing OK with another path
+turns the protection off, which the note beside the field says first.
 
 `AntivirusExclusion` (`src/AntivirusExclusion.{h,cpp}`) answers whether an
 antivirus would skip the folder. It is display-only: it reads the value names

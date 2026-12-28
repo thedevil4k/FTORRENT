@@ -14,12 +14,14 @@ compiles and the tests pass.
 - **A clean result says "no known indicators", never "safe".** Unknown stays
   "unknown".
 - **No uploads without an explicit opt-in, and no telemetry.** A hash lookup
-  sends only the hash. Sending the file itself to VirusTotal happens only from
-  the Add Torrent button or from the automatic-upload checkbox, which starts
-  off, after a confirmation that names the file. Nothing else the user
-  downloads or checks leaves the machine. The latency fallback opens a short
-  payload-free TCP connection to a fixed public endpoint when no peer has an
-  RTT; nothing about the user or the torrent is sent.
+  sends only the hash and starts only from a click on the shield or "Check hash
+  only"; a quarantine download never asks a provider on its own. Sending the
+  file itself to VirusTotal happens only from the Add Torrent button or from
+  the automatic-upload checkbox, which starts off in every dialog and never
+  persists between runs, always after a confirmation that names the file.
+  Nothing else the user downloads or checks leaves the machine. The latency
+  fallback opens a short payload-free TCP connection to a fixed public endpoint
+  when no peer has an RTT; nothing about the user or the torrent is sent.
 - **Downloads for inspection go to quarantine.** The only place pieces are
   written for hashing or uploading is a fresh folder under the system temp
   directory, sealed with `NoExecute` through `Quarantine::denyExecution()` (no
@@ -35,10 +37,15 @@ compiles and the tests pass.
   (sealing a populated folder would stop programs the user already has from
   running), it is sealed with `NoExecute`, and Add Torrent offers it as the save
   path. A per-download path in Add Torrent still wins. A folder is trusted again
-  only when the marker written at seal time is still refused execution by the
-  OS; a populated folder without it is refused, never silently sealed. The
-  folder is not quarantine: files stay there after the download, so the rule is
-  prevention, and copying a file out is how the user chooses to run it.
+  only when the marker written at seal time is present and every file in it is
+  still refused execution by the OS; a populated folder without the marker is
+  refused even by the repair action, and only an explicit confirmation in the
+  Security window may seal it. The folder is not quarantine: files stay there
+  after the download, so the rule is prevention, and copying a file out is how
+  the user chooses to run it. An optional, capped elevated helper can seal a
+  new or empty folder with admin/root rights (`ElevatedSeal`: SYSTEM-owned deny
+  ACE and removal of the user's `WRITE_DAC` on Windows, `noexec` mount via
+  polkit on Linux), while the application itself stays unprivileged.
 - **A quarantined archive is read where it cannot run.** When the kept file is
   a RAR/ZIP, `QuarantineArchive` lists it in place, extracts its runnable
   entries and the opaque data beside them (for example an installer's `.bin`
@@ -180,6 +187,7 @@ header.
 | Quarantine | `src/Quarantine.*` (the no-execute download folder), `src/QuarantineArchive.*` (what a RAR/ZIP in it holds, and the entries safe to extract and hash) |
 | Reading an archive safely | `src/ArchiveSandbox.*` (the helper process a quarantined archive is read in, its memory and process caps, and the report format that crosses the process boundary) |
 | No execute | `src/NoExecute.*` (the one folder-sealing rule quarantine and the protected download folder share) |
+| Optional elevation | `src/ElevatedSeal.*` (one capped admin/root helper that seals a protected folder; the app stays unprivileged) |
 | Process identity | `src/SingleInstance.*` (one instance per configuration directory) |
 | Protected download folder | `src/ProtectedDownload.*` (create/accept, seal, preferred save path) |
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
@@ -213,7 +221,8 @@ The owner of each rule:
 | Who waits for a VirusTotal analysis after an upload? | `VirusTotalProvider::waitForAnalysis` (bounded poll) |
 | Where does a downloaded file wait for inspection? | `Quarantine` (temp folder, no execute permission) |
 | Can a file in a sealed folder run? | `NoExecute` (the ACE/permission rule and the OS check; used by `Quarantine` and `ProtectedDownload`) |
-| What can this folder do? | `FolderAccess` (the OS's read/write/execute answer, shown in Preferences) |
+| Can a helper elevate to seal a folder? | `ElevatedSeal` (one capped UAC/polkit helper; never called from a worker or a probe) |
+| What can this folder do? | `FolderAccess` (the OS's read/write/traverse answer and whether a file inside could run, shown in Preferences and Add Torrent) |
 | Is the download folder excluded from antivirus? | `AntivirusExclusion` (read-only, best effort, says when it cannot know) |
 | How is peer latency summarised? | `PeerLatency` (sample limits and the median) |
 | Who samples peer latency? | `PeerLatencyService` (own thread, joined before the session dies) |

@@ -40,10 +40,6 @@ const char* const HELPER_FLAG = "--elevated-seal";
 // flag, which caps any chain of spawned processes at one child.
 const char* const kHelperMarkerEnv = "FTORRENT_ELEVATED_SEAL_HELPER";
 
-// The second-generation marker checked by runHelper(). A helper that finds it
-// set refuses to exist, which caps any chain of spawned helpers at one child.
-const char* const kHelperMarkerEnv = "FTORRENT_ELEVATED_SEAL_HELPER";
-
 // Applied by the helper to itself before touching the folder: a small, bounded
 // job that needs only a few megabytes to write an ACL or call mount().
 const std::size_t kHelperMemoryLimit = 64u * 1024u * 1024u;
