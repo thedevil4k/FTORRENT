@@ -477,13 +477,31 @@ def check_provider_endpoints(report, root, files):
 
 
 def check_no_key_literal(report, root, files):
-    key = re.compile(r"\A[0-9a-fA-F]{32,}\Z")
+    # Provider keys are 64 hex characters (VirusTotal) or 32+ base64/url-safe
+    # characters (MalwareBazaar). A literal can also be split across adjacent
+    # C++ string tokens, so join them before testing. Known hashes and CSS/DOM
+    # identifiers are excluded by requiring a long, mixed-character token.
+    hex_key = re.compile(r"\A[0-9a-fA-F]{32,}\Z")
+    token_key = re.compile(r"\A[A-Za-z0-9_-]{32,}\Z")
     offenders = []
     for rel in files:
         text = read_text(os.path.join(root, rel))
-        for literal in string_literals(text):
-            if key.match(literal):
-                offenders.append("%s: %r" % (rel, literal))
+        literals = string_literals(text)
+        adjacent = set()
+        for match in re.finditer(
+            r'((?:"(?:\\.|[^"\\])*"\s*){2,})', text
+        ):
+            parts = re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
+            for i in range(len(parts) - 1):
+                adjacent.add(parts[i] + parts[i + 1])
+        for candidate in set(literals) | adjacent:
+            if hex_key.match(candidate) or (
+                token_key.match(candidate) and
+                re.search(r"[A-Z]", candidate) and
+                re.search(r"[a-z]", candidate) and
+                re.search(r"[0-9]", candidate)
+            ):
+                offenders.append("%s: %r" % (rel, candidate))
     report.check(
         not offenders,
         "no API key is compiled into the binary",

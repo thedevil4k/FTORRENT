@@ -1,11 +1,13 @@
 // Live VirusTotal round trip: a manual check, not part of the suite.
 //
-// It needs a real API key in Desktop/apikeyVT.txt (%USERPROFILE% on Windows,
-// $HOME elsewhere) and it sends a file to a third party, so it never runs on
-// its own: it is labelled "network", which `ctest -LE network` skips, and a
-// missing key file exits 77. FTORRENT_VT_UPLOAD_FILE adds a second file;
-// FTORRENT_VT_HASH adds a hash-only lookup, e.g. the EICAR test file, whose
-// report names what the engines found. Nothing is uploaded for a hash.
+// It needs a real API key in the FTORRENT_VT_API_KEY environment variable, or
+// in the DPAPI/0600 secret store the Security window writes. A plaintext key
+// on the Desktop is deliberately not read. It sends a file to a third party,
+// so it never runs on its own: it is labelled "network", which
+// `ctest -LE network` skips, and a missing key exits 77.
+// FTORRENT_VT_UPLOAD_FILE adds a second file; FTORRENT_VT_HASH adds a
+// hash-only lookup, e.g. the EICAR test file, whose report names what the
+// engines found. Nothing is uploaded for a hash.
 //
 // Exit codes: 0 all checks passed, 1 a check failed, 77 no usable key file.
 #include "FileHash.h"
@@ -39,30 +41,18 @@ std::string envOr(const char* name, const std::string& fallback) {
     return (value && *value) ? std::string(value) : fallback;
 }
 
-// The key is a file of the user's own, outside the repository. Nothing here
-// writes it down again or hands it to the app's key store.
-std::filesystem::path keyPath() {
-#ifdef _WIN32
-    const std::string home = envOr("USERPROFILE", "");
-#else
-    const std::string home = envOr("HOME", "");
-#endif
-    if (home.empty()) return {};
-    return std::filesystem::path(home) / "Desktop" / "apikeyVT.txt";
-}
-
-bool readKey(const std::filesystem::path& path, std::string& key,
-             std::string& error) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        error = "no key file at " + path.string();
-        return false;
+// The key belongs to the user's own secret store or to an environment
+// variable; nothing here writes it down or reads a plaintext file from the
+// Desktop.
+bool readKey(std::string& key, std::string& error) {
+    key = SecurityKeys::normalize(envOr("FTORRENT_VT_API_KEY", ""));
+    if (key.empty() &&
+        SecurityKeys::load(SecurityKeys::Provider::VirusTotal, key)) {
+        key = SecurityKeys::normalize(key);
     }
-    const std::string text((std::istreambuf_iterator<char>(input)),
-                           std::istreambuf_iterator<char>());
-    key = SecurityKeys::normalize(text);
     if (key.empty()) {
-        error = "the key file at " + path.string() + " is empty";
+        error = "no VirusTotal key in FTORRENT_VT_API_KEY or in the Security "
+                "window's key store";
         return false;
     }
     return true;
@@ -167,16 +157,15 @@ void runHash(const std::string& hash, const std::string& label,
 int main() {
     std::cout << "Live VirusTotal check\n";
 
-    const std::filesystem::path file = keyPath();
     std::string key;
     std::string error;
-    if (file.empty() || !readKey(file, key, error)) {
-        std::cout << "SKIP: " << (error.empty() ? "no home directory" : error)
-                  << "\n      nothing was uploaded\n";
+    if (!readKey(key, error)) {
+        std::cout << "SKIP: " << error << "\n      nothing was uploaded\n";
         return 77;
     }
-    std::cout << "key: " << key.size() << " characters from " << file.string()
-              << " (not shown)\n";
+    std::cout << "key: " << key.size()
+              << " characters from the environment or secret store "
+                 "(not shown)\n";
 
     std::filesystem::path probe;
     if (writeProbe(probe, error)) {
