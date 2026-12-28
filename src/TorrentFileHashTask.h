@@ -49,10 +49,12 @@ public:
     using Progress = std::function<void(int, const std::string&)>;
 
     // Clears the flags a freshly parsed magnet or .torrent carries that would
-    // keep the download from starting at all. Both add_torrent_params
-    // constructors hand back default_flags, which contain auto_managed and
-    // paused: a paused torrent contacts no tracker and no peer, so without
-    // this the download sits at zero until its deadline.
+    // keep the download from starting at all, and adds the default trackers so
+    // a .torrent with dead trackers or a bare magnet still has a way to meet
+    // peers. Both add_torrent_params constructors hand back default_flags,
+    // which contain auto_managed and paused: a paused torrent contacts no
+    // tracker and no peer, so without this the download sits at zero until its
+    // deadline.
     static void prepareForDownload(lt::add_torrent_params& params);
 
     // Starts a detached worker thread. The caller owns the returned handle only

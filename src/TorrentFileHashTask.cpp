@@ -66,6 +66,11 @@ void TorrentFileHashTask::prepareForDownload(lt::add_torrent_params& params) {
     // magnet listing probe applies (TorrentFileList::resolveFromMagnet).
     params.flags &=
         ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
+    // A .torrent body or a local file can carry dead trackers, and a magnet
+    // carries none at all. Adding the public trackers (deduped) gives the
+    // quarantine download the same discovery as the archive probe, so one
+    // quiet DHT bootstrap does not make the first click fail at 60 seconds.
+    TorrentFileList::addDefaultTrackers(params.trackers);
 }
 
 TorrentFileHashTask::TorrentFileHashTask(
@@ -201,16 +206,28 @@ void TorrentFileHashTask::run() {
     m_params.save_path = m_tempDir;
     prepareForDownload(m_params);
 
+    // Every exit below must close the session in order before the UI is
+    // notified, so a failure does not leave a live session for the next click
+    // to tear down on the UI thread.
+    auto shutdownSession = [&]() {
+        if (m_session) {
+            ArchiveProbeSession::shutdown(*m_session, m_handle);
+            m_session.reset();
+        }
+    };
+
     m_session = std::make_shared<lt::session>(sessionParams);
     try {
         m_handle = m_session->add_torrent(m_params);
     } catch (const std::exception& e) {
         result.error = std::string("could not add the torrent: ") + e.what();
+        shutdownSession();
         Fl::awake(&TorrentFileHashTask::deliverOnUiThread, delivery);
         return;
     }
     if (!m_handle.is_valid()) {
         result.error = "could not add the torrent to the session";
+        shutdownSession();
         Fl::awake(&TorrentFileHashTask::deliverOnUiThread, delivery);
         return;
     }
@@ -338,12 +355,14 @@ void TorrentFileHashTask::run() {
     // window the user already closed, and during shutdown there is no UI left
     // to wake at all.
     if (m_cancel->load()) {
+        shutdownSession();
         delete delivery;
         return;
     }
     if (!finished) {
         result.error =
             failure.empty() ? "the download stopped" : std::move(failure);
+        shutdownSession();
         Fl::awake(&TorrentFileHashTask::deliverOnUiThread, delivery);
         return;
     }
@@ -418,13 +437,10 @@ void TorrentFileHashTask::run() {
         }
     }
 
-    // Tear down the session: remove the torrent, wait for the removal to
-    // complete, then destroy the session. The temp dir is deleted unless a
-    // quarantine dir was provided: the caller owns that one and removes it.
-    if (m_session) {
-        ArchiveProbeSession::shutdown(*m_session, m_handle);
-        m_session.reset();
-    }
+    // Remove the torrent, wait for its removal, then destroy the session. The
+    // temp dir is deleted unless a quarantine dir was provided: the caller
+    // owns that one and removes it.
+    shutdownSession();
     if (!m_keepFile) {
         // The pieces were only borrowed to compute the digest.
         std::error_code ec;

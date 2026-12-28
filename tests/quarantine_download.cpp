@@ -9,6 +9,7 @@
 #include "Quarantine.h"
 #include "QuarantineArchive.h"
 #include "TorrentFileHashTask.h"
+#include "TorrentFileList.h"
 
 #include <libtorrent/error_code.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -18,6 +19,7 @@
 #include <archive_entry.h>
 #endif
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -134,6 +136,18 @@ int main() {
            "the quarantine download clears the paused flag");
         ok(!static_cast<bool>(params.flags & lt::torrent_flags::auto_managed),
            "the quarantine download clears auto_managed");
+        const std::vector<std::string> defaults =
+            TorrentFileList::defaultTrackers();
+        bool hasDefaults = !defaults.empty();
+        for (const std::string& tracker : defaults) {
+            if (std::find(params.trackers.begin(), params.trackers.end(),
+                          tracker) == params.trackers.end()) {
+                hasDefaults = false;
+                break;
+            }
+        }
+        ok(hasDefaults,
+           "a bare magnet gets the default trackers before its first click");
     }
 
 #ifndef FTORRENT_ARCHIVE_FIXTURES
