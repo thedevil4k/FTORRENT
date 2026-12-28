@@ -9,6 +9,7 @@
 #include <FL/Fl.H>
 #include <FL/fl_ask.H>
 
+#include <filesystem>
 #include <string>
 
 SecurityDialog::SecurityDialog()
@@ -283,11 +284,22 @@ void SecurityDialog::refreshProtectedFolder() {
     const bool on = settings.getProtectedDownloadEnabled() &&
                     !settings.getProtectedDownloadFolder().empty();
     if (on) {
+        std::string error;
+        const std::string folder = settings.getProtectedDownloadFolder();
+        // Asking for the preferred path checks the marker and the actual
+        // per-file rule on disk, so the note never claims protection that was
+        // removed by hand.
+        const bool sealed =
+            ProtectedDownload::defaultSavePath(error) == folder && error.empty();
         m_protectedNote->copy_label(
-            "On: torrents are saved here by default and files in it cannot "
-            "run. Copy a file elsewhere to run it; Add Torrent can still pick "
-            "another folder for one download.");
-        m_protectedNote->labelcolor(FL_FOREGROUND_COLOR);
+            sealed
+                ? "On: torrents are saved here by default and files in it "
+                  "cannot run. Copy a file elsewhere to run it; Add Torrent "
+                  "can still pick another folder for one download."
+                : ("On, but not sealed (" + error +
+                   "). Press Create and protect to repair it.").c_str());
+        m_protectedNote->labelcolor(sealed ? FL_FOREGROUND_COLOR
+                                           : fl_rgb_color(200, 50, 50));
     } else {
         m_protectedNote->copy_label(
             "Off: torrents use the download path from Preferences. Create a "
@@ -421,8 +433,28 @@ void SecurityDialog::onCreateProtectedFolder(Fl_Widget*, void* data) {
     bool ok = false;
     if (!stored.empty() && ProtectedDownload::exists(stored) &&
         ProtectedDownload::samePath(requested, stored)) {
-        // The folder already has the rule and its files. Re-applying it is the
-        // repair action, not a reason to refuse because it is not empty.
+        // Repair is an explicit action on the folder this window already
+        // stored. If it is populated and has no marker, it may hold the user's
+        // own programs, so say what stripping execute permission would do.
+        bool needsConfirmation = false;
+        std::error_code ec;
+#ifdef _WIN32
+        const std::filesystem::path storedPath =
+            std::filesystem::path(std::u8string(stored.begin(), stored.end()));
+#else
+        const std::filesystem::path storedPath = std::filesystem::path(stored);
+#endif
+        if (!std::filesystem::is_empty(storedPath, ec) &&
+            !std::filesystem::is_regular_file(
+                storedPath / ".ftorrent-protected", ec)) {
+            const int choice = fl_choice(
+                "This folder already contains files and has no protection "
+                "marker.\n\nDenying execution here will stop those existing "
+                "programs from running. Repair it anyway?",
+                "Cancel", "Repair folder", nullptr);
+            needsConfirmation = choice != 1;
+        }
+        if (needsConfirmation) return;
         ok = ProtectedDownload::reseal(stored, error);
         path = stored;
     } else {

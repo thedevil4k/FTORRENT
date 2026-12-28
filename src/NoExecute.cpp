@@ -1,8 +1,10 @@
 #include "NoExecute.h"
 
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -65,8 +67,46 @@ bool denyOnObject(const fs::path& path, bool inheritToChildren,
     entry.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     entry.Trustee.ptstrName = static_cast<LPWSTR>(everyone);
 
+    // Re-applying the rule on a repair pass must not pile up duplicate deny
+    // ACEs. Remove only the explicit Everyone/FILE_EXECUTE deny ACEs this
+    // function wrote, keeping every allow ACE and inherited entry untouched.
+    PACL existing = oldAcl;
+    PACL pruned = nullptr;
+    if (oldAcl && oldAcl->AceCount > 0) {
+        const DWORD wantFlags =
+            inheritToChildren
+                ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE | INHERIT_ONLY_ACE)
+                : 0u;
+        std::vector<BYTE> buffer(oldAcl->AclSize);
+        ACL* clean = reinterpret_cast<ACL*>(buffer.data());
+        if (InitializeAcl(clean, static_cast<DWORD>(buffer.size()),
+                          ACL_REVISION)) {
+            for (WORD i = 0; i < oldAcl->AceCount; ++i) {
+                ACE_HEADER* header = nullptr;
+                if (!GetAce(oldAcl, i, reinterpret_cast<void**>(&header))) {
+                    continue;
+                }
+                const bool ours =
+                    header->AceType == ACCESS_DENIED_ACE_TYPE &&
+                    header->AceFlags == wantFlags &&
+                    EqualSid(
+                        reinterpret_cast<PSID>(
+                            reinterpret_cast<ACCESS_DENIED_ACE*>(header) + 1),
+                        everyone);
+                if (!ours) {
+                    (void)AddAce(clean, ACL_REVISION, MAXDWORD, header,
+                                 header->AceSize);
+                }
+            }
+            pruned = static_cast<PACL>(LocalAlloc(LMEM_FIXED, clean->AclSize));
+            if (pruned) std::memcpy(pruned, clean, clean->AclSize);
+            existing = pruned ? pruned : oldAcl;
+        }
+    }
+
     PACL updated = nullptr;
-    status = SetEntriesInAclW(1, &entry, oldAcl, &updated);
+    status = SetEntriesInAclW(1, &entry, existing, &updated);
+    if (pruned) LocalFree(pruned);
     if (status == ERROR_SUCCESS) {
         status = SetNamedSecurityInfoW(
             const_cast<LPWSTR>(wide.c_str()), SE_FILE_OBJECT,
@@ -132,10 +172,21 @@ bool applyPermissions(const fs::path& root, std::string& error) {
             const bool directory = it->is_directory(ec);
             if (ec) break;
             if (directory) continue;
-            if (!denyExecutionOnFile(it->path())) {
+            const std::filesystem::path entryPath = it->path();
+            // A symlink points outside the sealed tree: refusing to follow it
+            // keeps the rule from chmod-ing or denying an unrelated file.
+            if (it->symlink_status(ec).type() ==
+                std::filesystem::file_type::symlink) {
+                ok = false;
+                error = "the folder contains a symbolic link: " +
+                        entryPath.string();
+                break;
+            }
+            if (ec) break;
+            if (!denyExecutionOnFile(entryPath)) {
                 ok = false;
                 error =
-                    "the folder still allows execution: " + it->path().string();
+                    "the folder still allows execution: " + entryPath.string();
                 break;
             }
         }
@@ -164,6 +215,14 @@ bool applyPermissions(const fs::path& root, std::string& error) {
 
     fs::recursive_directory_iterator it(root, ec), end;
     for (; !ec && it != end; it.increment(ec)) {
+        // A symlink is not an object we own: changing its target would alter
+        // a file outside the sealed folder.
+        if (it->symlink_status(ec).type() ==
+            std::filesystem::file_type::symlink) {
+            error = "the folder contains a symbolic link: " + it->path().string();
+            return false;
+        }
+        if (ec) break;
         const bool directory = it->is_directory(ec);
         if (ec) break;
         const fs::perms mode =
@@ -185,7 +244,7 @@ bool applyPermissions(const fs::path& root, std::string& error) {
         const bool directory = check->is_directory(ec);
         if (ec) break;
         if (directory) continue;
-        if (::access(check->path().string().c_str(), X_OK) == 0) {
+        if (::access(check->path().string().c_str(), X_OK | F_OK) == 0) {
             error =
                 "the folder still allows execution: " + check->path().string();
             return false;
@@ -199,7 +258,7 @@ bool applyPermissions(const fs::path& root, std::string& error) {
 }
 
 bool executionAllowedImpl(const fs::path& path) {
-    return ::access(path.string().c_str(), X_OK) == 0;
+    return ::access(path.string().c_str(), X_OK | F_OK) == 0;
 }
 
 #endif

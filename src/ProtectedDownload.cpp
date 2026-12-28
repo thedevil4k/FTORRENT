@@ -29,14 +29,17 @@ fs::path markerPath(const fs::path& folder) {
     return folder / kMarkerName;
 }
 
-// True only when the marker exists AND the operating system refuses to open it
-// for execution. The second half is the point: a marker left in a folder whose
-// deny rule was removed proves nothing.
-bool markerIsProtected(const fs::path& folder) {
+// True only when the folder's own rule is intact. A marker left in a folder
+// whose deny rule was removed is not evidence: POSIX mode bits do not inherit,
+// so the marker alone could be 0600 while sibling executables are 0755. Every
+// regular file inside must be refused execution by the OS.
+bool folderIsProtected(const fs::path& folder, std::string& error) {
     std::error_code ec;
-    const fs::path marker = markerPath(folder);
-    if (!fs::is_regular_file(marker, ec)) return false;
-    return !NoExecute::executionAllowed(marker);
+    if (!fs::is_regular_file(markerPath(folder), ec)) {
+        error = "the protection marker is missing";
+        return false;
+    }
+    return NoExecute::seal(folder, error);
 }
 
 bool writeMarker(const fs::path& folder, std::string& error) {
@@ -172,13 +175,19 @@ bool ProtectedDownload::reseal(const std::string& path, std::string& error) {
         error = "The protected folder no longer exists. Create it again.";
         return false;
     }
-    // Repair path: re-establish the marker and the rule together.
-    if (!writeMarker(target, error)) return false;
-    if (!NoExecute::seal(target, error)) {
-        discardMarker(target);
+    // Repair path: only a folder that already carries our marker may be
+    // re-sealed. A populated folder without it can hold the user's own
+    // programs, and stripping their execute permission needs an explicit
+    // confirmation in the Security window, not a silent repair.
+    ec.clear();
+    if (!fs::is_regular_file(markerPath(target), ec)) {
+        error = "This folder has no protection marker. Choose a new or empty "
+                "folder instead, or confirm repairing it in the Security "
+                "window.";
         return false;
     }
-    return true;
+    if (!NoExecute::seal(target, error)) return false;
+    return writeMarker(target, error) && NoExecute::seal(target, error);
 }
 
 std::string ProtectedDownload::defaultSavePath(std::string& error) {
@@ -208,14 +217,15 @@ std::string ProtectedDownload::defaultSavePath(std::string& error) {
         // A folder someone recreated by hand has no inherited rule yet. An
         // empty one takes no time to seal.
         needsSeal = true;
-    } else if (!markerIsProtected(target)) {
+    } else if (!folderIsProtected(target, error)) {
         // Populated and not provably sealed. Sealing it here could strip the
         // execute permission from programs the user already has, so it is
         // refused and the explicit repair in the Security window is the way
         // out.
         error = "The protected folder " + folder +
-                " is not sealed. Open the Security window and press Create "
-                "and protect to repair it.";
+                " is not sealed (" + error +
+                "). Open the Security window and press Create and protect "
+                "to repair it.";
         return settings.getDefaultSavePath();
     }
 

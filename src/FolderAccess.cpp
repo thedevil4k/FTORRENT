@@ -1,6 +1,7 @@
 #include "FolderAccess.h"
 
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #ifdef _WIN32
@@ -33,6 +34,27 @@ bool canOpen(const std::wstring& path, DWORD access) {
     return true;
 }
 
+// A directory needs traverse permission, so asking it about GENERIC_EXECUTE
+// always says "yes" on a correctly sealed one. The question users care about
+// is whether a file dropped in here could run: ask that of a short-lived,
+// sealed file in the folder, respecting the inherited rule.
+bool filesRunnableIn(const fs::path& folder) {
+    const fs::path probe = folder / ".ftorrent-execute-probe";
+    std::error_code ec;
+    if (fs::exists(probe, ec)) {
+        // A pre-existing probe file is not ours; read the folder's answer
+        // from it without writing anything.
+        return canOpen(probe.wstring(), GENERIC_EXECUTE);
+    }
+    {
+        std::ofstream out(probe, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+    }
+    const bool runnable = canOpen(probe.wstring(), GENERIC_EXECUTE);
+    fs::remove(probe, ec);
+    return runnable;
+}
+
 #endif
 
 } // namespace
@@ -57,6 +79,9 @@ FolderAccess::Permissions FolderAccess::inspect(const std::string& path) {
     permissions.writable =
         canOpen(wide, permissions.isDirectory ? FILE_ADD_FILE : GENERIC_WRITE);
     permissions.executable = canOpen(wide, GENERIC_EXECUTE);
+    permissions.filesRunnable = permissions.isDirectory
+                                    ? filesRunnableIn(target)
+                                    : permissions.executable;
 #else
     struct stat info{};
     if (stat(path.c_str(), &info) != 0) return permissions;
@@ -66,6 +91,26 @@ FolderAccess::Permissions FolderAccess::inspect(const std::string& path) {
     permissions.readable = access(path.c_str(), R_OK) == 0;
     permissions.writable = access(path.c_str(), W_OK) == 0;
     permissions.executable = access(path.c_str(), X_OK) == 0;
+    if (permissions.isDirectory) {
+        // Mode bits are not inherited on POSIX, so the OS answer for a future
+        // file is what a freshly created file gets; a sealed folder only
+        // stays sealed while the app re-seals it after a download.
+        const fs::path probe = target / ".ftorrent-execute-probe";
+        std::error_code ec;
+        if (!fs::exists(probe, ec)) {
+            std::ofstream out(probe, std::ios::binary | std::ios::trunc);
+            if (out) {
+                permissions.filesRunnable =
+                    access(probe.string().c_str(), X_OK | F_OK) == 0;
+                fs::remove(probe, ec);
+            }
+        } else {
+            permissions.filesRunnable =
+                access(probe.string().c_str(), X_OK | F_OK) == 0;
+        }
+    } else {
+        permissions.filesRunnable = permissions.executable;
+    }
 #endif
 
     return permissions;

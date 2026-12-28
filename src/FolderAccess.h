@@ -9,8 +9,9 @@
  * The answer is obtained by asking the OS, not by reading mode bits: on
  * Windows a folder is written through FILE_ADD_FILE and traversed through
  * execute permission, which a POSIX-style "is it writable" check would get
- * wrong. The same probe is used for a file, so the Preferences window can
- * report what a path really allows.
+ * wrong. For a directory, 'executable' means traverse (the directory can be
+ * entered), not that files inside can run: that separate question is answered
+ * by 'filesRunnable', probed on a file created inside the folder.
  */
 namespace FolderAccess {
 
@@ -19,7 +20,10 @@ struct Permissions {
     bool isDirectory = false;
     bool readable = false;
     bool writable = false;
+    // Traverse for a directory, execute for a file.
     bool executable = false;
+    // For a directory: whether a regular file created inside could run.
+    bool filesRunnable = false;
 };
 
 // Inspects 'path' (UTF-8). A path that does not exist comes back with

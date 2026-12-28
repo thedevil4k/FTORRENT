@@ -1,6 +1,5 @@
 #include "PreferencesDialog.h"
 #include "AntivirusExclusion.h"
-#include "FolderAccess.h"
 #include "NetworkBinding.h"
 #include "PeerEncryption.h"
 #include "ProtectedDownload.h"
@@ -63,9 +62,9 @@ void PreferencesDialog::createGeneralTab() {
     m_browsePath = new Fl_Button(480, 75, 100, 30, "Browse...");
     m_browsePath->callback(onBrowsePath, this);
 
-    // What the operating system says this folder allows, one word per
-    // permission and colored by the answer: the point is to see whether a
-    // download could be read back or run from there before trusting it.
+    // What the operating system says this folder allows, one answer per right
+    // and colored by the answer: entering a folder is not the same as running
+    // a file inside it, so the protection line below answers that separately.
     m_readAccess = new Fl_Box(20, 110, 110, 20);
     m_writeAccess = new Fl_Box(135, 110, 110, 20);
     m_executeAccess = new Fl_Box(250, 110, 130, 20);
@@ -480,88 +479,6 @@ void PreferencesDialog::loadSettings() {
     updateBlocklistStatus();
 }
 
-void PreferencesDialog::updatePathStatus() {
-    if (!m_downloadPath || !m_readAccess) return;
-
-    const std::string path =
-        m_downloadPath->value() ? m_downloadPath->value() : "";
-    const FolderAccess::Permissions permissions = FolderAccess::inspect(path);
-
-    // One word per permission, colored by the OS answer. The labels carry the
-    // answer too, so the colors are not the only signal.
-    const auto setAccess = [](Fl_Box* box, const char* name, bool allowed) {
-        if (!box) return;
-        const std::string text =
-            std::string(name) + (allowed ? ": yes" : ": no");
-        box->copy_label(text.c_str());
-        box->labelcolor(allowed ? fl_rgb_color(0, 130, 0)
-                                : fl_rgb_color(200, 50, 50));
-        box->redraw();
-    };
-    setAccess(m_readAccess, "Read", permissions.readable);
-    setAccess(m_writeAccess, "Write", permissions.writable);
-    setAccess(m_executeAccess, "Execute", permissions.executable);
-
-    if (m_antivirusStatus) {
-        std::string text;
-        Fl_Color color = fl_rgb_color(110, 110, 110);
-        if (path.empty()) {
-            text = "Antivirus: no folder selected.";
-        } else if (!permissions.exists) {
-            text = "Antivirus: the folder does not exist.";
-        } else {
-            const AntivirusExclusion::ExclusionStatus av =
-                AntivirusExclusion::forPath(path);
-            if (!av.available) {
-                text = "Antivirus: " + (av.reason.empty()
-                                            ? "exclusion status not available."
-                                            : av.reason);
-            } else if (av.excluded) {
-                text = "Antivirus: excluded from " + av.product + ".";
-                color = fl_rgb_color(200, 50, 50);
-            } else {
-                text = "Antivirus: not excluded from " + av.product + ".";
-                color = fl_rgb_color(0, 130, 0);
-            }
-        }
-        m_antivirusStatus->copy_label(text.c_str());
-        m_antivirusStatus->labelcolor(color);
-        m_antivirusStatus->redraw();
-    }
-
-    if (!m_pathProtection) return;
-    auto& settings = SettingsManager::instance();
-    const std::string folder = settings.getProtectedDownloadFolder();
-    const bool enabled = settings.getProtectedDownloadEnabled();
-    const bool isProtected =
-        !folder.empty() && ProtectedDownload::samePath(path, folder);
-
-    std::string note;
-    Fl_Color color = fl_rgb_color(110, 110, 110);
-    if (isProtected && enabled) {
-        note = "Protected folder from Security in use: files here cannot "
-               "run until they are copied elsewhere.";
-        color = fl_rgb_color(0, 130, 0);
-    } else if (isProtected) {
-        note = "This is the protected folder. OK turns Security's protection "
-               "on for new torrents.";
-        color = fl_rgb_color(0, 130, 0);
-    } else if (enabled) {
-        note = "Security's protected folder is on. Saving this path turns it "
-               "off for new torrents.";
-        color = fl_rgb_color(150, 110, 0);
-    } else if (folder.empty()) {
-        note = "No protected folder yet. Create one in the Security window "
-               "for a first barrier.";
-    } else {
-        note = "No protected folder in use. The button switches to the one "
-               "from Security.";
-    }
-    m_pathProtection->copy_label(note.c_str());
-    m_pathProtection->labelcolor(color);
-    m_pathProtection->redraw();
-}
-
 void PreferencesDialog::saveSettings() {
     auto& settings = SettingsManager::instance();
 
@@ -888,38 +805,6 @@ void PreferencesDialog::onBrowsePath(Fl_Widget*, void* data) {
 void PreferencesDialog::onPathChanged(Fl_Widget*, void* data) {
     auto* dlg = static_cast<PreferencesDialog*>(data);
     if (dlg) dlg->updatePathStatus();
-}
-
-void PreferencesDialog::onUseProtectedPath(Fl_Widget*, void* data) {
-    auto* dlg = static_cast<PreferencesDialog*>(data);
-    if (!dlg) return;
-
-    auto& settings = SettingsManager::instance();
-    const std::string folder = settings.getProtectedDownloadFolder();
-    if (folder.empty()) {
-        fl_alert("Create a protected download folder in the Security window "
-                 "first.");
-        return;
-    }
-
-    std::string path;
-    std::string error;
-    bool ok = false;
-    if (ProtectedDownload::exists(folder)) {
-        // Re-apply the rule on the way in: a folder that was unprotected by
-        // hand should not be offered as protected.
-        ok = ProtectedDownload::reseal(folder, error);
-        path = folder;
-    } else {
-        ok = ProtectedDownload::create(folder, path, error);
-    }
-    if (!ok) {
-        fl_alert("The protected folder could not be used:\n%s", error.c_str());
-        return;
-    }
-
-    dlg->m_downloadPath->value(path.c_str());
-    dlg->updatePathStatus();
 }
 
 void PreferencesDialog::onProxyTypeChanged(Fl_Widget*, void* data) {

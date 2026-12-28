@@ -142,6 +142,9 @@ int main() {
                             "read access is reported for the save folder");
             testsupport::ok(text.find("write") != std::string::npos,
                             "write access is reported for the save folder");
+            testsupport::ok(text.find("files here cannot run") !=
+                                std::string::npos,
+                            "the sealed folder says files cannot run in it");
         }
         Fl_Box* protection = boxStartingWith(&dialog, "Protected folder");
         testsupport::ok(protection != nullptr,

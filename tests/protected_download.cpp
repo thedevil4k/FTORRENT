@@ -89,6 +89,22 @@ int main() {
     ok(ProtectedDownload::reseal(fresh.string(), error),
        "the protected folder can be repaired in place");
 
+    std::cout << "\n== a populated folder without a marker is never silently "
+                 "resealed ==\n";
+    const fs::path unmarkedOccupied = testRoot() / "unmarked-occupied";
+    fs::create_directories(unmarkedOccupied, ec);
+    const fs::path unmarkedOccupiedFile = unmarkedOccupied / "my-app.exe";
+    {
+        std::ofstream out(unmarkedOccupiedFile, std::ios::binary);
+        out << "MZ the user's own program";
+    }
+    makeExecutable(unmarkedOccupiedFile);
+    error.clear();
+    ok(!ProtectedDownload::reseal(unmarkedOccupied.string(), error),
+       "a populated folder without the marker is refused");
+    ok(NoExecute::executionAllowed(unmarkedOccupiedFile),
+       "its existing program is still allowed to run");
+
     std::cout << "\n== a file written afterwards inherits the rule ==\n";
     const fs::path setup = fresh / "setup.exe";
     {

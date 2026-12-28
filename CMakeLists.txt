@@ -142,6 +142,7 @@ set(SOURCES
     src/MainWindowTray.cpp
     src/TorrentListWidget.cpp
     src/PreferencesDialog.cpp
+    src/PreferencesDialogGeneral.cpp
     src/PreferencesDialogQueue.cpp
     src/SecurityDialog.cpp
     src/SecurityFileBrowser.cpp

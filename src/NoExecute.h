@@ -12,11 +12,13 @@
  * to stay traversable (a directory needs execute permission to be entered) and
  * every regular file below it to be refused when the loader asks to run it.
  *
- * Windows: a deny-execute ACE for Everyone with inherit-only inheritance, so it
- * reaches files through every subdirectory and never locks the folder itself.
- * Linux/macOS: 0700 folders and 0600 files. The rule is then verified by asking
- * the operating system the same question an exec asks, never by trusting the
- * ACL or mode that was written.
+ * Windows: a deny-execute ACE for Everyone with object+container+inherit-only
+ * flags on directories, so it reaches files through every subdirectory and
+ * never locks the folder itself, plus a direct deny on each regular file.
+ * Linux: 0700 folders and 0600 files. On either platform the rule is verified
+ * by asking the operating system the same question an exec asks, never by
+ * trusting the ACL or mode that was written. Symlinks inside the tree are
+ * refused rather than followed.
  *
  * The caller chooses and owns the path; nothing here deletes a file.
  */

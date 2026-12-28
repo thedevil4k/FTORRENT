@@ -173,9 +173,9 @@ int main() {
         Fl_Box* read = general ? boxStartingWith(general, "Read:") : nullptr;
         Fl_Box* write = general ? boxStartingWith(general, "Write:") : nullptr;
         Fl_Box* execute =
-            general ? boxStartingWith(general, "Execute:") : nullptr;
+            general ? boxStartingWith(general, "Enter folder:") : nullptr;
         testsupport::ok(read && write && execute,
-                        "read, write and execute are shown separately");
+                        "read, write and folder traversal are shown separately");
         if (read && write && execute) {
             testsupport::ok(labelOf(read).find("yes") != std::string::npos,
                             "the folder is reported as readable");
@@ -221,7 +221,8 @@ int main() {
             path->do_callback();
             Fl_Box* missingRead = boxStartingWith(general, "Read:");
             Fl_Box* missingWrite = boxStartingWith(general, "Write:");
-            Fl_Box* missingExecute = boxStartingWith(general, "Execute:");
+            Fl_Box* missingExecute =
+                boxStartingWith(general, "Enter folder:");
             testsupport::ok(
                 missingRead && missingWrite && missingExecute &&
                     labelOf(missingRead).find("no") != std::string::npos &&

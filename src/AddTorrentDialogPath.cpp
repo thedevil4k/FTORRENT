@@ -32,11 +32,19 @@ void AddTorrentDialog::updateSavePathStatus() {
         };
         if (permissions.readable) add("read");
         if (permissions.writable) add("write");
-        if (permissions.executable) add("execute");
+        if (permissions.executable) {
+            add(permissions.isDirectory ? "enter" : "execute");
+        }
         if (allowed.empty()) allowed = "none";
         line = "Permissions: " + allowed;
         line += permissions.isDirectory ? " (folder)" : " (file)";
-        if (!permissions.executable) line += " - execute denied";
+        if (permissions.isDirectory) {
+            line += permissions.filesRunnable
+                        ? " - files here can run"
+                        : " - files here cannot run";
+        } else if (!permissions.executable) {
+            line += " - execute denied";
+        }
     }
     m_savePathPermissions->copy_label(line.c_str());
     m_savePathPermissions->labelcolor(permissions.exists || path.empty()
@@ -49,10 +57,15 @@ void AddTorrentDialog::updateSavePathStatus() {
         SettingsManager::instance().getProtectedDownloadFolder();
     const bool isProtected =
         !folder.empty() && ProtectedDownload::samePath(path, folder);
-    if (isProtected) {
+    if (isProtected && !permissions.filesRunnable) {
         m_savePathProtection->copy_label(
             "Protected folder: files here cannot run.");
         m_savePathProtection->labelcolor(fl_rgb_color(0, 130, 0));
+    } else if (isProtected) {
+        m_savePathProtection->copy_label(
+            "Protected folder is not sealed: a file here could still run. "
+            "Repair it in the Security window.");
+        m_savePathProtection->labelcolor(fl_rgb_color(200, 50, 50));
     } else if (folder.empty()) {
         m_savePathProtection->copy_label(
             "No protected folder: a downloaded program could run from here.");
