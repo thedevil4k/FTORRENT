@@ -4,6 +4,7 @@
 #include <FL/fl_draw.H>
 
 #include "ArchiveCheckTask.h"
+#include "Favorites.h"
 #include "Format.h"
 #include "SecurityAnalyzer.h"
 #include "SecurityBadge.h"
@@ -69,9 +70,10 @@ void mergeResult(SearchResult& into, const SearchResult& incoming) {
 
 const SearchResultsWidget::ColumnInfo
     SearchResultsWidget::COLUMN_INFO[COL_COUNT] = {
-        {"", 24, FL_ALIGN_CENTER},        {"Name", 400, FL_ALIGN_LEFT},
-        {"Size", 110, FL_ALIGN_RIGHT},    {"Seeders", 90, FL_ALIGN_RIGHT},
-        {"Leechers", 90, FL_ALIGN_RIGHT}, {"Source", 120, FL_ALIGN_LEFT}};
+        {"", 24, FL_ALIGN_CENTER},       {"Fav", 36, FL_ALIGN_CENTER},
+        {"Name", 400, FL_ALIGN_LEFT},    {"Size", 110, FL_ALIGN_RIGHT},
+        {"Seeders", 90, FL_ALIGN_RIGHT}, {"Leechers", 90, FL_ALIGN_RIGHT},
+        {"Source", 120, FL_ALIGN_LEFT}};
 
 SearchResultsWidget::SearchResultsWidget(int x, int y, int w, int h,
                                          const char* label)
@@ -310,9 +312,33 @@ void SearchResultsWidget::cancelLongPress() {
     m_pressRow = -1;
 }
 
+void SearchResultsWidget::toggleFavorite(int row) {
+    if (!m_favorites) return;
+    const SearchResult* result = getResultAt(row);
+    if (!result || result->magnet.empty()) return;
+    FavoriteEntry entry;
+    entry.name = result->name;
+    entry.magnet = result->magnet;
+    entry.size = result->size;
+    entry.seeders = result->seeders;
+    entry.leechers = result->leechers;
+    entry.source = result->source;
+    std::string error;
+    (void)m_favorites->toggle(entry, &error);
+    redraw();
+    if (m_onFavoritesChanged) m_onFavoritesChanged();
+}
+
+bool SearchResultsWidget::isRowFavorite(int row) const {
+    const SearchResult* result = getResultAt(row);
+    return result && m_favorites && !result->magnet.empty() &&
+           m_favorites->contains(result->magnet);
+}
+
 // Runs on the UI thread after the button has been held still for
 // LONG_PRESS_SECONDS. It is the mobile gesture: the row under the finger
-// becomes the first checked one and the check boxes appear.
+// opens selection mode and every check box appears empty, ready for the user
+// to tick the ones wanted.
 void SearchResultsWidget::longPressCallback(void* data) {
     auto* self = static_cast<SearchResultsWidget*>(data);
     if (!self || self->m_pressRow < 0) return;
@@ -320,7 +346,7 @@ void SearchResultsWidget::longPressCallback(void* data) {
     self->m_pressRow = -1;
     self->m_longPressFired = true;
     self->enterSelectionMode();
-    self->toggleChecked(row);
+    (void)row;
 }
 
 void SearchResultsWidget::applyTheme(bool darkMode) {
@@ -494,6 +520,26 @@ void SearchResultsWidget::drawCell(int row, int col, int x, int y, int w,
 
     if (col == COL_EXPAND) {
         drawExpandCell(row, x, y, w, h);
+        fl_pop_clip();
+        return;
+    }
+
+    if (col == COL_FAVORITE) {
+        const bool favorite = m_favorites && !r->magnet.empty() &&
+                              m_favorites->contains(r->magnet);
+        const int topH = h < BASE_ROW_HEIGHT ? h : BASE_ROW_HEIGHT;
+        const int cx = x + w / 2;
+        const int cy = y + topH / 2;
+        fl_color(favorite ? fl_rgb_color(232, 168, 24)
+                          : fl_rgb_color(130, 130, 130));
+        fl_line_style(FL_SOLID, 1);
+        fl_line(cx - 5, cy - 7, cx - 5, cy + 7);
+        if (favorite) {
+            fl_rectf(cx - 4, cy - 7, 10, 7);
+        } else {
+            fl_rect(cx - 4, cy - 7, 10, 7);
+        }
+        fl_line_style(0);
         fl_pop_clip();
         return;
     }
@@ -685,6 +731,31 @@ int SearchResultsWidget::handle(int event) {
         }
     }
 
+    // The flag column marks the row as a favorite. Toggled on release so a
+    // drag out of the cell does not change the list; in selection mode the
+    // same click is a checkbox, handled below.
+    if (!m_selectMode) {
+        if (event == FL_PUSH) {
+            int R = 0, C = 0;
+            ResizeFlag resizeFlag = RESIZE_NONE;
+            if (cursor2rowcol(R, C, resizeFlag) == CONTEXT_CELL &&
+                C == COL_FAVORITE && R >= 0) {
+                m_favoritePressedRow = R;
+                return 1;
+            }
+        } else if (event == FL_RELEASE && m_favoritePressedRow >= 0) {
+            const int row = m_favoritePressedRow;
+            m_favoritePressedRow = -1;
+            int R = 0, C = 0;
+            ResizeFlag resizeFlag = RESIZE_NONE;
+            if (cursor2rowcol(R, C, resizeFlag) == CONTEXT_CELL && R == row &&
+                C == COL_FAVORITE) {
+                toggleFavorite(row);
+                return 1;
+            }
+        }
+    }
+
     // Long press starts selection; while it is on, a click only toggles that
     // row's check box. Handled before the table so the row is not also
     // selected, expanded or downloaded. A drag cancels the timer: it is a
@@ -732,7 +803,7 @@ int SearchResultsWidget::handle(int event) {
         if (Fl::event_is_click()) {
             int col = callback_col();
             // The toggle column has no text, so sorting by it is meaningless.
-            if (col > COL_EXPAND && col < COL_COUNT) {
+            if (col > COL_EXPAND && col < COL_COUNT && col != COL_FAVORITE) {
                 if ((Column)col == m_sortColumn) {
                     m_sortAscending = !m_sortAscending;
                 } else {

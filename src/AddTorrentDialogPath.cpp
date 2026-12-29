@@ -19,33 +19,8 @@ void AddTorrentDialog::updateSavePathStatus() {
                                  : "";
     const FolderAccess::Permissions permissions = FolderAccess::inspect(path);
 
-    std::string line;
-    if (path.empty()) {
-        line = "Permissions: no folder selected.";
-    } else if (!permissions.exists) {
-        line = "Permissions: the folder does not exist.";
-    } else {
-        std::string allowed;
-        const auto add = [&allowed](const char* name) {
-            if (!allowed.empty()) allowed += ", ";
-            allowed += name;
-        };
-        if (permissions.readable) add("read");
-        if (permissions.writable) add("write");
-        if (permissions.executable) {
-            add(permissions.isDirectory ? "enter" : "execute");
-        }
-        if (allowed.empty()) allowed = "none";
-        line = "Permissions: " + allowed;
-        line += permissions.isDirectory ? " (folder)" : " (file)";
-        if (permissions.isDirectory) {
-            line += permissions.filesRunnable
-                        ? " - files here can run"
-                        : " - files here cannot run";
-        } else if (!permissions.executable) {
-            line += " - execute denied";
-        }
-    }
+    const std::string line =
+        FolderAccess::describePermissions(permissions, path);
     m_savePathPermissions->copy_label(line.c_str());
     m_savePathPermissions->labelcolor(permissions.exists || path.empty()
                                           ? FL_FOREGROUND_COLOR

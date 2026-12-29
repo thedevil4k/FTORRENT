@@ -124,6 +124,7 @@ set(SOURCES
     src/SingleInstance.cpp
     src/AntivirusExclusion.cpp
     src/EliteTorrent.cpp
+    src/Favorites.cpp
     src/RamMode.cpp
     src/PeerEncryption.cpp
     src/ProxyConfig.cpp
@@ -141,6 +142,7 @@ set(SOURCES
     src/MainWindowTheme.cpp
     src/MainWindowActions.cpp
     src/MainWindowTray.cpp
+    src/MainWindowFavorites.cpp
     src/TorrentListWidget.cpp
     src/PreferencesDialog.cpp
     src/PreferencesDialogGeneral.cpp
@@ -219,6 +221,7 @@ set(HEADERS
     src/SingleInstance.h
     src/AntivirusExclusion.h
     src/EliteTorrent.h
+    src/Favorites.h
     src/RamMode.h
     src/PeerEncryption.h
     src/ProxyConfig.h

@@ -77,6 +77,14 @@ void MainWindow::createSearchView() {
     m_btnAddChecked->callback(onAddChecked, this);
     m_btnAddChecked->hide();
 
+    // Shows the saved favorites (magnet links flagged in search results).
+    // Its label reflects how many favorites are kept.
+    m_btnFavorites = new Fl_Button(565, barY, 110, barH, "Favorites");
+    m_btnFavorites->callback(onFavoritesButton, this);
+    m_btnFavorites->tooltip(
+        "Shows the torrents you marked with a flag. Each favorite keeps its "
+        "magnet link, so it can be added again without a .torrent file.");
+
     // Cancel, in red because it aborts the running search
     m_btnSearchCancel = new Fl_Button(795, barY, 100, barH, "Cancel");
     m_btnSearchCancel->box(FL_DOWN_BOX);
@@ -100,6 +108,8 @@ void MainWindow::createSearchView() {
     int resY = stY + SEARCH_STATUS_HEIGHT;
     int resH = h() - resY - STATUS_HEIGHT;
     m_searchResults = new SearchResultsWidget(0, resY, w(), resH);
+    m_searchResults->setFavorites(&m_favorites);
+    m_searchResults->setOnFavoritesChanged([this]() { onFavoritesChanged(); });
     // (SearchResultsWidget's constructor already restores the current group)
 
     m_searchView->end();
@@ -143,6 +153,10 @@ void MainWindow::createSearchView() {
     m_searchView->hide(); // Torrent list is what you see first
 
     layoutSearchViewContents(w()); // replace the hardcoded bar widths
+
+    std::string favoritesError;
+    (void)m_favorites.load(&favoritesError);
+    updateFavoritesButton();
 }
 
 void MainWindow::switchView(bool showSearch) {
@@ -194,13 +208,13 @@ void MainWindow::layoutSearchViewContents(int available) {
     // The query field takes whatever the fixed-width widgets leave, so the
     // bar adapts to the window instead of clipping the buttons.
     // Positions: 10 | engine | 5 | category? | 5 | input | 5 | Search
-    const int wGo = 80, wCancel = 100;
+    const int wGo = 80, wFav = 110, wCancel = 100;
     const int MARGIN_L = 10, MARGIN_R = 10, GAP = 5;
     int wEngine = (available < 820) ? 120 : 150;
     int wCat =
         (m_choiceSearchCategory && m_choiceSearchCategory->visible()) ? 95 : 0;
     int fixed = MARGIN_L + wEngine + GAP + wCat + (wCat > 0 ? GAP : 0) + GAP +
-                wGo + GAP + wCancel + MARGIN_R;
+                wGo + GAP + wFav + GAP + wCancel + MARGIN_R;
     int wInput = available - fixed;
     if (wInput < 120) wInput = 120;
 
@@ -216,6 +230,8 @@ void MainWindow::layoutSearchViewContents(int available) {
     m_btnSearchGo->resize(bx, barY, wGo, barH);
     if (m_btnAddChecked) m_btnAddChecked->resize(bx, barY, wGo, barH);
     bx += wGo + GAP;
+    if (m_btnFavorites) m_btnFavorites->resize(bx, barY, wFav, barH);
+    bx += wFav + GAP;
     if (m_btnSearchCancel) m_btnSearchCancel->resize(bx, barY, wCancel, barH);
 
     // Status line spans the panel so long messages are not cut off
@@ -553,6 +569,12 @@ void MainWindow::startSearch() {
         } else {
             ++it;
         }
+    }
+
+    // A query always looks at search engines, not at the favorites list.
+    if (m_showingFavorites) {
+        m_showingFavorites = false;
+        updateFavoritesButton();
     }
 
     // A new query ends a selection: the rows it was made of are about to be

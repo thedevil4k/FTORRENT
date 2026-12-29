@@ -15,6 +15,7 @@
 #include "TorrentDetailsDialog.h"
 #include "SearchResultsWidget.h"
 #include "SearchEngine.h"
+#include "Favorites.h"
 #include <thread>
 #include <atomic>
 #include <mutex>
@@ -147,6 +148,9 @@ private:
     // Takes the Search button's place while a mobile-style multi selection is
     // active: adds every checked result at once.
     Fl_Button* m_btnAddChecked;
+    // Opens the saved favorites (magnet links the user flagged); its label
+    // turns to "Back" while the favorites list is shown in the table.
+    Fl_Button* m_btnFavorites;
     Fl_Choice* m_choiceSearchEngine;
     // Category for the selected engine (only visible when it declares more
     // than one). Width is reclaimed by the query field when hidden.
@@ -154,6 +158,12 @@ private:
     Fl_Box* m_searchStatus;
     SearchResultsWidget* m_searchResults;
     bool m_searching;
+    // True while the results table holds the Favorites list instead of a
+    // search's rows. Filled from Favorites::entries() by
+    // refreshFavoritesView().
+    bool m_showingFavorites = false;
+    // User-marked torrents, kept by magnet link in config/favorites.txt.
+    Favorites m_favorites;
     // Set when the user cancels: the worker checks it and stops early
     std::atomic<bool> m_searchCancelled;
     // Incremented on every search. A thread whose number is no longer the
@@ -374,6 +384,11 @@ private:
     // Swaps Search for Add (N) and explains the mode in the status line.
     void onSearchSelectionChanged(bool active, int count);
     static void onAddChecked(Fl_Widget* w, void* data);
+    void toggleFavoritesView();
+    void refreshFavoritesView();
+    void updateFavoritesButton();
+    void onFavoritesChanged();
+    static void onFavoritesButton(Fl_Widget* w, void* data);
     void loadSearchEngines();
 
     // Responsive layout

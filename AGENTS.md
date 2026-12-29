@@ -181,6 +181,7 @@ header.
 | Entry point and wiring | `src/main.cpp`, `src/MainWindow.*` (the window, its search view, its theme, its actions and its tray) |
 | Torrent engine | `src/TorrentSession.*`, `src/TorrentManager.*`, `src/TorrentItem.*`, `src/QueuePolicy.*` (active and seed limits, queue priority) |
 | Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/EliteTorrent.*` (EliteTorrent-only ad-shortener bypass, link decode and detail counts), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
+| Favorites | `src/Favorites.*` (magnet-only saved list in `favorites.txt`), `src/MainWindowFavorites.cpp` (Favorites view) |
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
 | Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` (provider ids and key normalisation) |
@@ -195,7 +196,7 @@ header.
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
-| UI shell | `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
+| UI shell | `src/MainWindowFavorites.cpp` (the Favorites button, saved-list view and flag refresh), `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
 | Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/NetworkLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/IpBlocklist.*`, `src/NetworkBinding.*`, `src/AntivirusExclusion.*` |
 
 The window logo is the one binary payload in the tree. The PNG
@@ -240,6 +241,7 @@ The owner of each rule:
 | Which file does the optional upload send? | `AddTorrentDialogFileHash` keeps it; `m_quarantineFilePath` names it |
 | Are these two search results the same torrent? | `TorrentFileList::magnetHash()` (lowercase hex, hex or base32), applied by `SearchResultsWidget::addUniqueResults()` when a batch lands |
 | Which search path resolves detail rows? | `SearchEngine::resolveDetails()`; both `search()` and `searchStreaming()` call it before returning or batching rows, because the UI uses `searchStreaming()` and a row without its detail page has no magnet, `.torrent` link or counts |
+| Where are favorites stored, and what do they keep? | `Favorites` (`src/Favorites.*`): full magnet links only, in `favorites.txt` under the configuration directory, keyed by info hash, persisted on every toggle; the table's Fav column calls `SearchResultsWidget::toggleFavorite()` and the Favorites button swaps in that saved list |
 | How is an EliteTorrent ad link bypassed? | `EliteTorrent` (`src/EliteTorrent.*`): `bypassShortener()`/`decodeValue()` undo the shortener's base64+ROT13 locally, `parseDetail()` reads links and counts; no browser and no network, and no other engine uses it |
 | What does a shield say? | `SecurityBadge` |
 | Which content icons does a file earn? | `SecurityBadge::contentBadgesFor()` |

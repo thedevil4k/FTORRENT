@@ -88,6 +88,24 @@ Fl_Text_Display* textDisplay(Fl_Widget* widget) {
     return nullptr;
 }
 
+int countBoxPrefixWith(Fl_Widget* widget, const char* prefix,
+                       const char* needle) {
+    int count = 0;
+    if (auto* box = dynamic_cast<Fl_Box*>(widget)) {
+        const char* label = box->label();
+        if (labelStartsWith(box, prefix) && label &&
+            std::strstr(label, needle) != nullptr) {
+            ++count;
+        }
+    }
+    if (Fl_Group* group = widget ? widget->as_group() : nullptr) {
+        for (int i = 0; i < group->children(); ++i) {
+            count += countBoxPrefixWith(group->child(i), prefix, needle);
+        }
+    }
+    return count;
+}
+
 class CountingProvider : public ReputationProvider {
 public:
     std::string name() const override { return "VirusTotal"; }
@@ -215,6 +233,10 @@ int main() {
     Fl_Widget* path = byLabelPrefix(&dialog, "Quarantine (files");
     ok(path != nullptr,
        "the dialog shows the quarantine path while the hash is calculated");
+    ok(countBoxPrefixWith(&dialog, "Permissions:", "files here cannot run") >=
+           1,
+       "the quarantine folder shows its own permissions line saying files "
+       "here cannot run");
     Fl_Widget* openButton = byLabel(&dialog, "Abrir carpeta");
     ok(openButton != nullptr,
        "the dialog has a button to open the quarantine folder");

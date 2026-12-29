@@ -70,6 +70,20 @@ static std::string boxTextStartingWith(Fl_Widget* w, const char* prefix) {
     return std::string();
 }
 
+static Fl_Button* buttonStartingWith(Fl_Widget* w, const char* prefix) {
+    if (auto* b = dynamic_cast<Fl_Button*>(w)) {
+        const char* label = b->label();
+        if (label && strncmp(label, prefix, strlen(prefix)) == 0) return b;
+    }
+    if (Fl_Group* g = w->as_group())
+        for (int i = 0; i < g->children(); i++) {
+            if (Fl_Button* found = buttonStartingWith(g->child(i), prefix)) {
+                return found;
+            }
+        }
+    return nullptr;
+}
+
 // The engine dropdown, matched by tooltip prefix instead of by type alone
 // (other Fl_Choice widgets live in the tree).
 static Fl_Choice* engineChoice(Fl_Widget* w) {
@@ -287,6 +301,30 @@ int main() {
     }
     ok(!hasBoxStartingWith(top, "Checking search engines"),
        "the first reachability round finishes and releases the status line");
+
+    // The Favorites button toggles between the saved list and the search bar.
+    // Done after the first probe round so its status message does not race
+    // the engine-check spinner asserted above.
+    {
+        Fl_Button* favorites = buttonStartingWith(top, "Favorites");
+        ok(favorites != nullptr, "the search bar has a Favorites button");
+        if (favorites) {
+            favorites->do_callback();
+            Fl::flush();
+            ok(buttonStartingWith(top, "Back") != nullptr,
+               "clicking Favorites shows the favorites view (button says "
+               "Back)");
+            ok(!boxTextStartingWith(top, "No favorites yet").empty(),
+               "an empty favorites list explains how to add one");
+            Fl_Button* backFromFavorites = buttonStartingWith(top, "Back");
+            if (backFromFavorites) {
+                backFromFavorites->do_callback();
+                Fl::flush();
+            }
+            ok(buttonStartingWith(top, "Favorites") != nullptr,
+               "Back returns to the search bar");
+        }
+    }
 
     // The action row is the on-demand re-check: picking it must put the
     // previous engine back (a search is never aimed at that row) and ask the

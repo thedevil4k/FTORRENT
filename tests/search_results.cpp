@@ -5,11 +5,13 @@
 // silently: appending batch after batch has to accumulate, never replace, and
 // the sorted view has to keep following the sort column as rows land.
 #include "SearchResultsWidget.h"
+#include "Favorites.h"
 #include "test_support.h"
 
 #include <FL/Fl.H>
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -236,6 +238,46 @@ int main() {
         ok(table.rowCount() == 1, "the duplicate did not add a row");
         ok(table.isRowChecked(0) && table.checkedCount() == 1,
            "the check is still on the same torrent after the merge");
+    }
+
+    section("the flag column marks a result as a favorite by magnet");
+    {
+        namespace fs = std::filesystem;
+        const fs::path path =
+            fs::temp_directory_path() / "ftorrent-search-favorites-test.txt";
+        std::error_code ec;
+        fs::remove(path, ec);
+        Favorites favorites(path.string());
+        ok(favorites.load(), "the favorites list starts empty");
+
+        SearchResultsWidget table(0, 0, 800, 400);
+        const std::string hash = "5555555555555555555555555555555555555555";
+        SearchResult row = hashed("kept torrent", hash, 12);
+        row.size = 2048;
+        row.source = "EliteTorrent";
+        table.setFavorites(&favorites);
+        table.setResults({row});
+        draw(table);
+        int changes = 0;
+        table.setOnFavoritesChanged([&changes]() { ++changes; });
+        ok(!table.isRowFavorite(0), "a search row starts without a flag");
+        table.toggleFavorite(0);
+        ok(table.isRowFavorite(0), "clicking the flag marks the row");
+        ok(changes == 1, "the window is told the favorites changed");
+        ok(favorites.contains(row.magnet), "the store has the magnet");
+        Favorites reloaded(path.string());
+        reloaded.load();
+        ok(reloaded.size() == 1, "the flag survived a reload");
+        if (reloaded.size() == 1) {
+            ok(reloaded.entries().front().magnet == row.magnet,
+               "the favorite is the full magnet, trackers included");
+            ok(reloaded.entries().front().name == "kept torrent",
+               "the favorite keeps the display name");
+        }
+        table.toggleFavorite(0);
+        ok(!table.isRowFavorite(0), "clicking again removes the flag");
+        ok(favorites.empty(), "and removes the favorite from the store");
+        fs::remove(path, ec);
     }
 
     std::printf("\nsearch_results checks=%d failures=%d\n", testsupport::checks,

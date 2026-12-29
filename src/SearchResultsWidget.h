@@ -14,6 +14,7 @@
 #include <vector>
 
 class ArchiveCheckTask;
+class Favorites;
 
 /**
  * @brief Table showing the results of a torrent search.
@@ -26,6 +27,7 @@ class SearchResultsWidget : public Fl_Table_Row {
 public:
     enum Column {
         COL_EXPAND = 0, // narrow, no header text: the file-list toggle
+        COL_FAVORITE,   // flag: keep this torrent by its magnet link
         COL_NAME,
         COL_SIZE,
         COL_SEEDERS,
@@ -109,6 +111,16 @@ public:
     bool isRowChecked(int row) const;
     void addChecked();
 
+    // Favorites: the flag column asks this store by magnet/info hash.
+    // Null disables the flag (rows draw it empty and clicks do nothing).
+    void setFavorites(Favorites* favorites) { m_favorites = favorites; }
+    void toggleFavorite(int row);
+    bool isRowFavorite(int row) const;
+    using FavoritesChangedCallback = std::function<void()>;
+    void setOnFavoritesChanged(FavoritesChangedCallback cb) {
+        m_onFavoritesChanged = std::move(cb);
+    }
+
 protected:
     void draw_cell(TableContext context, int row, int col, int x, int y, int w,
                    int h) override;
@@ -187,11 +199,14 @@ private:
     DownloadCallback m_onDownload;
     MultiDownloadCallback m_onMultiDownload;
     SelectionChangedCallback m_onSelectionChanged;
+    Favorites* m_favorites = nullptr;
+    FavoritesChangedCallback m_onFavoritesChanged;
+    int m_favoritePressedRow = -1;
 
     // Long-press selection state. m_checked is one flag per m_results entry
     // (model order), so sorting the view never moves a check to a different
     // torrent. m_pressRow is the view row under the held mouse button.
-    static constexpr double LONG_PRESS_SECONDS = 0.45;
+    static constexpr double LONG_PRESS_SECONDS = 1.0;
     bool m_selectMode = false;
     std::vector<char> m_checked;
     int m_pressRow = -1;

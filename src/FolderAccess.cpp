@@ -116,3 +116,31 @@ FolderAccess::Permissions FolderAccess::inspect(const std::string& path) {
 
     return permissions;
 }
+
+std::string FolderAccess::describePermissions(const Permissions& permissions,
+                                              const std::string& path) {
+    if (path.empty()) return "Permissions: no folder selected.";
+    if (!permissions.exists) {
+        return "Permissions: the folder does not exist.";
+    }
+    std::string allowed;
+    const auto add = [&allowed](const char* name) {
+        if (!allowed.empty()) allowed += ", ";
+        allowed += name;
+    };
+    if (permissions.readable) add("read");
+    if (permissions.writable) add("write");
+    if (permissions.executable) {
+        add(permissions.isDirectory ? "enter" : "execute");
+    }
+    if (allowed.empty()) allowed = "none";
+    std::string line = "Permissions: " + allowed;
+    line += permissions.isDirectory ? " (folder)" : " (file)";
+    if (permissions.isDirectory) {
+        line += permissions.filesRunnable ? " - files here can run"
+                                          : " - files here cannot run";
+    } else if (!permissions.executable) {
+        line += " - execute denied";
+    }
+    return line;
+}

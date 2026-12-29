@@ -30,6 +30,11 @@ struct Permissions {
 // exists=false and every permission false; nothing is created or changed.
 Permissions inspect(const std::string& path);
 
+// One human-readable line for a folder: "Permissions: read, write, enter
+// (folder) - files here cannot run", or the missing/empty-path wording.
+std::string describePermissions(const Permissions& permissions,
+                                const std::string& path);
+
 } // namespace FolderAccess
 
 #endif // FOLDERACCESS_H

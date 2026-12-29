@@ -39,6 +39,9 @@ void AddTorrentDialogFileHash::cleanupQuarantine() {
         dlg->m_openQuarantineButton->deactivate();
     }
     if (dlg->m_fileHashQuarantinePath) dlg->m_fileHashQuarantinePath->hide();
+    if (dlg->m_fileHashQuarantinePermissions) {
+        dlg->m_fileHashQuarantinePermissions->hide();
+    }
 }
 
 void AddTorrentDialogFileHash::resetQuarantine() {
@@ -47,6 +50,9 @@ void AddTorrentDialogFileHash::resetQuarantine() {
     dlg->m_fileHashSha256.clear();
     dlg->m_uploadRunning = false;
     if (dlg->m_fileHashQuarantinePath) dlg->m_fileHashQuarantinePath->hide();
+    if (dlg->m_fileHashQuarantinePermissions) {
+        dlg->m_fileHashQuarantinePermissions->hide();
+    }
     if (dlg->m_reputationHelper) {
         dlg->m_reputationHelper->refreshUploadState();
         dlg->m_reputationHelper->refreshReputationLabel();

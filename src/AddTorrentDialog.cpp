@@ -2,6 +2,7 @@
 #include "AddTorrentDialogArchive.h"
 #include "AddTorrentDialogHash.h"
 #include "ProtectedDownload.h"
+#include "FolderAccess.h"
 #include "SecurityAnalyzer.h"
 #include "SecurityBadge.h"
 #include "SecurityReputation.h"
@@ -29,7 +30,7 @@
 #include <cstring>
 
 AddTorrentDialog::AddTorrentDialog()
-    : Fl_Window(520, 942, "Add Torrent")
+    : Fl_Window(520, 962, "Add Torrent")
     , m_okClicked(false) {
     m_startImmediatelyResult = true;
     m_priority = Priority::Normal;
@@ -685,6 +686,23 @@ void AddTorrentDialog::setHashQuarantinePath(const std::string& path) {
     if (m_openQuarantineButton) m_openQuarantineButton->activate();
     m_fileHashQuarantinePath->show();
     m_fileHashQuarantinePath->redraw();
+
+    if (m_fileHashQuarantinePermissions) {
+        const FolderAccess::Permissions permissions =
+            FolderAccess::inspect(path);
+        m_fileHashQuarantinePermissions->copy_label(
+            FolderAccess::describePermissions(permissions, path).c_str());
+        if (!permissions.exists) {
+            m_fileHashQuarantinePermissions->labelcolor(
+                fl_rgb_color(200, 100, 0));
+        } else {
+            m_fileHashQuarantinePermissions->labelcolor(
+                permissions.filesRunnable ? fl_rgb_color(200, 50, 50)
+                                          : fl_rgb_color(0, 130, 0));
+        }
+        m_fileHashQuarantinePermissions->show();
+        m_fileHashQuarantinePermissions->redraw();
+    }
 }
 
 void AddTorrentDialog::onQuarantinePathClicked(Fl_Widget*, void* data) {

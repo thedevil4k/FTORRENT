@@ -109,7 +109,7 @@ constexpr int kBrowserY = 294;
 constexpr int kBrowserHeight = 150;
 
 constexpr int kPanelTop = 454;
-constexpr int kPanelHeight = 338;
+constexpr int kPanelHeight = 358;
 // Inside the panel, measured from its top edge.
 constexpr int kShieldOffset = 10;
 constexpr int kSummaryOffset = 8;
@@ -126,11 +126,12 @@ constexpr int kReputationOffset = 228;
 // below when FLTK wraps text past its box.
 constexpr int kReputationHeight = 60;
 constexpr int kQuarantineOffset = 290;
-constexpr int kProgressOffset = 320;
+constexpr int kQuarantinePermissionsOffset = 318;
+constexpr int kProgressOffset = 338;
 
-constexpr int kArchiveTop = 796;
+constexpr int kArchiveTop = 816;
 constexpr int kArchiveHeight = 76;
-constexpr int kButtonsTop = 900;
+constexpr int kButtonsTop = 920;
 
 } // namespace
 
@@ -353,6 +354,13 @@ void AddTorrentDialog::createUI() {
     m_fileHashQuarantinePath->labelsize(10);
     m_fileHashQuarantinePath->labelcolor(fl_rgb_color(140, 140, 140));
     m_fileHashQuarantinePath->hide();
+
+    m_fileHashQuarantinePermissions =
+        new Fl_Box(kLeft + 10, kPanelTop + kQuarantinePermissionsOffset,
+                   kContentWidth - 10, 18, "");
+    m_fileHashQuarantinePermissions->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    m_fileHashQuarantinePermissions->labelsize(11);
+    m_fileHashQuarantinePermissions->hide();
 
     m_openQuarantineButton = new Fl_Button(
         kLeft + 385, kPanelTop + kQuarantineOffset, 100, 26, "Abrir carpeta");

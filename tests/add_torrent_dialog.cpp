@@ -181,7 +181,7 @@ int main() {
         testsupport::section("layout");
         testsupport::ok(dialog.w() == 520,
                         "the dialog is the width the panel was planned for");
-        testsupport::ok(dialog.h() == 942,
+        testsupport::ok(dialog.h() == 962,
                         "the dialog is tall enough for the whole panel");
         std::vector<Fl_Widget*> visible;
         for (int i = 0; i < dialog.children(); ++i) {

@@ -191,6 +191,9 @@ private:
     // Progress bar and quarantine path shown while hashing a file's pieces.
     Fl_Progress* m_fileHashProgress;
     Fl_Box* m_fileHashQuarantinePath;
+    // What the operating system allows in the quarantine folder, shown under
+    // its path so the "files cannot run" claim can be checked at a glance.
+    Fl_Box* m_fileHashQuarantinePermissions;
     // Button next to the quarantine path: opens the folder in the file
     // explorer. Active only while a flow has set the path.
     Fl_Button* m_openQuarantineButton;
