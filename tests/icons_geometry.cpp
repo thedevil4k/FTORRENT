@@ -26,6 +26,16 @@ using iconsupport::levelName;
 using iconsupport::observedLevel;
 using testsupport::ok;
 
+// The centring below is measured on rendered pixels, not on the widget's
+// arithmetic, so the antialiased edge of a glyph is counted by how far it sits
+// from the button's fill colour. A surface that is not pure black (the modern
+// palette is a near-black) can make one column of that halo fall under the
+// ink threshold on one side only, which moves the measured box by a pixel
+// without moving the icon: FLTK still centres it with integer division.
+// A glyph shoved to an edge is far outside this, which is what the check is
+// for.
+constexpr int kCentreSlackPx = 2;
+
 } // namespace
 
 void checkToolbarGeometry(MainWindow* win, Fl_Widget* top,
@@ -333,7 +343,8 @@ void checkToolbarGeometry(MainWindow* win, Fl_Widget* top,
                 msg, sizeof msg,
                 "%s ink is centred: %dpx left, %dpx right of the %dx%d button",
                 g.name, r.x0, b->w() - r.x1 - 1, b->w(), b->h());
-            ok(r.ok && abs(r.x0 - (b->w() - r.x1 - 1)) <= 1, msg);
+            ok(r.ok && abs(r.x0 - (b->w() - r.x1 - 1)) <= kCentreSlackPx,
+               msg);
         }
     }
 

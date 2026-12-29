@@ -1,6 +1,7 @@
 #include "AddTorrentDialog.h"
 #include "AddTorrentDialogHash.h"
 #include "AddTorrentDialogReputation.h"
+#include "AssetLoader.h"
 #include "SecurityBadge.h"
 #include "SecurityKeys.h"
 #include "SecurityReputation.h"
@@ -305,9 +306,19 @@ void AddTorrentDialog::createUI() {
         "torrent metadata or computed by a quarantine download. Sends only "
         "the hash, never the file, and downloads nothing.");
 
-    m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset, 145,
+    // Carries the provider's own mark, like the "Get free key" button in the
+    // Security window: the same PNG at a size that fits a 26 px row, next to
+    // the label rather than above it. The label keeps its full wording, so it
+    // is one size down to leave room for both inside the panel.
+    m_uploadButton = new Fl_Button(kLeft + 245, kPanelTop + kUploadOffset, 155,
                                    26, "Upload to VirusTotal");
     m_uploadButton->callback(onUpload, this);
+    m_uploadButton->labelsize(11);
+    m_uploadLogo = AssetLoader::load("virustotal.png", 16);
+    if (m_uploadLogo) {
+        m_uploadButton->image(m_uploadLogo);
+        m_uploadButton->align(FL_ALIGN_IMAGE_NEXT_TO_TEXT);
+    }
     m_uploadButton->tooltip(
         "Sends the quarantined file itself to VirusTotal, waits up to two "
         "minutes for the analysis, and shows what it found. Needs an API key, "
@@ -317,8 +328,9 @@ void AddTorrentDialog::createUI() {
     // The report page is public: this only opens the browser on it. It is
     // enabled as soon as the dialog knows a whole-file SHA-256, whatever the
     // lookup found.
-    m_openReportButton = new Fl_Button(kLeft + 398, kPanelTop + kUploadOffset,
-                                       82, 26, "Ver informe");
+    m_openReportButton = new Fl_Button(kLeft + 407, kPanelTop + kUploadOffset,
+                                       73, 26, "Ver informe");
+    m_openReportButton->labelsize(11);
     m_openReportButton->callback(onOpenReport, this);
     m_openReportButton->deactivate();
 

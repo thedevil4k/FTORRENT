@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "BookmarkIcon.h"
 #include "EngineCatalogue.h"
 #include "SearchManager.h"
 #include "SearchScope.h"
@@ -77,13 +78,21 @@ void MainWindow::createSearchView() {
     m_btnAddChecked->callback(onAddChecked, this);
     m_btnAddChecked->hide();
 
-    // Shows the saved favorites (magnet links flagged in search results).
-    // Its label reflects how many favorites are kept.
-    m_btnFavorites = new Fl_Button(565, barY, 110, barH, "Favorites");
+    // Shows the saved favorites (the magnet links marked in search results).
+    // Its label reflects how many favorites are kept. It carries the same
+    // mark the Fav column draws, so keeping a result and listing the kept ones
+    // read as one feature.
+    m_favoritesIcon = BookmarkIcon::image(15, FL_FOREGROUND_COLOR);
+    m_btnFavorites = new Fl_Button(565, barY, 132, barH, "Favorites");
     m_btnFavorites->callback(onFavoritesButton, this);
+    if (m_favoritesIcon) {
+        m_btnFavorites->image(m_favoritesIcon);
+        m_btnFavorites->align(FL_ALIGN_IMAGE_NEXT_TO_TEXT);
+    }
     m_btnFavorites->tooltip(
-        "Shows the torrents you marked with a flag. Each favorite keeps its "
-        "magnet link, so it can be added again without a .torrent file.");
+        "Shows the torrents you marked with a favorite mark. Each favorite "
+        "keeps its magnet link, so it can be added again without a .torrent "
+        "file.");
 
     // Cancel, in red because it aborts the running search
     m_btnSearchCancel = new Fl_Button(795, barY, 100, barH, "Cancel");
@@ -208,7 +217,7 @@ void MainWindow::layoutSearchViewContents(int available) {
     // The query field takes whatever the fixed-width widgets leave, so the
     // bar adapts to the window instead of clipping the buttons.
     // Positions: 10 | engine | 5 | category? | 5 | input | 5 | Search
-    const int wGo = 80, wFav = 110, wCancel = 100;
+    const int wGo = 80, wFav = 132, wCancel = 100;
     const int MARGIN_L = 10, MARGIN_R = 10, GAP = 5;
     int wEngine = (available < 820) ? 120 : 150;
     int wCat =

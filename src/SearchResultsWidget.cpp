@@ -4,6 +4,7 @@
 #include <FL/fl_draw.H>
 
 #include "ArchiveCheckTask.h"
+#include "BookmarkIcon.h"
 #include "Favorites.h"
 #include "Format.h"
 #include "SecurityAnalyzer.h"
@@ -528,18 +529,11 @@ void SearchResultsWidget::drawCell(int row, int col, int x, int y, int w,
         const bool favorite = m_favorites && !r->magnet.empty() &&
                               m_favorites->contains(r->magnet);
         const int topH = h < BASE_ROW_HEIGHT ? h : BASE_ROW_HEIGHT;
-        const int cx = x + w / 2;
-        const int cy = y + topH / 2;
-        fl_color(favorite ? fl_rgb_color(232, 168, 24)
-                          : fl_rgb_color(130, 130, 130));
-        fl_line_style(FL_SOLID, 1);
-        fl_line(cx - 5, cy - 7, cx - 5, cy + 7);
-        if (favorite) {
-            fl_rectf(cx - 4, cy - 7, 10, 7);
-        } else {
-            fl_rect(cx - 4, cy - 7, 10, 7);
-        }
-        fl_line_style(0);
+        const int box = std::min(16, topH - 2);
+        const Fl_Color color = favorite ? fl_rgb_color(232, 168, 24)
+                                        : fl_rgb_color(130, 130, 130);
+        BookmarkIcon::draw(x + (w - box) / 2, y + (topH - box) / 2, box, box,
+                           color, favorite);
         fl_pop_clip();
         return;
     }
@@ -731,7 +725,7 @@ int SearchResultsWidget::handle(int event) {
         }
     }
 
-    // The flag column marks the row as a favorite. Toggled on release so a
+    // The bookmark column marks the row as a favorite. Toggled on release so a
     // drag out of the cell does not change the list; in selection mode the
     // same click is a checkbox, handled below.
     if (!m_selectMode) {

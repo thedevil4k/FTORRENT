@@ -312,6 +312,9 @@ private:
     Fl_Image* m_findIcon;
     Fl_Image* m_limitIcon;
     Fl_Image* m_securityIcon;
+    // Drawn, not loaded: the same mark the Favorites column draws, and its
+    // colour is resolved when it is painted so the theme flip needs no reload.
+    Fl_Image* m_favoritesIcon;
 
     // Latency measurement
     int m_latency = -1;

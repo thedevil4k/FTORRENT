@@ -55,6 +55,7 @@ AddTorrentDialog::~AddTorrentDialog() {
     // swarm nobody is waiting for.
     if (m_archiveTask) m_archiveTask->cancel();
     if (m_fileHashTask) m_fileHashTask->cancel();
+    delete m_uploadLogo;
 }
 
 void AddTorrentDialog::loadDefaults() {

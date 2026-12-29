@@ -86,7 +86,8 @@ MainWindow::MainWindow(int w, int h, const char* title)
     , m_eyeClosedIcon(nullptr)
     , m_findIcon(nullptr)
     , m_limitIcon(nullptr)
-    , m_securityIcon(nullptr) {
+    , m_securityIcon(nullptr)
+    , m_favoritesIcon(nullptr) {
     // Initialize image support
     fl_register_images();
 
@@ -173,6 +174,7 @@ MainWindow::~MainWindow() {
     delete m_findIcon;
     delete m_limitIcon;
     delete m_securityIcon;
+    delete m_favoritesIcon;
     saveWindowState();
     Fl::remove_timeout(updateTimerCallback, this);
 }

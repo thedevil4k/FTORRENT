@@ -111,7 +111,7 @@ public:
     bool isRowChecked(int row) const;
     void addChecked();
 
-    // Favorites: the flag column asks this store by magnet/info hash.
+    // Favorites: the bookmark column asks this store by magnet/info hash.
     // Null disables the flag (rows draw it empty and clicks do nothing).
     void setFavorites(Favorites* favorites) { m_favorites = favorites; }
     void toggleFavorite(int row);

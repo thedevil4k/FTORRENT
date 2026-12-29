@@ -46,8 +46,8 @@ void MainWindow::refreshFavoritesView() {
     if (m_searching) return;
     if (rows.empty()) {
         setSearchStatus(
-            "No favorites yet: click the flag column in a search result to "
-            "keep its magnet.");
+            "No favorites yet: click the bookmark column in a search result "
+            "to keep its magnet.");
     } else {
         setSearchStatus(
             std::to_string(rows.size()) +

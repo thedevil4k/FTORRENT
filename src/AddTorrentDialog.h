@@ -9,6 +9,7 @@
 #include "SecurityFileBrowser.h"
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Image.H>
 #include <FL/Fl_Progress.H>
 #include "TorrentFileList.h" // TorrentFileEntry, for pre-filling magnets
 #include "SecurityBadge.h"
@@ -150,6 +151,10 @@ private:
     // beside it. Starts off in every dialog and never persists across runs.
     Fl_Check_Button* m_autoUpload;
     Fl_Button* m_uploadButton;
+    // The provider's own mark on that button, the same one the Security window
+    // puts next to its key field. Owned here because AssetLoader hands back an
+    // image the caller deletes.
+    Fl_Image* m_uploadLogo = nullptr;
     // Opens the public VirusTotal report page for the digest; enabled once
     // there is a whole-file SHA-256 to look up.
     Fl_Button* m_openReportButton;

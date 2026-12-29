@@ -3,6 +3,7 @@
 #include "Resources.h"
 #include "SystemUtils.h"
 #include "AssetLoader.h"
+#include "Theme.h"
 #include "ToolbarLayout.h"
 #include "Format.h"
 #include <FL/Fl.H>
@@ -133,36 +134,17 @@ void MainWindow::reloadEyeIcons() {
 void MainWindow::applyTheme() {
     bool darkMode = m_darkMode;
 
-    if (darkMode) {
-        // Dark Mode Colors
-        Fl::background(0, 0, 0);       // Absolute black background for window
-        Fl::background2(20, 20, 20);   // Near black for lists
-        Fl::foreground(255, 255, 255); // Pure white for text
+    // One call owns the palette, the 3D greys and the box types. Every window
+    // created after it inherits them, which is what makes a dialog match the
+    // window it opens from instead of keeping the toolkit's grey.
+    Theme::apply(darkMode);
 
-        // Selection colors
-        Fl::set_color(FL_SELECTION_COLOR, 40, 80, 160);
-
-        // 3D effect colors (redefining grays for borders)
-        Fl::set_color(FL_GRAY0, 70, 70, 70);     // Dark-mid gray for borders
-        Fl::set_color(FL_DARK3, 40, 40, 40);     // Darker gray for deep shadows
-        Fl::set_color(FL_LIGHT3, 100, 100, 100); // Lighter gray for highlights
-
-        if (m_darkModeBtn) {
-            m_darkModeBtn->label(nullptr);
+    if (m_darkModeBtn) {
+        m_darkModeBtn->label(nullptr);
+        if (darkMode) {
             if (m_darkIcon) m_darkModeBtn->image(m_darkIcon);
             else m_darkModeBtn->label("Light Mode");
-        }
-    } else {
-        // Light Mode Colors
-        Fl::background(225, 225, 225); // Standard light gray
-        Fl::background2(255, 255, 255);
-        Fl::foreground(0, 0, 0);
-
-        // Reset colors to defaults
-        Fl::set_color(FL_SELECTION_COLOR, 0, 81, 255); // Standard Blue
-
-        if (m_darkModeBtn) {
-            m_darkModeBtn->label(nullptr);
+        } else {
             if (m_brightIcon) m_darkModeBtn->image(m_brightIcon);
             else m_darkModeBtn->label("Dark Mode");
         }
@@ -172,11 +154,10 @@ void MainWindow::applyTheme() {
     reloadEyeIcons();
 
     if (m_btnCensor) {
-        if (darkMode) {
-            m_btnCensor->color(fl_rgb_color(20, 20, 20));
-        } else {
-            m_btnCensor->color(fl_rgb_color(225, 225, 225));
-        }
+        // The status bar paints FL_BACKGROUND_COLOR; asking for that same
+        // pseudo colour keeps the button invisible in both schemes without a
+        // hard-coded triplet per branch.
+        m_btnCensor->color(FL_BACKGROUND_COLOR);
     }
     updateCensorButtonState();
 

@@ -7,6 +7,7 @@
 #include "SettingsManager.h"
 #include "SingleInstance.h"
 #include "Resources.h"
+#include "Theme.h"
 #include "WorkerRegistry.h"
 #include <memory>
 #include <iostream>
@@ -42,6 +43,10 @@ int main(int argc, char** argv) {
     // No Fl::mutex() is needed anywhere else: the callbacks registered with
     // Fl::awake() are already run on this thread by Fl::wait().
     Fl::lock();
+
+    // Before the first window measures a label, so every face is the UI family
+    // from the start instead of Helvetica that only later widgets replace.
+    Theme::installFonts();
 
     // One instance per configuration directory: a second one would share
     // settings and resume data with the first and overwrite its state.

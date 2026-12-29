@@ -2,6 +2,7 @@
 #include "AssetLoader.h"
 #include "SecurityAnalyzer.h"
 #include "Format.h" // so an entry reads like the size column
+#include "Theme.h"
 
 #include <FL/Fl.H>
 #include <FL/Fl_RGB_Image.H>
@@ -15,12 +16,6 @@
 #include <string>
 
 namespace {
-
-bool backgroundIsDark() {
-    uchar red = 255, green = 255, blue = 255;
-    Fl::get_color(FL_BACKGROUND2_COLOR, red, green, blue);
-    return red < 128;
-}
 
 // Every content badge and the shield share one 15x15 box. The asset is copied
 // into exactly this size, so a landscape film strip and a square disc read as
@@ -123,11 +118,11 @@ bool bidiSequenceAt(const std::string& text, std::size_t pos,
 } // namespace
 
 Fl_Color SecurityBadge::riskColor(RiskLevel level) {
-    return riskColor(level, backgroundIsDark());
+    return riskColor(level, Theme::backgroundIsDark());
 }
 
 bool SecurityBadge::darkBackground() {
-    return backgroundIsDark();
+    return Theme::backgroundIsDark();
 }
 
 Fl_Color SecurityBadge::riskColor(RiskLevel level, bool darkMode) {
@@ -219,7 +214,7 @@ std::string SecurityBadge::archiveEntryLine(const SecurityFile& file) {
 void SecurityBadge::drawShield(int x, int y, int w, int h, RiskLevel level) {
     if (w < 4 || h < 4) return;
 
-    const bool dark = backgroundIsDark();
+    const bool dark = Theme::backgroundIsDark();
     const Fl_Color fill = riskColor(level, dark);
     const Fl_Color outline = outlineColor(dark);
 

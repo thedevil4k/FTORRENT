@@ -64,6 +64,24 @@ helpers that more than one of the `SearchEngine` files need - `urlEncode()`,
 `jsonField()` and `normalizeResult()` - became private static members of
 `SearchEngine` for the same reason.
 
+The look has two owners, neither of them a window:
+
+| File | What it holds |
+| :--- | :--- |
+| `src/Theme.{h,cpp}` | the palette for both schemes, the UI font (`Segoe UI` where the system has it) and the flat, slightly rounded `FL_UP_BOX`/`FL_DOWN_BOX` every control is painted with |
+| `src/BookmarkIcon.{h,cpp}` | the one bookmark mark the Favorites column and the Favorites button draw, as an outline or a solid, in the colour of the surface |
+
+`Theme::apply(dark)` is called from `MainWindow::applyTheme()`, which is what
+makes a dialog opened later inherit the scheme. A widget that owns a colour
+still repaints it (`SearchResultsWidget::applyTheme()`,
+`TorrentListWidget::refreshThemeColors()`), but it no longer decides what the
+scheme's base colours are.
+
+`BookmarkIcon::image(size, color)` wraps the same path in an `Fl_Image` for the
+button, so the tab's mark cannot drift into a second shape; the colour is
+resolved when the image is painted, which is why the theme flip reloads no
+icon for it.
+
 `TorrentDetailsDialog` follows the same rule, with the security half in its
 own file:
 
@@ -174,10 +192,10 @@ State ownership for the toolbar button itself:
 
 Data flow: window width → `ToolbarLayout::forWidth()` → `Spec` →
 `MainWindow::layoutToolbar()` moves widgets → `applyLimitStyle()` paints the
-limit button. The theme colour of every widget is still applied by
-`MainWindow::applyTheme()`, `SearchResultsWidget::applyTheme()` and
-`TorrentListWidget::refreshThemeColors()`; consolidating those three into one
-palette is the obvious next step, and it is not done yet.
+limit button. The base colours of both schemes are `Theme`'s; a widget that
+paints its own rows (`SearchResultsWidget::applyTheme()`,
+`TorrentListWidget::refreshThemeColors()`) reads them from there instead of
+carrying a copy.
 
 ## Tests
 

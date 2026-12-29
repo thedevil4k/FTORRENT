@@ -179,9 +179,10 @@ header.
 | area | files |
 | :--- | :--- |
 | Entry point and wiring | `src/main.cpp`, `src/MainWindow.*` (the window, its search view, its theme, its actions and its tray) |
+| Look | `src/Theme.*` (the palette for both schemes, the UI font and the flat box types every control is painted with) |
 | Torrent engine | `src/TorrentSession.*`, `src/TorrentManager.*`, `src/TorrentItem.*`, `src/QueuePolicy.*` (active and seed limits, queue priority) |
 | Search | `src/SearchEngine.*` (the engine, the page reader and the catalogue), `src/EliteTorrent.*` (EliteTorrent-only ad-shortener bypass, link decode and detail counts), `src/SearchScope.*`, `src/SearchResultsWidget.*` (the table, its badges, its archive line and its file list), `src/SearchManager.*` |
-| Favorites | `src/Favorites.*` (magnet-only saved list in `favorites.txt`), `src/MainWindowFavorites.cpp` (Favorites view) |
+| Favorites | `src/Favorites.*` (magnet-only saved list in `favorites.txt`), `src/MainWindowFavorites.cpp` (Favorites view), `src/BookmarkIcon.*` (the mark the Fav column and the Favorites button draw) |
 | File list of a magnet | `src/TorrentFileList.*` (metadata over the swarm), `src/FileListService.*` (queued, one worker per row) |
 | Security analysis | `src/SecurityAnalyzer.*` (metadata rules), `src/SecurityTypes.h`, `src/SecurityBadge.*`, `src/SecurityEvents.*` |
 | Reputation | `src/Reputation.*` (providers/parsers, the optional upload), `src/ReputationService.*` (cache, one request per hash), `src/SecurityReputation.*` (which hash, wording), `src/SecurityKeys.*` (provider ids and key normalisation) |
@@ -196,7 +197,7 @@ header.
 | Archive check | `src/ArchivePreflight.*` (what to read and what to say), `src/ArchiveProbeSession.*` (the throwaway libtorrent session that fetches pieces), `src/ArchiveInspector.*` (libarchive), `src/ArchiveCheckTask.*` (worker + UI delivery) |
 | HTTP | `src/HttpClient.*` (WinInet on Windows, libcurl elsewhere) |
 | Background work | `src/WorkerRegistry.*` (owned threads, joined at exit), `src/ResumeDataWriter.*` (resume files off the UI thread), `src/PublicIpService.*` (the public address), `src/PeerLatencyService.*` (the peer sample) |
-| UI shell | `src/MainWindowFavorites.cpp` (the Favorites button, saved-list view and flag refresh), `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
+| UI shell | `src/MainWindowFavorites.cpp` (the Favorites button, saved-list view and mark refresh), `src/PreferencesDialog.*`, `src/AddTorrentDialog.*` (window and state) + `src/AddTorrentDialogLayout.cpp` (its layout) + `src/SecurityFileBrowser.*` (its coloured file rows), `src/TorrentDetailsDialog.*`, `src/TorrentListWidget.*`, `src/NetworkMonitorDialog.*` |
 | Policies without FLTK | `src/ToolbarLayout.*`, `src/SecurityHashes.*`, `src/PathUtils.*`, `src/Format.*`, `src/FolderAccess.*`, `src/PeerLatency.*`, `src/NetworkLatency.*`, `src/PeerEncryption.*`, `src/ProxyConfig.*`, `src/IpBlocklist.*`, `src/NetworkBinding.*`, `src/AntivirusExclusion.*` |
 
 The window logo is the one binary payload in the tree. The PNG
@@ -244,6 +245,8 @@ The owner of each rule:
 | Where are favorites stored, and what do they keep? | `Favorites` (`src/Favorites.*`): full magnet links only, in `favorites.txt` under the configuration directory, keyed by info hash, persisted on every toggle; the table's Fav column calls `SearchResultsWidget::toggleFavorite()` and the Favorites button swaps in that saved list |
 | How is an EliteTorrent ad link bypassed? | `EliteTorrent` (`src/EliteTorrent.*`): `bypassShortener()`/`decodeValue()` undo the shortener's base64+ROT13 locally, `parseDetail()` reads links and counts; no browser and no network, and no other engine uses it |
 | What does a shield say? | `SecurityBadge` |
+| What colour and shape is a control? | `Theme` (both palettes, the UI font and the flat box types; a widget may paint its own rows but never decides the base colours) |
+| How is a favorite drawn? | `BookmarkIcon` (one path: the table draws it in the row's colour, the Favorites button wraps the same path in an `Fl_Image`) |
 | Which content icons does a file earn? | `SecurityBadge::contentBadgesFor()` |
 | What colour is an Add Torrent file row? | `SecurityFileBrowser` (runnable is maximum risk) |
 | What does an archive check print? | `archiveSummary()` + `archiveCheckMessage()` in `SecurityReputation.*` |

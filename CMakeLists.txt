@@ -201,6 +201,8 @@ set(SOURCES
     src/NetworkMonitorDialog.cpp
     src/SearchScope.cpp
     src/Format.cpp
+    src/Theme.cpp
+    src/BookmarkIcon.cpp
 )
 
 if(WIN32)
@@ -282,6 +284,8 @@ set(HEADERS
     src/NetworkMonitorDialog.h
     src/SearchScope.h
     src/Format.h
+    src/Theme.h
+    src/BookmarkIcon.h
     src/Version.h
 )
 
