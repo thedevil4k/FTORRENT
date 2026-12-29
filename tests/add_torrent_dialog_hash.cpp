@@ -11,6 +11,8 @@
 //   - the button enables once there is something to hash (files on the list)
 //   - clicking it shows where the pieces are being isolated
 #include "AddTorrentDialog.h"
+#include "AddTorrentDialogHash.h"
+#include "ReputationService.h"
 #include "SecurityTypes.h"
 #include "SettingsManager.h"
 #include "TorrentFileList.h"
@@ -26,6 +28,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -85,9 +88,35 @@ Fl_Text_Display* textDisplay(Fl_Widget* widget) {
     return nullptr;
 }
 
+class CountingProvider : public ReputationProvider {
+public:
+    std::string name() const override { return "VirusTotal"; }
+    bool requiresKey() const override { return false; }
+    ProviderVerdict query(const std::string& sha256, const std::string&,
+                          const std::atomic<bool>&) const override {
+        seen = sha256;
+        // Publish 'seen' before the counter so the reader that observes
+        // queries > 0 also observes the written hash (no data race).
+        queries.fetch_add(1, std::memory_order_release);
+        ProviderVerdict verdict;
+        verdict.provider = "VirusTotal";
+        verdict.answered = true;
+        verdict.known = true;
+        verdict.malicious = 0;
+        verdict.suspicious = 0;
+        verdict.total = 3;
+        verdict.summary = "VirusTotal: 0 of 3 engines flagged this file";
+        return verdict;
+    }
+
+    mutable std::atomic<int> queries{0};
+    mutable std::string seen;
+};
+
 } // namespace
 
 int main() {
+    Fl::lock();
     testsupport::useScratchConfig("add_torrent_dialog_hash");
 
     const std::string magnet =
@@ -103,8 +132,7 @@ int main() {
     dialog.setMagnetLink(magnet);
 
     Fl_Widget* checkHash = byLabel(&dialog, "Check hash only");
-    ok(checkHash != nullptr,
-       "the dialog has a button to check only the hash");
+    ok(checkHash != nullptr, "the dialog has a button to check only the hash");
     ok(checkHash && static_cast<Fl_Button*>(checkHash)->active(),
        "the hash-only button is available even before a list arrives");
 
@@ -206,6 +234,65 @@ int main() {
         std::chrono::steady_clock::now() - joinStart;
     ok(joinElapsed.count() < 30.0,
        "the quarantine worker is joined before exit");
+
+    testsupport::section("Check hash only asks with the metadata digest");
+    {
+        const std::string hash(64, 'a');
+        auto provider = std::make_shared<CountingProvider>();
+        ReputationService fake({provider});
+        AddTorrentDialog hashDialog;
+        hashDialog.setReputationService(&fake);
+        TorrentFileEntry hashed;
+        hashed.fileIndex = 0;
+        hashed.path = "setup.exe";
+        hashed.size = 123;
+        hashed.executable = true;
+        hashed.sha256 = hash;
+        hashed.sha256Complete = true;
+        hashDialog.setFileList({hashed});
+
+        Fl_Widget* check = byLabel(&hashDialog, "Check hash only");
+        ok(check != nullptr, "the hash-only button is present with a digest");
+        if (check) {
+            check->callback()(check, check->user_data());
+            const auto deadline =
+                std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (provider->queries.load() == 0 &&
+                   std::chrono::steady_clock::now() < deadline) {
+                Fl::wait(0.05);
+            }
+            while (fake.pending() > 0 &&
+                   std::chrono::steady_clock::now() < deadline) {
+                Fl::wait(0.05);
+            }
+            Fl::wait(0.1);
+            ok(provider->queries.load() == 1,
+               "one explicit click asks the fake provider exactly once");
+            ok(provider->seen == hash,
+               "the provider receives only the 64-character SHA-256");
+            const ReputationResult cached = fake.find(hash);
+            ok(cached.state == ReputationState::Known,
+               "the answer reaches the service cache");
+            Fl_Text_Display* display = textDisplay(&hashDialog);
+            const std::string shown =
+                display && display->buffer() ? display->buffer()->text() : "";
+            ok(shown.find(hash) != std::string::npos,
+               "the verdict keeps the digest it is based on on screen");
+            ok(shown.find("VirusTotal") != std::string::npos,
+               "the provider's answer is on screen");
+            Fl_Widget* upload = byLabel(&hashDialog, "Upload to VirusTotal");
+            ok(upload && !static_cast<Fl_Button*>(upload)->active(),
+               "checking a hash alone does not upload a file");
+        }
+    }
+
+    testsupport::section("automatic upload needs both a result and the box");
+    ok(!AddTorrentDialogFileHash::shouldAutoUpload(true, false),
+       "a successful download with the box off does not auto-upload");
+    ok(!AddTorrentDialogFileHash::shouldAutoUpload(false, true),
+       "a failed download never auto-uploads");
+    ok(AddTorrentDialogFileHash::shouldAutoUpload(true, true),
+       "only a successful download with the box checked auto-uploads");
 
     testsupport::removeScratchConfig("add_torrent_dialog_hash");
     printf("\nadd torrent dialog hash checks=%d failures=%d\n", checks,

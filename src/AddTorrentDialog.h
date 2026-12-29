@@ -43,6 +43,7 @@ public:
 };
 
 class ArchiveCheckTask;
+class ReputationService;
 class AddTorrentDialogReputation;
 class AddTorrentDialogFileHash;
 class AddTorrentDialogArchive;
@@ -99,6 +100,11 @@ public:
     // exchange with the swarm; without them it falls back to the magnet.
     void setTorrentUrl(const std::string& url) { m_torrentUrl = url; }
     void setTorrentBody(const std::string& body) { m_torrentBody = body; }
+    // Test seam: lets a test hand the dialog a ReputationService built with
+    // fake providers. Production leaves this null and uses the shared service.
+    void setReputationService(ReputationService* service) {
+        m_reputationServiceOverride = service;
+    }
 
 private:
     friend class AddTorrentDialogReputation;
@@ -244,6 +250,7 @@ private:
     // Reputation logic (hash lookup, provider queries) kept in a separate file
     // so AddTorrentDialog.cpp stays under the source-size limit.
     std::unique_ptr<AddTorrentDialogReputation> m_reputationHelper;
+    ReputationService* m_reputationServiceOverride = nullptr;
 
     // UI Creation
     void createUI();

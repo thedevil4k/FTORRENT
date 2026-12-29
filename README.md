@@ -158,6 +158,16 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+For the quick deterministic contract subset (UI buttons/lifecycle, hash-only
+provider flow, quarantine flags and folder sealing):
+
+```bash
+ctest --test-dir build -L fast --output-on-failure
+```
+
+That subset runs in about 30 seconds on Windows and needs no network or API
+key; the full offline suite remains the release gate.
+
 For memory errors and undefined behaviour, build with the sanitizers CI also uses (GCC/Clang, Linux):
 
 ```bash
@@ -191,10 +201,10 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `security_keys` | the secret store through the provider key layer: round trip, removal, per-file separation and the absence of the key from the stored bytes |
 | `proxy_config` | SOCKS5/HTTP mapping, the kill switch turning discovery off, the invalid port failing closed, the password stored outside `settings.ini`, and credentials cleared when the proxy stops using them |
 | `network_binding` | the interface identifier rules, the settings round-trip, the `listen_interfaces`/`outgoing_interfaces` mapping, the fail-closed device for a malformed value and the adapter list the Preferences choice comes from |
-| `security_dialog` | the Security window: one secret field and one Save/Remove pair per provider, both Get free key buttons carrying their provider logo, the real key-file path shown for each, pasted keys normalised, removing one key leaving the other alone, and creating a protected folder that seals a file written afterwards |
+| `security_dialog` | the Security window: one secret field and one Save/Remove pair per provider, both Get free key buttons carrying their provider logo, the real key-file path shown for each, pasted keys normalised, removing one key leaving the other alone, creating a protected folder that seals a file written afterwards, and the optional elevated-seal button |
 | `quarantine` | the no-execute download folder: creation under the temp directory, a file still readable for hashing after sealing, a nested file inheriting the rule, and complete removal |
 | `protected_download` | the preferred download folder: a new or empty folder is accepted, a populated one is refused and keeps its permissions, files written later inherit the rule, and a deleted folder is recreated and sealed before use |
-| `folder_access` | the OS's answer for a path: a real folder is readable/writable/enterable, a sealed file stays readable but cannot run, a missing path claims nothing, and an ordinary executable is still reported as executable |
+| `folder_access` | the OS's answer for a path: a real folder is readable/writable/enterable, a sealed file stays readable but cannot run, a protected folder's future files are probed for runnability, a missing path claims nothing, and an ordinary executable is still reported as executable |
 | `preferences_dialog` | the General tab: read/write/execute shown and colored separately, the antivirus line present, the protected folder shown when it is on, the button switching to it, and OK either keeping it or turning it off with a warning; the Connection tab's proxy and network-interface controls have no overlapping widgets, save an authenticated proxy and kill switch, store the chosen interface, report a bound interface that is absent as fail-closed and keep it across OK; the BitTorrent encryption choice is stored; the Queue tab shows the five limits, has no overlapping widgets and stores new values on OK |
 | `peer_latency` | how peer round-trip samples become one number: unusable samples dropped, the median chosen, and no sample reported as -1; a loopback TCP connect proves the no-peer fallback measures a real number and a closed port reports none |
 | `settings_manager` | one configuration directory, an atomic save that leaves no truncated file behind, malformed numbers falling back to the default, and 0700/0600 permissions on POSIX |
@@ -207,7 +217,7 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `archive_sandbox` | the helper process a quarantined archive is read in: the report round trip, the same answer as the in-process reader on a real ZIP, and the marker that stops a helper from starting another |
 | `engine_benchmark` | the engine tick measured against the per-handle `status()` sweep it replaced, both printed side by side for comparing builds; only the deterministic checks are asserted (an empty start, the fleet listed once, a tick far below a frame) |
 | `open_folder` | the POSIX opener gets a path as one literal argument and no shell interprets it (skipped where the opener is not xdg-open) |
-| `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), and a RAR/ZIP read in place: runnable entries and accompanying opaque data extracted and hashed under the shared cap, a traversal name kept inside the folder, opaque data alone left packed, a password-protected archive reported, and everything sealed (built when libarchive is found) |
+| `quarantine_download` | the flags a quarantine download must clear (a parsed magnet starts paused), default trackers and the idempotent preparation used by a retry, and a RAR/ZIP read in place: runnable entries and accompanying opaque data extracted and hashed under the shared cap, a traversal name kept inside the folder, opaque data alone left packed, a password-protected archive reported, and everything sealed (built when libarchive is found) |
 | `reputation` | provider parsing from canned answers, the service's states and wording, and the exact no-hash sentence |
 | `archive_preflight` | piece arithmetic, sparse head+tail assembly, and a real ZIP/RAR5 listing rebuilt from only its two ends |
 | `security_events` | the engine event log: order, the capacity cap and which end it drops |
@@ -216,7 +226,7 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `search_parse` | a published magnet keeps its `tr=` trackers, each row gets its own `.torrent` link, and a relative link is never guessed |
 | `filelist` | the trackers and DHT nodes every probe uses, `.torrent` hashing and the sample-torrent parser |
 | `filelist_network` | against the real swarm: Nyaa's `.torrent`, the hash check that refuses a different torrent, a trackerless Pirate Bay magnet reaching its peers, the wording of an empty swarm, and the streaming search resolving EliteTorrent rows into magnets, `.torrent` links and counts |
-| `add_torrent_dialog_hash` | the Calculate hash button and the quarantine path it shows while pieces are downloaded (no swarm; the download itself is `torrent_file_hash`) |
+| `add_torrent_dialog_hash` | the quarantine path shown while pieces are downloaded, the explicit **Check hash only** flow against a fake provider (one click, only the 64-character SHA-256, no upload), the auto-upload rule (off unless the box is ticked and the download succeeds), and the real worker is joined before exit (no swarm; the download itself is `torrent_file_hash`) |
 | `elite_torrent` | EliteTorrent's own ad-shortener bypass module: base64 layers plus ROT13, full ad links and raw values, magnet and `.torrent` targets, relative paths with spaces turned into absolute URLs, and the page's `Semillas`/`Clientes` counts |
 | `ram_mode` | ECO/NORMAL/TURBO decide buffering only: no connection, active-slot or rate limit is part of the pack |
 | `peer_encryption` | Off/Prefer/Require mapping to libtorrent's encryption policy, unknown fallback and settings round-trip |
@@ -227,6 +237,9 @@ FUZZ_SECONDS=300 bash scripts/linux/tests/fuzz.sh
 | `archive_preflight_network` | the preflight check against a loopback seeder; proves the archive itself was never downloaded (labelled `network`) |
 | `format` | exact byte, rate and duration strings every surface uses |
 | `ui_workers` | resume-writer, public-IP and peer-latency work off the UI thread, a hash download cancelled in flight, and the cancel-then-join path |
+| `ui_lifecycle` | memory/lifecycle guard: 80 open/close cycles of Security, Preferences and Add Torrent dialogs in ~6 s, no worker left behind by `WorkerRegistry::joinAll()`, and RSS growth below 16 MiB on normal builds (skipped under ASan's quarantine) |
+| `button_audit` | every button and choice in Security, Preferences and Add Torrent has a callback (and buttons have labels); safe non-modal buttons are clicked and Close/Cancel are verified to respond |
+| `elevated_seal` | the optional elevated-seal helper: helper flag, second-generation marker refusal, and on Windows a real `FTorrent.exe --elevated-seal` run that seals an empty folder, writes the marker and makes a later file readable but not executable; a populated folder is refused |
 | `quality_gates` | the promises that are about the tree and the wording rather than the behaviour: the file size limit, the exact no-hash sentence, the badge order, the shield on all four surfaces, the providers asked only from a click, and no API key in the binary |
 
 `flows`, `filelist_network`, `archive_preflight_network`, `torrent_file_hash` and the manual `virustotal_live` are labelled `network`; drop them with `ctest --test-dir build -LE network` for an offline run. (`archive_preflight_network` and `torrent_file_hash` use a loopback peer and leave the machine; `virustotal_live` needs a key and is skipped without one.) Tests redirect the settings directory to their own scratch space and never read or delete yours.

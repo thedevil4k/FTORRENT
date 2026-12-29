@@ -544,7 +544,9 @@ void AddTorrentDialog::requestHashLookup(const std::string& sha256) {
     if (sha256.empty()) return;
 
     m_reputationSha = sha256;
-    ReputationService& service = sharedReputationService();
+    ReputationService& service = m_reputationServiceOverride
+                                     ? *m_reputationServiceOverride
+                                     : sharedReputationService();
     std::shared_ptr<bool> alive = m_alive;
     AddTorrentDialog* self = this;
     const ReputationService::Start start =
@@ -580,7 +582,9 @@ void AddTorrentDialog::requestArchiveHash(std::size_t index,
                                           ArchiveReputationDone done) {
     if (sha256.empty()) return;
 
-    ReputationService& service = sharedReputationService();
+    ReputationService& service = m_reputationServiceOverride
+                                     ? *m_reputationServiceOverride
+                                     : sharedReputationService();
     std::shared_ptr<bool> alive = m_alive;
     const ReputationService::Start start = service.request(
         sha256, [alive, done, index](const ReputationResult& result) {

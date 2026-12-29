@@ -40,9 +40,11 @@ const char* const HELPER_FLAG = "--elevated-seal";
 // flag, which caps any chain of spawned processes at one child.
 const char* const kHelperMarkerEnv = "FTORRENT_ELEVATED_SEAL_HELPER";
 
-// Applied by the helper to itself before touching the folder: a small, bounded
-// job that needs only a few megabytes to write an ACL or call mount().
+#ifdef _WIN32
+// Applied by the Windows helper to itself before touching the folder: a small,
+// bounded job that needs only a few megabytes to write an ACL.
 const std::size_t kHelperMemoryLimit = 64u * 1024u * 1024u;
+#endif
 
 // How long the parent waits for the elevated helper before giving up. UAC can
 // wait for the user to answer a prompt, so the wall-clock cap is generous but
@@ -109,8 +111,7 @@ bool removeUserWriteDac(const fs::path& folder) {
 
     PSID userSid = nullptr;
     SID_IDENTIFIER_AUTHORITY ntAuthority = SECURITY_NT_AUTHORITY;
-    if (!AllocateAndInitializeSid(&ntAuthority, 2,
-                                  SECURITY_BUILTIN_DOMAIN_RID,
+    if (!AllocateAndInitializeSid(&ntAuthority, 2, SECURITY_BUILTIN_DOMAIN_RID,
                                   DOMAIN_ALIAS_RID_USERS, 0, 0, 0, 0, 0, 0,
                                   &userSid)) {
         if (descriptor) LocalFree(descriptor);
@@ -119,18 +120,17 @@ bool removeUserWriteDac(const fs::path& folder) {
     EXPLICIT_ACCESSW deny{};
     deny.grfAccessPermissions = WRITE_DAC | DELETE;
     deny.grfAccessMode = DENY_ACCESS;
-    deny.grfInheritance = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE |
-                          INHERIT_ONLY_ACE;
+    deny.grfInheritance =
+        OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE | INHERIT_ONLY_ACE;
     deny.Trustee.TrusteeForm = TRUSTEE_IS_SID;
     deny.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     deny.Trustee.ptstrName = static_cast<LPWSTR>(userSid);
     PACL updated = nullptr;
     status = SetEntriesInAclW(1, &deny, oldAcl, &updated);
     if (status == ERROR_SUCCESS) {
-        status = SetNamedSecurityInfoW(const_cast<LPWSTR>(wide.c_str()),
-                                       SE_FILE_OBJECT,
-                                       DACL_SECURITY_INFORMATION, nullptr,
-                                       nullptr, updated, nullptr);
+        status = SetNamedSecurityInfoW(
+            const_cast<LPWSTR>(wide.c_str()), SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION, nullptr, nullptr, updated, nullptr);
     }
     if (updated) LocalFree(updated);
     FreeSid(userSid);
@@ -142,8 +142,7 @@ bool removeUserWriteDac(const fs::path& folder) {
 } // namespace
 
 bool ElevatedSeal::isHelperInvocation(int argc, char** argv) {
-    return argc >= 2 && argv[1] &&
-           std::string(argv[1]) == HELPER_FLAG;
+    return argc >= 2 && argv[1] && std::string(argv[1]) == HELPER_FLAG;
 }
 
 bool ElevatedSeal::isElevated() {
@@ -151,8 +150,7 @@ bool ElevatedSeal::isElevated() {
     BOOL admin = FALSE;
     PSID administrators = nullptr;
     SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
-    if (AllocateAndInitializeSid(&authority, 2,
-                                 SECURITY_BUILTIN_DOMAIN_RID,
+    if (AllocateAndInitializeSid(&authority, 2, SECURITY_BUILTIN_DOMAIN_RID,
                                  DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0,
                                  &administrators)) {
         CheckTokenMembership(nullptr, administrators, &admin);
@@ -203,8 +201,7 @@ int ElevatedSeal::runHelper(int argc, char** argv) {
     if (job) {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags =
-            JOB_OBJECT_LIMIT_PROCESS_MEMORY |
-            JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+            JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
         limits.ProcessMemoryLimit = kHelperMemoryLimit;
         limits.BasicLimitInformation.ActiveProcessLimit = 1;
         if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation,
@@ -240,13 +237,12 @@ int ElevatedSeal::runHelper(int argc, char** argv) {
     if (!removeUserWriteDac(target)) return 6;
 #else
 #ifdef __linux__
-    const int mounted = ::mount("none", folder.c_str(), nullptr, MS_BIND,
-                                nullptr);
+    const int mounted =
+        ::mount("none", folder.c_str(), nullptr, MS_BIND, nullptr);
     if (mounted != 0) return 7;
-    const int remounted =
-        ::mount("none", folder.c_str(), nullptr,
-                MS_BIND | MS_REMOUNT | MS_NOEXEC | MS_NOSUID | MS_NODEV,
-                nullptr);
+    const int remounted = ::mount(
+        "none", folder.c_str(), nullptr,
+        MS_BIND | MS_REMOUNT | MS_NOEXEC | MS_NOSUID | MS_NODEV, nullptr);
     if (remounted != 0) {
         (void)::umount(folder.c_str());
         return 7;
@@ -293,17 +289,17 @@ bool ElevatedSeal::startForFolder(const std::string& folder,
         error = "The folder path could not be converted for Windows.";
         return false;
     }
-    const std::wstring params = std::wstring(L"\"") +
-                                std::wstring(HELPER_FLAG,
-                                             HELPER_FLAG + std::strlen(HELPER_FLAG)) +
-                                L" \"" + wideFolder + L"\"";
-    const HINSTANCE result = ShellExecuteW(
-        nullptr, L"runas", wideExe.c_str(), params.c_str(), nullptr,
-        SW_HIDE);
+    const std::wstring params =
+        std::wstring(L"\"") +
+        std::wstring(HELPER_FLAG, HELPER_FLAG + std::strlen(HELPER_FLAG)) +
+        L" \"" + wideFolder + L"\"";
+    const HINSTANCE result = ShellExecuteW(nullptr, L"runas", wideExe.c_str(),
+                                           params.c_str(), nullptr, SW_HIDE);
     if (reinterpret_cast<INT_PTR>(result) <= 32) {
         error = "Elevation was cancelled or refused (Windows error " +
                 std::to_string(static_cast<unsigned long>(
-                    reinterpret_cast<INT_PTR>(result))) + ").";
+                    reinterpret_cast<INT_PTR>(result))) +
+                ").";
         return false;
     }
     // ShellExecuteW returns before the elevated process exits, so poll for the

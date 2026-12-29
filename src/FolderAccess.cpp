@@ -83,6 +83,7 @@ FolderAccess::Permissions FolderAccess::inspect(const std::string& path) {
                                     ? filesRunnableIn(target)
                                     : permissions.executable;
 #else
+    const fs::path target(path);
     struct stat info{};
     if (stat(path.c_str(), &info) != 0) return permissions;
 

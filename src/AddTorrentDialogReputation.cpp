@@ -91,7 +91,8 @@ ReputationTarget AddTorrentDialogReputation::prepareReputation(
     // No whole-file hash in the metadata, so the answer is the exact sentence
     // the product requires: a file is never downloaded just to compute one.
     // Turning a download into a digest is the explicit "Download to
-    // quarantine" action, and that action asks the providers itself.
+    // quarantine" action; its digest is then looked up only by a click on the
+    // shield or "Check hash only".
     return ReputationTarget{};
 }
 
@@ -158,9 +159,9 @@ void AddTorrentDialogReputation::refreshReputationLabel() {
     dlg->m_reputationLabel->buffer()->text(line.c_str());
     // Only a computed digest gets the green line; reset the colour when a
     // later flow clears it so a plain verdict is not left green.
-    dlg->m_reputationLabel->textcolor(
-        !dlg->m_fileHashSha256.empty() ? fl_rgb_color(64, 184, 80)
-                                       : FL_FOREGROUND_COLOR);
+    dlg->m_reputationLabel->textcolor(!dlg->m_fileHashSha256.empty()
+                                          ? fl_rgb_color(64, 184, 80)
+                                          : FL_FOREGROUND_COLOR);
     if (reputationHasDetections(dlg->m_reputation)) {
         dlg->m_reputationLabel->labelcolor(
             SecurityBadge::riskColor(RiskLevel::Critical));

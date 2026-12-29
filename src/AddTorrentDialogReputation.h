@@ -38,10 +38,9 @@ public:
     // know why nothing could be hashed.
     void showQuarantineArchive(const QuarantineArchiveReport& report);
 
-    // Sends the file kept in quarantine to VirusTotal. 'automatic' means the
-    // user already confirmed the checkbox, so it does not ask again; the
-    // manual button always confirms once, in words that say the file itself
-    // leaves the machine.
+    // Sends the file kept in quarantine to VirusTotal. Whether it was started
+    // from the button or the automatic-upload checkbox, it confirms once in
+    // words that say the file itself leaves the machine.
     void uploadQuarantinedFile();
 
     // Keeps the upload button honest: it is enabled only when there is a

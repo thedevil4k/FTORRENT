@@ -181,6 +181,10 @@ ftorrent_add_test(virustotal_live virustotal_live.cpp)
 ftorrent_add_test(archive_preflight archive_preflight.cpp)
 ftorrent_add_test(archive_preflight_network archive_preflight_network.cpp)
 ftorrent_add_test(security_events security_events.cpp)
+ftorrent_add_test(elevated_seal elevated_seal.cpp)
+add_dependencies(elevated_seal FTorrent)
+target_compile_definitions(elevated_seal PRIVATE
+    FTORRENT_APP_PATH="$<TARGET_FILE:FTorrent>")
 ftorrent_add_test(search_results search_results.cpp)
 ftorrent_add_test(search_scope search_scope.cpp)
 ftorrent_add_test(search_parse search_parse.cpp)
@@ -188,6 +192,11 @@ ftorrent_add_test(filelist filelist.cpp)
 ftorrent_add_test(filelist_network filelist_network.cpp)
 ftorrent_add_test(format format.cpp)
 ftorrent_add_test(ui_workers ui_workers.cpp)
+ftorrent_add_test(ui_lifecycle ui_lifecycle.cpp)
+if(WIN32)
+    target_link_libraries(ui_lifecycle PRIVATE psapi)
+endif()
+ftorrent_add_test(button_audit button_audit.cpp)
 
 # The archive reader is optional, so its test is only built when the reader is.
 # FTORRENT_HAVE_LIBARCHIVE is set by the parent CMakeLists.txt and also reaches
@@ -226,7 +235,7 @@ add_custom_target(ftorrent_test_assets ALL
     COMMENT "Staging src/assets beside the test binaries for AssetLoader"
 )
 foreach(stage icons toolbar_layout toolbar_clicks add_torrent_dialog flows
-        security_dialog)
+        security_dialog button_audit)
     add_dependencies(${stage} ftorrent_test_assets)
 endforeach()
 
@@ -271,6 +280,7 @@ add_test(NAME virustotal_live COMMAND virustotal_live)
 add_test(NAME archive_preflight COMMAND archive_preflight)
 add_test(NAME archive_preflight_network COMMAND archive_preflight_network)
 add_test(NAME security_events COMMAND security_events)
+add_test(NAME elevated_seal COMMAND elevated_seal)
 add_test(NAME search_results COMMAND search_results)
 add_test(NAME search_scope COMMAND search_scope)
 add_test(NAME search_parse COMMAND search_parse)
@@ -278,6 +288,8 @@ add_test(NAME filelist COMMAND filelist)
 add_test(NAME filelist_network COMMAND filelist_network)
 add_test(NAME format COMMAND format)
 add_test(NAME ui_workers COMMAND ui_workers)
+add_test(NAME ui_lifecycle COMMAND ui_lifecycle)
+add_test(NAME button_audit COMMAND button_audit)
 
 # quality_gates is not a program: it reads the source tree and checks the
 # product invariants that are about its shape and its wording rather than about
@@ -317,8 +329,9 @@ set(FTORRENT_TESTS toolbar_layout toolbar_clicks add_torrent_dialog
     torrent_manager queue_policy engine_benchmark open_folder preferences_dialog
     icons_full flows file_hash http_client
     security_analyzer security_badge security_keys reputation archive_preflight
-    archive_preflight_network security_events search_results search_scope
-    search_parse filelist filelist_network format ui_workers)
+    archive_preflight_network security_events elevated_seal search_results search_scope
+    search_parse filelist filelist_network format ui_workers ui_lifecycle
+    button_audit)
 if(FTORRENT_QUALITY_GATES)
     list(APPEND FTORRENT_TESTS quality_gates)
 endif()
@@ -349,7 +362,7 @@ set_tests_properties(add_torrent_dialog_hash PROPERTIES TIMEOUT 120)
 # covers the end-to-end journeys that talk to search engines and trackers.
 set_tests_properties(toolbar_layout toolbar_clicks add_torrent_dialog
     add_torrent_dialog_hash torrent_details security_dialog icons_full
-    security_badge search_results preferences_dialog
+    security_badge search_results preferences_dialog button_audit
     PROPERTIES LABELS "ui")
 set_tests_properties(file_hash http_client security_analyzer security_keys
     quarantine protected_download folder_access peer_latency settings_manager
@@ -368,11 +381,19 @@ set_tests_properties(archive_preflight_network PROPERTIES LABELS "network")
 set_tests_properties(torrent_file_hash PROPERTIES LABELS "network")
 # reputation drives Fl::awake() delivery, so it needs the FLTK event loop even
 # though nothing is drawn and no network is touched.
-set_tests_properties(reputation PROPERTIES LABELS "ui")
+set_tests_properties(reputation ui_lifecycle PROPERTIES LABELS "ui")
 # ui_workers pumps Fl::awake() deliveries the way the app does, so it needs the
 # FLTK event loop even though nothing is drawn and no network is touched.
 set_tests_properties(ui_workers PROPERTIES LABELS "ui")
-set_tests_properties(archive_preflight security_events PROPERTIES LABELS "unit")
+set_tests_properties(archive_preflight security_events elevated_seal
+    PROPERTIES LABELS "unit")
+# Fast, deterministic contract subset: UI buttons/lifecycle, provider hash-only
+# flow, quarantine flags and folder sealing. Run with `ctest -L fast`; the full
+# offline suite is still the release gate.
+set_property(TEST button_audit ui_lifecycle elevated_seal
+    add_torrent_dialog_hash security_dialog reputation elite_torrent
+    toolbar_clicks preferences_dialog protected_download folder_access
+    APPEND PROPERTY LABELS fast)
 if(FTORRENT_QUALITY_GATES)
     set_tests_properties(quality_gates PROPERTIES LABELS "unit")
 endif()
@@ -395,6 +416,7 @@ set_tests_properties(virustotal_live PROPERTIES
 if(FTORRENT_HAVE_LIBARCHIVE)
     set_tests_properties(archive_inspector quarantine_download
         PROPERTIES LABELS "unit")
+    set_property(TEST quarantine_download APPEND PROPERTY LABELS fast)
     # The local archive read is delivered through Fl::awake(), so it needs the
     # FLTK event loop even though it opens no window.
     set_tests_properties(archive_local PROPERTIES LABELS "ui")

@@ -89,6 +89,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFTORRENT_BUILD_TESTS=ON
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure -LE network   # offline suite
 ctest --test-dir build --output-on-failure -L unit       # headless subset
+ctest --test-dir build --output-on-failure -L fast       # quick contract subset
 # static analysis (cppcheck 2.19), from the repository root
 cppcheck --std=c++20 --enable=warning,performance,portability --inline-suppr \
   --suppress=missingIncludeSystem --suppress=unusedFunction \
@@ -132,7 +133,8 @@ On this machine (MSYS2/MinGW-w64) CMake and the compiler live under
 directory first in `PATH`: a Git Bash session starts with `/ucrt64/bin`, and a
 test that loads that other ABI's DLLs dies with `0xc0000139` before `main()`.
 The test labels are `unit` (headless, offline), `ui`
-(FLTK, no network) and `network` (real trackers/DHT; `flows` and
+(FLTK, no network), `fast` (a deterministic quick subset: buttons/lifecycle,
+hash-only flow, quarantine flags and folder sealing) and `network` (real trackers/DHT; `flows` and
 `filelist_network`). `archive_preflight_network` is also labelled `network`,
 but it is a loopback test: a seeder in the same process on 127.0.0.1, so
 nothing leaves the machine. It runs every scenario in a child process, because

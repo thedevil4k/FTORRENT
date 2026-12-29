@@ -21,6 +21,11 @@ AddTorrentDialogFileHash::~AddTorrentDialogFileHash() {
     cleanupQuarantine();
 }
 
+bool AddTorrentDialogFileHash::shouldAutoUpload(bool downloadOk,
+                                                bool autoUploadChecked) {
+    return downloadOk && autoUploadChecked;
+}
+
 void AddTorrentDialogFileHash::cleanupQuarantine() {
     if (!m_quarantineDir.empty()) {
         Quarantine::remove(m_quarantineDir);
@@ -173,7 +178,8 @@ bool AddTorrentDialogFileHash::calculateHash() {
         // A quarantine download only computes the digest and shows it. The
         // providers are asked from an explicit click on the shield or "Check
         // hash only", never as a side effect of this download.
-        if (result.ok && self->m_autoUpload && self->m_autoUpload->value()) {
+        if (shouldAutoUpload(result.ok, self->m_autoUpload &&
+                                            self->m_autoUpload->value() != 0)) {
             self->m_reputationHelper->uploadQuarantinedFile();
         }
     };

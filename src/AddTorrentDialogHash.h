@@ -26,6 +26,10 @@ public:
     // Download the highlighted (or first checked, or first) file's pieces into
     // quarantine and hash them.
     bool calculateHash();
+    // Automatic upload is opt-in for this dialog only: both a successful
+    // download and the user's checkbox are required. Kept here so the rule can
+    // be tested without a swarm.
+    static bool shouldAutoUpload(bool downloadOk, bool autoUploadChecked);
 
     // Deletes the quarantine folder and forgets the file. Called when the file
     // list is replaced and when the dialog closes.

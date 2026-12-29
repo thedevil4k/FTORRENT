@@ -150,6 +150,34 @@ int main() {
            "a bare magnet gets the default trackers before its first click");
     }
 
+    section("a retry after a failed or cancelled attempt is idempotent");
+    {
+        lt::error_code ec;
+        lt::add_torrent_params params =
+            lt::parse_magnet_uri("magnet:?xt=urn:btih:"
+                                 "0123456789abcdef0123456789abcdef01234567",
+                                 ec);
+        ok(!ec, "the retry magnet parses");
+        TorrentFileHashTask::prepareForDownload(params);
+        TorrentFileHashTask::prepareForDownload(params);
+        const std::vector<std::string> defaults =
+            TorrentFileList::defaultTrackers();
+        bool eachOnce = !defaults.empty();
+        for (const std::string& tracker : defaults) {
+            if (std::count(params.trackers.begin(), params.trackers.end(),
+                           tracker) != 1) {
+                eachOnce = false;
+                break;
+            }
+        }
+        ok(eachOnce,
+           "preparing the same parameters twice does not duplicate trackers");
+        ok(!static_cast<bool>(params.flags & lt::torrent_flags::paused) &&
+               !static_cast<bool>(params.flags &
+                                  lt::torrent_flags::auto_managed),
+           "the retry still starts unpaused and unmanaged");
+    }
+
 #ifndef FTORRENT_ARCHIVE_FIXTURES
     std::cout << "    SKIP archive checks: fixtures path is not compiled in\n";
 #else
