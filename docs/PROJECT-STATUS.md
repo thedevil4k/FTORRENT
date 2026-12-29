@@ -6,14 +6,14 @@ contract for how to work here; `ARCHITECTURE.md` explains the design; this file
 is the state of the work.
 
 - **Branch:** `experimental`
-- **HEAD:** `d474add` (Make the EliteTorrent ad-link bypass its own module)
-- **Last status update:** 24 December 2026
+- **HEAD:** `fba5ca7` (Fix Linux folder access and add contract, lifecycle and elevated-seal tests)
+- **Last status update:** 29 December 2026
 - **Platforms:** Windows (primary), Linux. macOS is not supported (no hardware
   to test it). Flatpak is parked because Flathub declined the app. **32-bit is
   not supported**: CI builds and packages x86_64 and arm64 only, and the i386
   job was removed on 21 December.
-- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-d474add`
-  (built from `d474add`)
+- **Latest portable the owner is testing:** `D:\FTorrent-0.6.0-win64-portable-test-fba5ca7`
+  (built from `fba5ca7`)
 
 ## Where we stopped (read this first)
 
@@ -96,6 +96,16 @@ could be closed:
     test became `tests/elite_torrent.cpp` (`elite_torrent`). The module is
     used only by the EliteTorrent decoder; behaviour is unchanged and already
     covered by the streaming and relative-path checks.
+18. OpenCode's 27-29 December batch: `27ff594` explicit "Check hash only" and
+    no automatic provider call from a quarantine download; `dcc7613` default
+    trackers and clean session teardown for quarantine downloads; `be17c43`
+    honest no-execute status, no silent resealing and a runnability probe for
+    files in a protected folder; `bbf268a` optional `ElevatedSeal` helper;
+    `08f813a` no plaintext Desktop keys and wider key-literal gate. Review
+    fixes and new tests in `fba5ca7`: Linux `FolderAccess` compile fix,
+    clang-tidy fix in `ElevatedSeal`, the accidental `800])` file removed,
+    `button_audit`, `ui_lifecycle`, `elevated_seal`, and hash-only /
+    auto-upload / retry assertions.
 
 CI run #125 on `d474add` is green on every job, including `test-windows`,
 `quality` (now including cppcheck), `sanitizers`, both Linux builds, both
@@ -591,11 +601,11 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 
 | Check | Result |
 | :--- | :--- |
-| Windows build + offline suite | 49/49 in ~26 s, warnings-as-errors, on `d474add` |
-| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 49/49 on `d474add` |
+| Windows build + offline suite | 52/52 (warnings-as-errors) on `fba5ca7`; `fast` subset 12/12 in ~30 s |
+| Linux (WSL Ubuntu, GCC 15, FLTK 1.3.11, libtorrent 2.0.12, libarchive 3.8.5) | 52/52 on the same tree |
 | `filelist_network` (live search, EliteTorrent streaming) | 21/21 on Windows, including 30/30 magnets, 30/30 `.torrent` links and 15 rows with seeders/leechers |
 | `torrent_file_hash` (loopback, Windows and Linux) | passes on both |
-| cppcheck 2.19, warning/performance/portability | 139 files, exit 0, no findings (the runner's 2.13 raised one `uselessCallsSubstr` on `Reputation.cpp`, fixed in `9361a83`) |
+| cppcheck 2.19, warning/performance/portability | 144 files, exit 0, no findings; clang-tidy 0 findings |
 | clang-tidy 21 | 0 findings |
 | `check_invariants.py` | 17/17 |
 | ASan+UBSan (Linux, Debug) | 49/49 with `ASAN_OPTIONS=detect_leaks=0`. With leak detection on, the only reports are libfontconfig/libXft leaks at exit, never project code |
@@ -603,16 +613,18 @@ c4c7cd5 Add LimeTorrents, YTS Movies and EliteTorrent engines
 | vcpkg manifest at the pinned baseline | resolves (`vcpkg install --dry-run`, x64-linux) |
 | GitHub CI | run #125 on `d474add`: every job green, including cppcheck in `quality`, `test-windows`, `sanitizers`, Windows x64/ARM64, Linux x86_64/ARM64 and `build-arch`. Earlier: #124 on `690c143`, #123 on `3fed1a4` and #122 on `9361a83` every job green; #119 `88bc6fa` every job green; #118 `74a2b4c` green on attempt 2 after a vcpkg 404; #117 `2ac6690`, #116 `003d8da`, #115 `54fbacd` green; #114 failed on a preprocessor line fixed in `54fbacd`; #113 failed `sanitizers` on the helper memory cap, fixed in `fc6b2bc`/`54fbacd` |
 
-The portable build `D:\FTorrent-0.6.0-win64-portable-test-d474add` has 48 files
+The portable build `D:\FTorrent-0.6.0-win64-portable-test-fba5ca7` has 48 files
 and 18 DLLs; `FTorrent.exe` SHA-256 is
-`d0637fe00f25cd4993a0ad99c64cfe2e24cb039c2edf9bd063e352ff3ee6f0ee` and the ZIP
+`3c002f699f3f79f271bab168eb09e0635b9df0c6dbaa9afc9ccea759a12e937c` and the ZIP
 SHA-256 is
-`4b58b4b0e2665a03c9f4736863368d1c12ddec4a3af75596c77b7c49910d7fcc`. It was built
-from `d474add`, includes `README.md`, `USER-GUIDE.md`, the two provider logos
+`0ad750765d87f180e70c4cd1060dbf761395ddaa9f4f16a54e707063db7f3c4a`. It was built
+from `fba5ca7`, includes `README.md`, `USER-GUIDE.md`, the two provider logos
 and an updated `README-TEST-BUILD.txt`, and its start/close smoke test exited 0.
 The old Desktop copy (`...-9361a83`) and its ZIP were also replaced with this
 build, and a Desktop `FTorrent.lnk` now points at the current package. The
-previous package (`...-690c143`) has exe
+previous package (`...-d474add`) has exe
+`d0637fe00f25cd4993a0ad99c64cfe2e24cb039c2edf9bd063e352ff3ee6f0ee`; the one
+before (`...-690c143`) has exe
 `899630c3baca3cd8d0fd1b0a8acd3a75b612f3ab9cc00742178843b8d2570264` and ZIP
 `a5451cab75907ff62565de8ed4852903b1d3bc827c2f323e8bef80d7f05e0563`.
 
